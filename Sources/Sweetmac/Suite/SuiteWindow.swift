@@ -10,14 +10,18 @@ extension Notification.Name {
   let history: History
   let navigation = SuiteNavigation()
   let care = CareModel()
+  let converter = ConverterModel()
+  private var wheel: ConverterWheel?
   init(history: History) {
     self.history = history
     super.init()
+    wheel = ConverterWheel(model: converter) { [weak self] in self?.open(.converter) }
   }
 
   private lazy var window: NSWindow = {
     let controller = NSHostingController(
-      rootView: SuiteView(navigation: navigation, history: history, care: care))
+      rootView: SuiteView(
+        navigation: navigation, history: history, care: care, converter: converter))
     controller.sizingOptions = []
     let window = NSWindow(contentViewController: controller)
     window.contentMinSize = NSSize(width: 820, height: 570)

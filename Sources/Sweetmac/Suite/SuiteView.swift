@@ -72,7 +72,7 @@ struct SuiteView: View {
   @ObservedObject var history: History
   @ObservedObject var care: CareModel
   @AppStorage("suiteAppearance") private var appearance = "system"
-  @StateObject private var converter = ConverterModel()
+  @ObservedObject var converter: ConverterModel
   @State private var filter = ""
   @State private var searchFocus = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion

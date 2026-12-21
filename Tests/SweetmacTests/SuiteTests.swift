@@ -31,7 +31,8 @@ final class SuiteTests: XCTestCase {
     for page in SuitePage.allCases {
       let navigation = SuiteNavigation()
       navigation.page = page
-      let root = SuiteView(navigation: navigation, history: History(), care: CareModel())
+      let root = SuiteView(
+        navigation: navigation, history: History(), care: CareModel(), converter: ConverterModel())
       let controller = NSHostingController(rootView: root)
       let window = NSWindow(contentViewController: controller)
       window.appearance = NSAppearance(named: page == .care || page == .general ? .darkAqua : .aqua)

@@ -158,6 +158,7 @@ struct ConverterArtwork: View {
 
 struct ConverterView: View {
   @ObservedObject var model: ConverterModel
+  @AppStorage("disableConverterWheel") private var wheelDisabled = false
   @State private var hovering = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
@@ -236,6 +237,11 @@ struct ConverterView: View {
           if model.folder != nil { Button("Reset") { model.folder = nil }.buttonStyle(.borderless) }
           Button("Change…") { model.choose(folderOnly: true) }.secondaryAction()
         }.disabled(model.busy)
+        Toggle(isOn: Binding(get: { !wheelDisabled }, set: { wheelDisabled = !$0 })) {
+          Text("Quick conversion wheel")
+          Text(
+            "While dragging a video, hold ⌥ or shake left and right. Drop on a preset to convert.")
+        }.toggleStyle(.switch).frame(maxWidth: .infinity, alignment: .leading)
         Text("Keeps the original. Output size depends on the source video.").font(.callout)
           .foregroundStyle(.secondary)
       }.padding(.horizontal, 28).padding(.vertical, 18)

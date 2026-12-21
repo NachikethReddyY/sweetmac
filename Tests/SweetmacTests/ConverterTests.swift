@@ -62,3 +62,23 @@ final class ConverterTests: XCTestCase {
       Date().timeIntervalSince(start))
   }
 }
+
+extension ConverterTests {
+  func testWheelHitTesting() {
+    XCTAssertEqual(WheelGeometry.preset(at: CGPoint(x: 158, y: 60)), .full)
+    XCTAssertEqual(WheelGeometry.preset(at: CGPoint(x: 246, y: 208)), .small)
+    XCTAssertEqual(WheelGeometry.preset(at: CGPoint(x: 70, y: 208)), .compact)
+    XCTAssertNil(WheelGeometry.preset(at: CGPoint(x: 158, y: 158)))
+    XCTAssertNil(WheelGeometry.preset(at: .zero))
+    let screen = CGRect(x: -1440, y: 0, width: 1440, height: 900)
+    XCTAssertTrue(screen.contains(WheelGeometry.frame(near: CGPoint(x: -2, y: 898), in: screen)))
+  }
+  func testShakeNeedsQuickReversals() {
+    var tracker = DragGestureTracker()
+    for (index, x) in [0, 10, 40, 82, 80, 87, 40].enumerated() {
+      XCTAssertFalse(tracker.moved(to: CGFloat(x), at: 0.05 * Double(index)))
+    }
+    XCTAssertTrue(tracker.moved(to: 90, at: 0.40))
+    XCTAssertFalse(tracker.moved(to: 10, at: 1.5))
+  }
+}
