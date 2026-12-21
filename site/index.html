@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sweetmac — Clipboard History for Mac</title>
+<meta name="description" content="A suite of native Mac utilities, starting with searchable clipboard history. Find copied text, links, files and pictures right on your Mac.">
+<link rel="icon" href="assets/sweetmac.svg">
+<link rel="stylesheet" href="style.css">
+<script defer src="site.js"></script>
+</head>
+<body>
+<header>
+<nav aria-label="Main">
+<a class="brand" href="#top"><img src="assets/sweetmac.svg" alt="">Sweetmac</a>
+<div class="links"><a href="#clipboard">Clipboard History</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></div>
+<a class="button small" href="Sweetmac.zip" download>Download</a>
+</nav>
+</header>
+<main id="top">
+<section class="hero">
+<h1>Your Mac, a little <em>sweeter.</em></h1>
+<p>A suite of small utilities for the things you do every day. <br>Starting with Clipboard History.</p>
+<div class="actions">
+<a class="button" href="Sweetmac.zip" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download for Mac</a>
+<button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9 7v10l8-5z"/></svg><span>Watch demo</span></button>
+</div>
+<div class="computer">
+<div class="lid">
+<video id="demo" muted playsinline preload="none" poster="assets/poster.jpg" aria-label="Clipboard History demo" aria-describedby="transcript" src="assets/clipboard.mp4"></video>
+<div class="notch"></div>
+</div>
+<div class="base"></div>
+</div>
+<div class="compat">Apple silicon &nbsp;·&nbsp; macOS 14 or later &nbsp;·&nbsp; <a href="#install">Installation help</a></div>
+<p id="transcript" class="sr">Press Command Shift V to open the shelf. Double-click a previous message about a ferry departure, then press Command V in Notes to paste it.</p>
+</section>
+<section id="clipboard">
+<div class="intro">
+<span class="eyebrow">Clipboard History</span>
+<h2>Find that thing you copied.</h2>
+<p>Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd> to bring up your recent copies. Double-click a card, then paste wherever you’re working.</p>
+</div>
+<div class="stage">
+<div class="switch" role="group" aria-label="Clipboard features">
+<button aria-pressed="true" data-slide="0">Search</button><button aria-pressed="false" data-slide="1">Image text</button><button aria-pressed="false" data-slide="2">Collections</button>
+</div>
+<div id="showcase"><img src="assets/search.png" alt="A search for links from Safari"></div>
+<p id="description" aria-live="polite">Type “links from Safari” to narrow the shelf by app and content type.</p>
+</div>
+</section>
+<section id="privacy">
+<svg aria-hidden="true" viewBox="0 0 48 54"><rect x="5" y="22" width="38" height="29" rx="7"/><path d="M13 22v-7a11 11 0 0 1 22 0v7" stroke="currentColor" stroke-width="5" fill="none"/><circle cx="24" cy="36" r="4" fill="white"/></svg>
+<h2>It stays on your Mac.</h2>
+<p>Sweetmac searches your copies and reads text in images on-device. Pause capture at any time. When you quit, your clipboard history disappears.</p>
+</section>
+<section id="faq">
+<h2>Questions, answered.</h2>
+<details id="install"><summary>How do I install Sweetmac?</summary><p>Download the ZIP on an Apple silicon Mac running macOS 14 or later. Unzip it and move Sweetmac to Applications. This preview build is locally signed and hasn’t been notarized by Apple. macOS may block it. If you trust the build, use Open Anyway in System Settings → Privacy &amp; Security. Allow clipboard access when prompted.</p></details>
+<details><summary>What can I save?</summary><p>Plain text, links, images and file references. The shelf keeps up to 100 unique items, with a 16 MiB limit per item and a 64 MiB total payload limit. Your tab names and colors survive a restart. The clips themselves don’t.</p></details>
+<details><summary>How do I search by app?</summary><p>Click the magnifying glass or press ⌘F. Type an app name like Safari, or combine it with a type, as in “images from Messages”. Source names are estimated from the active app when a copy is detected.</p></details>
+<details><summary>Can I keep sensitive copies out?</summary><p>Right-click the menu bar icon and choose Pause Capture. Sweetmac skips copies marked as concealed or transient, but some apps leave secrets unmarked. Clear History removes captured clips without changing the system clipboard.</p></details>
+<details><summary>What else is in Sweetmac?</summary><p>Clipboard History is the first utility available in the suite. It runs from the menu bar and works across your Mac apps.</p></details>
+</section>
+</main>
+<footer><a class="brand" href="#top"><img src="assets/sweetmac.svg" alt="">Sweetmac</a><a href="#top">Back to top ↑</a></footer>
+</body>
+</html>

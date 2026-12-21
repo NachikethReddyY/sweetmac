@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="bg" x1=".32" y1="0" x2=".66" y2="1">
+  <stop stop-color="#ffab37"/><stop offset=".36" stop-color="#ff5a35"/><stop offset=".7" stop-color="#fa225b"/><stop offset="1" stop-color="#ce146c"/>
+ </linearGradient>
+ <linearGradient id="rim" x2=".1" y2="1"><stop stop-color="#fff" stop-opacity=".82"/><stop offset=".5" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#900041" stop-opacity=".6"/></linearGradient>
+ <linearGradient id="fold" x1=".07" y1=".4" x2=".94" y2=".6"><stop stop-color="#f7977e"/><stop offset=".22" stop-color="#ffcab4"/><stop offset=".5" stop-color="#fffdf2"/><stop offset=".8" stop-color="#ffdacb"/><stop offset="1" stop-color="#f98279"/></linearGradient>
+ <linearGradient id="top" x2=".1" y2="1"><stop stop-color="white"/><stop offset=".75" stop-color="#fff8e9"/><stop offset="1" stop-color="#ffcbaf"/></linearGradient>
+ <filter id="shadow" x="-40%" y="-40%" width="180%" height="200%"><feDropShadow dy="22" stdDeviation="21" flood-color="#861138" flood-opacity=".42"/></filter>
+ <path id="tile" d="M512 102C697 102 790 102 856 168S922 327 922 512 922 790 856 856 697 922 512 922 234 922 168 856 102 697 102 512 102 234 168 168 327 102 512 102"/>
+ <path id="swoop" d="M302 499C242 402 307 318 412 280L606 210C650 194 695 218 707 256S699 337 657 352L362 460Q317 476 302 499Z"/>
+</defs>
+<use href="#tile" fill="url(#bg)" stroke="url(#rim)" stroke-width="9"/>
+<g filter="url(#shadow)">
+ <path d="M302 499Q275 455 291 398L686 510Q747 528 741 613L719 650 350 550Q318 540 302 499" fill="url(#fold)"/>
+ <use href="#swoop" fill="url(#top)"/>
+ <use href="#swoop" transform="rotate(180 512 512)" fill="url(#top)"/>
+</g>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000">
+<defs>
+<linearGradient id="sky" x1=".4" x2=".15" y2="1"><stop stop-color="#ff8b20"/><stop offset=".41" stop-color="#ff452d"/><stop offset="1" stop-color="#9c054e"/></linearGradient>
+<linearGradient id="light" x1=".69" x2=".24" y2=".7"><stop stop-color="#fff49f"/><stop offset=".23" stop-color="#ffb130"/><stop offset=".65" stop-color="#ff5325"/><stop offset="1" stop-color="#fe1953"/></linearGradient>
+<linearGradient id="fold" x1=".25" y1="0" x2=".69" y2=".96"><stop stop-color="#ff2a13"/><stop offset=".45" stop-color="#ff7828"/><stop offset=".66" stop-color="#ffc351"/><stop offset=".81" stop-color="#ff3770"/><stop offset="1" stop-color="#9b1459"/></linearGradient>
+<linearGradient id="pink" x1=".4" x2=".69" y2=".97"><stop stop-color="#ffeca0"/><stop offset=".12" stop-color="#ff9163"/><stop offset=".45" stop-color="#ff2b62"/><stop offset="1" stop-color="#620342"/></linearGradient>
+<linearGradient id="red" x1=".28" y1=".07" x2=".7" y2=".75"><stop stop-color="#ffa494"/><stop offset=".38" stop-color="#ff2365"/><stop offset="1" stop-color="#ad004a"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0H1600V1000H0Z"/>
+<path fill="url(#light)" d="M0 0H680C382 92 423 502 0 628Z"/>
+<path fill="url(#fold)" d="M0 800C390 554 939 538 1130 0H1600V1000H0Z"/>
+<path fill="url(#pink)" d="M0 781C429 463 1250 860 1600 12V1000H0Z"/>
+<path fill="url(#red)" d="M336 1000C590 749 1465 749 1600 359V1000Z"/>
+</svg>
