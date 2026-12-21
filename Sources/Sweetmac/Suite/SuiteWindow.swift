@@ -1,0 +1,49 @@
+import SwiftUI
+
+extension Notification.Name {
+  static let copySaved = Notification.Name("Sweetmac.CopySaved")
+  static let openClipboard = Notification.Name("Sweetmac.OpenClipboard")
+  static let enablePaste = Notification.Name("Sweetmac.EnablePaste")
+}
+
+@MainActor final class SuiteWindow: NSObject, NSWindowDelegate {
+  let history: History
+  let navigation = SuiteNavigation()
+  let care = CareModel()
+  init(history: History) {
+    self.history = history
+    super.init()
+  }
+
+  private lazy var window: NSWindow = {
+    let controller = NSHostingController(
+      rootView: SuiteView(navigation: navigation, history: history, care: care))
+    controller.sizingOptions = []
+    let window = NSWindow(contentViewController: controller)
+    window.contentMinSize = NSSize(width: 820, height: 570)
+    window.delegate = self
+    window.title = "Sweetmac"
+    window.titleVisibility = .hidden
+    window.titlebarAppearsTransparent = true
+    window.styleMask = [.fullSizeContentView, .titled, .closable, .miniaturizable, .resizable]
+    window.toolbarStyle = .unified
+    window.isReleasedWhenClosed = false
+    window.setContentSize(NSSize(width: 980, height: 680))
+    window.center()
+    window.setFrameAutosaveName("SweetmacSuite")
+    return window
+  }()
+
+  func open(_ page: SuitePage? = nil) {
+    if let page { navigation.page = page }
+    if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+    NSApp.unhide(nil)
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+  }
+
+  func windowWillClose(_ notification: Notification) {
+    NSApp.setActivationPolicy(.accessory)
+  }
+}

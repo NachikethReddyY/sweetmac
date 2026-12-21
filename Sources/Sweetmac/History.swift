@@ -1,7 +1,8 @@
 import AppKit
+import CryptoKit
 import SwiftUI
 
-enum Payload: Equatable {
+enum Payload: Equatable, Codable {
   case text(String)
   case image(Data)
   case files([URL])
@@ -61,9 +62,14 @@ enum Payload: Equatable {
 
   func dragProvider() -> NSItemProvider {
     switch self {
-    case .text(let value): return NSItemProvider(object: value as NSString)
+    case .text(let value):
+      let provider = NSItemProvider(object: value as NSString)
+      if label == "Link", let url = URL(string: value) {
+        provider.registerObject(url as NSURL, visibility: .all)
+      }
+      return provider
     case .image(let data): return NSItemProvider(item: data as NSData, typeIdentifier: "public.png")
-    case .files(let urls): return NSItemProvider(object: urls[0] as NSURL)
+    case .files: return NSItemProvider()  // FileDrag supplies one writer per file.
     }
   }
 
@@ -78,41 +84,203 @@ enum Payload: Equatable {
 }
 
 struct Clip: Identifiable {
-  let id = UUID()
-  let payload: Payload
-  let date = Date()
+  let id: UUID
+  let date: Date
   let source: String
   let icon: NSImage?
   var collection: String?
   var index: ImageIndex?
+  let label: String
+  let fingerprint: Data
+  let preview: String
+  let truncated: Bool
+  private var resident: Payload?
+  private var disk: ClipboardStore?
+
+  init(
+    id: UUID = UUID(), payload: Payload, date: Date = Date(), source: String,
+    icon: NSImage?, collection: String? = nil, index: ImageIndex? = nil
+  ) {
+    self.id = id
+    self.date = date
+    self.source = source
+    self.icon = icon
+    self.collection = collection
+    self.index = index
+    resident = payload
+    label = payload.label
+    let description = payload.description
+    preview = String(description.prefix(512))
+    truncated = description.utf8.count > preview.utf8.count
+    var hash = SHA256()
+    hash.update(data: Data(label.utf8))
+    switch payload {
+    case .image(let data): hash.update(data: data)
+    case .text(let text): hash.update(data: Data(text.utf8))
+    case .files(let urls):
+      for url in urls { hash.update(data: Data((url.absoluteString + "\0").utf8)) }
+    }
+    fingerprint = Data(hash.finalize())
+  }
+
+  init(id: UUID, metadata: ClipboardStore.Metadata, disk: ClipboardStore) {
+    self.id = id
+    self.disk = disk
+    date = metadata.date
+    source = metadata.source
+    icon = metadata.icon.flatMap { NSImage(data: $0) }
+    collection = metadata.collection
+    index = metadata.index
+    label = metadata.label
+    fingerprint = metadata.fingerprint
+    preview = metadata.preview
+    truncated = metadata.truncated
+  }
+
+  mutating func offload(to store: ClipboardStore) {
+    disk = store
+    resident = nil
+  }
+  var availablePayload: Payload? { resident ?? disk?.read(id) }
+  var payload: Payload { availablePayload ?? .text("Item unavailable") }
+  var searchText: String {
+    truncated ? (resident ?? disk?.read(id, cache: false))?.description ?? preview : preview
+  }
+
+  static func thumbnail(_ data: Data, pixels: Int) -> NSImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+      let image = CGImageSourceCreateThumbnailAtIndex(
+        source, 0,
+        [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceThumbnailMaxPixelSize: pixels,
+        ] as CFDictionary)
+    else { return nil }
+    return NSImage(cgImage: image, size: .zero)
+  }
 }
 
 final class History: ObservableObject {
-  @Published var clips: [Clip] = []
+  private var store: ClipboardStore?
+  private let directory: URL?
+  private(set) var active: Bool
+  private var indexingSession = UUID()
+  @Published private(set) var storageError = false
+  var cachedCount: Int { store?.cachedCount ?? 0 }
+  @Published private(set) var diskBytes: Int64 = 0
+  @Published var clips: [Clip] = [] {
+    didSet {
+      guard let store else { return }
+      do {
+        try store.sync(clips, replacing: oldValue)
+        diskBytes = store.bytes
+      } catch { storageError = true }
+    }
+  }
+
+  private func saveTabs() {
+    do { try store?.saveTabs(.init(names: collections, colors: colors)) } catch {
+      storageError = true
+    }
+  }
   private let preferences: UserDefaults?
   private let analysis = DispatchQueue(label: "sweetmac.vision", qos: .utility)
   @Published var collections: [String] {
-    didSet { preferences?.set(collections, forKey: "tabs") }
+    didSet {
+      preferences?.set(collections, forKey: "tabs")
+      saveTabs()
+    }
   }
   @Published var colors: [String: Int] {
-    didSet { preferences?.set(colors, forKey: "tabColors") }
+    didSet {
+      preferences?.set(colors, forKey: "tabColors")
+      saveTabs()
+    }
   }
   @Published var group: String?
   @Published var query = ""
-  @Published var selected: UUID?
-  @Published var paused = false
+  @Published var selection = ClipSelection()
+  @Published var paused = false { didSet { preferences?.set(paused, forKey: "capturePaused") } }
+  @Published var captureText = true {
+    didSet { preferences?.set(captureText, forKey: "captureText") }
+  }
+  @Published var captureImages = true {
+    didSet { preferences?.set(captureImages, forKey: "captureImages") }
+  }
+  @Published var captureFiles = true {
+    didSet { preferences?.set(captureFiles, forKey: "captureFiles") }
+  }
+  @Published var pasteOnReturn = true {
+    didSet { preferences?.set(pasteOnReturn, forKey: "pasteOnReturn") }
+  }
 
-  init(preferences: UserDefaults? = nil) {
+  func accepts(_ payload: Payload) -> Bool {
+    guard active, !paused else { return false }
+    switch payload {
+    case .text: return captureText
+    case .files: return captureFiles
+    case .image: return captureImages
+    }
+  }
+
+  init(preferences: UserDefaults? = nil, directory: URL? = nil, active: Bool = true) {
+    self.active = active
+    self.directory = directory
     self.preferences = preferences
+    paused = preferences?.bool(forKey: "capturePaused") ?? false
+    captureText = preferences?.object(forKey: "captureText") as? Bool ?? true
+    captureImages = preferences?.object(forKey: "captureImages") as? Bool ?? true
+    captureFiles = preferences?.object(forKey: "captureFiles") as? Bool ?? true
+    pasteOnReturn = preferences?.object(forKey: "pasteOnReturn") as? Bool ?? true
     collections =
       preferences?.stringArray(forKey: "tabs") ?? [
         "Useful Links", "Important Notes", "Code Snippets",
       ]
     colors = preferences?.dictionary(forKey: "tabColors") as? [String: Int] ?? [:]
+    if active { loadHistory() }
+  }
+
+  func setActive(_ enabled: Bool) {
+    guard active != enabled else { return }
+    active = enabled
+    indexingSession = UUID()
+    if enabled {
+      loadHistory()
+    } else {
+      // Detach persistence first so unloading memory cannot erase stored copies.
+      store = nil
+      clips = []
+      selected = nil
+      group = nil
+      query = ""
+    }
+  }
+
+  private func loadHistory() {
+    guard let directory else { return }
+    do {
+      let disk = try ClipboardStore(directory: directory)
+
+      if let tabs = try disk.loadTabs() {
+        collections = tabs.names
+        colors = tabs.colors
+      } else {
+        try disk.saveTabs(.init(names: collections, colors: colors))
+      }
+      let saved = try disk.load()
+      clips = saved
+      store = disk
+      diskBytes = disk.bytes
+      for clip in saved.prefix(20) { _ = clip.availablePayload }
+      for clip in clips {
+        if clip.label == "Image", clip.index == nil { indexImage(id: clip.id) }
+      }
+    } catch { storageError = true }
   }
 
   var sources: [String] { Array(Set(clips.map(\.source))).sorted() }
-  var hasSuggestion = false
+  var searchFocused = false
   var visible: [Clip] {
     let search = ClipSearch(query, sources: sources)
     return clips.filter { (group == nil || $0.collection == group) && search.matches($0) }
@@ -128,38 +296,55 @@ final class History: ObservableObject {
       collections.remove(at: position)
     }
     colors[old] = nil
-    for i in clips.indices where clips[i].collection == old { clips[i].collection = new }
+    assign(Set(clips.filter { $0.collection == old }.map(\.id)), to: new)
     if group == old { group = new }
   }
 
   private func indexImage(id: UUID) {
+    let session = indexingSession
     analysis.async { [weak self] in
       // Keep only an ID queued so deleting a clip also releases its pending image.
-      let payload = DispatchQueue.main.sync { self?.clips.first { $0.id == id }?.payload }
-      guard case .image(let data) = payload else { return }
+      let clip = DispatchQueue.main.sync { () -> Clip? in
+        guard self?.indexingSession == session else { return nil }
+        return self?.clips.first { $0.id == id }
+      }
+      guard case .image(let data) = clip?.availablePayload else { return }
       let result = ImageIndex.analyze(data)
       DispatchQueue.main.async { [weak self] in
-        guard let self, let i = self.clips.firstIndex(where: { $0.id == id }) else { return }
+        guard let self, self.indexingSession == session,
+          let i = self.clips.firstIndex(where: { $0.id == id })
+        else { return }
         self.clips[i].index = result
       }
     }
   }
 
   func insert(_ payload: Payload, app: NSRunningApplication? = nil) {
-    guard !paused, payload.bytes <= 16 * 1024 * 1024 else { return }
-    let previous = clips.first { $0.payload == payload }
-    clips.removeAll { $0.payload == payload }
-    clips.insert(
-      Clip(
-        payload: payload, source: app?.localizedName ?? "Clipboard",
-        icon: app?.icon, collection: previous?.collection, index: previous?.index), at: 0)
-    if case .image = payload, previous?.index == nil { indexImage(id: clips[0].id) }
-    var total = 0
-    clips = Array(
-      clips.prefix(100).prefix { clip in
-        total += clip.payload.bytes
-        return total <= 64 * 1024 * 1024
-      })
-    selected = visible.first?.id
+    guard accepts(payload) else { return }
+    var clip = Clip(payload: payload, source: app?.localizedName ?? "Clipboard", icon: app?.icon)
+    let previous = clips.first { $0.fingerprint == clip.fingerprint }
+    clip.collection = previous?.collection
+    clip.index = previous?.index
+    if let store {
+      do {
+        try store.save(clip)
+        clip.offload(to: store)
+      } catch {
+        storageError = true
+        return
+      }
+    } else if directory != nil {
+      storageError = true
+      return
+    }
+    var updated = clips.filter { $0.id != previous?.id }
+    updated.insert(clip, at: 0)
+    clips = updated
+    if case .image = payload, previous?.index == nil { indexImage(id: clip.id) }
+    if selection.ids.count > 1 {
+      selection.reconcile(visible.map(\.id))
+    } else {
+      selected = visible.first?.id
+    }
   }
 }

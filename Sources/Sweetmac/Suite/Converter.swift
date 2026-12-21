@@ -1,0 +1,244 @@
+import AVFoundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum VideoSize: String, CaseIterable, Identifiable {
+  case full = "1080p"
+  case small = "720p"
+  case compact = "540p"
+  var id: Self { self }
+  var preset: String {
+    switch self {
+    case .full: return AVAssetExportPreset1920x1080
+    case .small: return AVAssetExportPreset1280x720
+    case .compact: return AVAssetExportPreset960x540
+    }
+  }
+}
+
+@MainActor final class ConverterModel: ObservableObject {
+  @Published var size = VideoSize.full
+  @Published private(set) var source: URL?
+  @Published private(set) var output: URL?
+  @Published private(set) var busy = false
+  @Published private(set) var progress: Float = 0
+  @Published private(set) var error: String?
+  @Published var folder: URL?
+  private var job: Task<Void, Never>?
+  private var session: AVAssetExportSession?
+
+  static func bytes(_ url: URL) -> Int64 {
+    Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+  }
+
+  static func destination(for input: URL, in folder: URL) -> URL {
+    let name = input.deletingPathExtension().lastPathComponent
+    var i = 0
+    while true {
+      let suffix = i == 0 ? "" : i == 1 ? " (converted)" : " (converted \(i))"
+      let url = folder.appendingPathComponent(name + suffix + ".mp4")
+      if !FileManager.default.fileExists(atPath: url.path) { return url }
+      i += 1
+    }
+  }
+
+  func start(_ input: URL) {
+    guard !busy else { return }
+    source = input
+    output = nil
+    error = nil
+    progress = 0
+    busy = true
+    job = Task { [self] in
+      defer {
+        busy = false
+        session = nil
+        job = nil
+      }
+      do {
+        guard input.isFileURL,
+          try input.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+        else {
+          error = "Drop a video file from Finder."
+          return
+        }
+        let asset = AVURLAsset(url: input)
+        guard try await !asset.loadTracks(withMediaType: .video).isEmpty,
+          let encoder = AVAssetExportSession(asset: asset, presetName: size.preset),
+          encoder.supportedFileTypes.contains(.mp4)
+        else {
+          error = "Choose a video macOS can open, such as a MOV or MP4 recording."
+          return
+        }
+        try Task.checkCancellation()
+        session = encoder
+        let parent = folder ?? input.deletingLastPathComponent()
+        // AVFoundation can leave auxiliary files behind after cancellation.
+        let staging = parent.appendingPathComponent(
+          ".sweetmac-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(
+          at: staging, withIntermediateDirectories: false,
+          attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let temp = staging.appendingPathComponent("video.mp4")
+        encoder.outputURL = temp
+        encoder.outputFileType = .mp4
+        encoder.shouldOptimizeForNetworkUse = true
+        let monitor = Task { [weak self] in
+          while !Task.isCancelled {
+            self?.progress = encoder.progress
+            try? await Task.sleep(for: .milliseconds(180))
+          }
+        }
+        defer { monitor.cancel() }
+        await encoder.export()
+        try Task.checkCancellation()
+        guard encoder.status == .completed else {
+          error =
+            encoder.error?.localizedDescription
+            ?? "Export failed. Try another video or destination."
+          return
+        }
+        let result = Self.destination(for: input, in: parent)
+        try FileManager.default.moveItem(at: temp, to: result)
+        output = result
+        progress = 1
+      } catch is CancellationError {
+        source = nil
+      } catch { self.error = error.localizedDescription }
+    }
+  }
+
+  func cancel() {
+    job?.cancel()
+    session?.cancelExport()
+  }
+
+  func reset() {
+    guard !busy else { return }
+    source = nil
+    output = nil
+    error = nil
+  }
+
+  func choose(folderOnly: Bool) {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = folderOnly
+    panel.canChooseFiles = !folderOnly
+    if !folderOnly { panel.allowedContentTypes = [.movie, .video] }
+    panel.prompt = folderOnly ? "Choose Folder" : "Convert to MP4"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    if folderOnly { folder = url } else { start(url) }
+  }
+}
+
+struct ConverterArtwork: View {
+  let active: Bool
+  var body: some View {
+    ZStack {
+      ForEach(0..<2) { i in
+        let side: CGFloat = i == 0 ? -1 : 1
+        VStack(spacing: 7) {
+          Image(systemName: i == 0 ? "film" : "play.rectangle.fill").font(.system(size: 30))
+          Text(i == 0 ? "MOV" : "MP4").font(.system(.caption, design: .rounded, weight: .bold))
+        }.foregroundStyle(i == 0 ? Color.indigo : .white)
+          .frame(width: 67, height: 82)
+          .background(
+            (i == 0 ? Color.white : .teal).gradient, in: RoundedRectangle(cornerRadius: 15)
+          )
+          .shadow(color: .indigo.opacity(0.2), radius: 7, y: 5)
+          .rotationEffect(.degrees(side * (active ? 12 : 7)))
+          .offset(x: side * (active ? 51 : 40))
+      }
+      Image(systemName: "arrow.right").font(.headline).foregroundStyle(.white)
+        .frame(width: 29, height: 29).background(.blue.gradient, in: Circle())
+    }.frame(width: 185, height: 106).accessibilityHidden(true)
+  }
+}
+
+struct ConverterView: View {
+  @ObservedObject var model: ConverterModel
+  @State private var hovering = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 18) {
+        HStack {
+          Label("MP4 · H.264", systemImage: "film").font(.headline)
+          Spacer()
+          Picker("Preset", selection: $model.size) {
+            ForEach(VideoSize.allCases) { size in Text(size.rawValue).tag(size) }
+          }.pickerStyle(.segmented).frame(maxWidth: 310)
+        }.disabled(model.busy)
+        VStack(spacing: 12) {
+          if let source = model.source {
+            Image(
+              systemName: model.busy
+                ? "film"
+                : model.output == nil ? "exclamationmark.triangle" : "checkmark.circle.fill"
+            )
+            .font(.system(size: 36)).foregroundStyle(
+              model.busy ? Color.blue : model.output == nil ? .orange : .green)
+            Text((model.output ?? source).lastPathComponent).font(.headline).lineLimit(1)
+              .truncationMode(.middle)
+            if model.busy {
+              ProgressView(value: model.progress).frame(maxWidth: 340)
+              Text("Converting to MP4 · \(Int(model.progress * 100))%").monospacedDigit()
+              Button("Cancel") { model.cancel() }.secondaryAction()
+            } else if let output = model.output {
+              Text(
+                "\(ConverterModel.bytes(source).fileSize) → \(ConverterModel.bytes(output).fileSize)"
+              ).foregroundStyle(.secondary)
+              HStack {
+                Button("Show in Finder") {
+                  NSWorkspace.shared.activateFileViewerSelecting([output])
+                }.primaryAction()
+                Button("Convert Another") { model.reset() }.secondaryAction()
+              }
+            } else {
+              Text(model.error ?? "").foregroundStyle(.secondary).multilineTextAlignment(.center)
+              HStack {
+                Button("Try Again") { model.start(source) }.primaryAction()
+                Button("Choose Another") { model.reset() }.secondaryAction()
+              }
+            }
+          } else {
+            ConverterArtwork(active: hovering)
+            Text(hovering ? "Release to convert" : "Drop a video here").font(.title2.bold())
+            Text("MOV, MP4 and other videos supported by macOS").foregroundStyle(.secondary)
+            Button("Choose Video…") { model.choose(folderOnly: false) }.primaryAction().controlSize(
+              .large)
+          }
+        }.padding(20).frame(maxWidth: .infinity, minHeight: 254)
+          .background(
+            .teal.opacity(hovering ? 0.14 : 0.045), in: RoundedRectangle(cornerRadius: 20)
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: 20).strokeBorder(
+              hovering ? Color.teal : .secondary.opacity(0.35),
+              style: StrokeStyle(lineWidth: 1.5, dash: [5, 5])
+            ).allowsHitTesting(false)
+          )
+          .animation(reduceMotion ? nil : .spring(duration: 0.28), value: hovering)
+          .dropDestination(for: URL.self) { urls, _ in
+            guard !model.busy, urls.count == 1, let url = urls.first, url.isFileURL else {
+              return false
+            }
+            model.start(url)
+            return true
+          } isTargeted: {
+            hovering = $0 && !model.busy
+          }
+        HStack {
+          Label(model.folder?.path ?? "Same folder as original", systemImage: "folder").lineLimit(1)
+            .truncationMode(.middle)
+          Spacer()
+          if model.folder != nil { Button("Reset") { model.folder = nil }.buttonStyle(.borderless) }
+          Button("Change…") { model.choose(folderOnly: true) }.secondaryAction()
+        }.disabled(model.busy)
+        Text("Keeps the original. Output size depends on the source video.").font(.callout)
+          .foregroundStyle(.secondary)
+      }.padding(.horizontal, 28).padding(.vertical, 18)
+    }
+  }
+}

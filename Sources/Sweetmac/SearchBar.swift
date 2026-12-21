@@ -20,7 +20,7 @@ struct SearchBar: View {
     let needle = input.lowercased().replacingOccurrences(of: "from ", with: "")
     let apps = history.sources.filter { app in
       (needle.isEmpty || app.localizedCaseInsensitiveContains(needle))
-        && history.clips.contains { $0.source == app && $0.payload.label.hasPrefix(kind ?? "") }
+        && history.clips.contains { $0.source == app && $0.label.hasPrefix(kind ?? "") }
     }
     let types = kind == nil ? kinds.filter { $0.lowercased().hasPrefix(needle) } : []
     return Array((types + apps).prefix(5))
@@ -119,6 +119,7 @@ struct SearchBar: View {
       }
     }
     .onChange(of: focused) { _, value in
+      history.searchFocused = value
       if !value && input.isEmpty && kind == nil { active = false }
     }
     .onReceive(NotificationCenter.default.publisher(for: .searchShelf)) { _ in
@@ -127,9 +128,16 @@ struct SearchBar: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: .dismissSearch)) { _ in active = false }
     .onReceive(NotificationCenter.default.publisher(for: .acceptSearch)) { _ in
-      if let highlight, options.indices.contains(highlight) { choose(options[highlight]) }
+      if let highlight, options.indices.contains(highlight) {
+        choose(options[highlight])
+      } else if kind == nil, let exact = kinds.first(where: { $0.caseInsensitiveCompare(input) == .orderedSame }) {
+        choose(exact)
+      } else {
+        update()
+      }
+      focused = false
+      history.selected = history.visible.first?.id
     }
-    .onChange(of: highlight) { _, i in history.hasSuggestion = i != nil }
     .onChange(of: options) { _, _ in highlight = nil }
   }
 

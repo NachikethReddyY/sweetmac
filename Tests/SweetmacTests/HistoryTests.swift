@@ -23,10 +23,10 @@ final class HistoryTests: XCTestCase {
   func testHistory() {
     let history = History()
     for i in 0...100 { history.insert(.text("Item \(i)")) }
-    XCTAssertEqual(history.clips.count, 100)
+    XCTAssertEqual(history.clips.count, 101)
     history.clips[3].collection = "Notes"
     history.insert(.text("Item 97"))
-    XCTAssertEqual(history.clips.count, 100)
+    XCTAssertEqual(history.clips.count, 101)
     history.group = "Notes"
     history.query = "ITEM"
     XCTAssertEqual(history.visible.map(\.payload), [.text("Item 97")])

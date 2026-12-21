@@ -2,9 +2,10 @@ import Foundation
 import NaturalLanguage
 import Vision
 
-struct ImageIndex: Equatable {
+struct ImageIndex: Equatable, Codable {
   var text = ""
   var labels: [String] = []
+  var ocrFailed = false
 
   static func analyze(_ data: Data) -> Self {
     let handler = VNImageRequestHandler(data: data)
@@ -13,13 +14,13 @@ struct ImageIndex: Equatable {
     ocr.usesLanguageCorrection = true
     ocr.automaticallyDetectsLanguage = true
     let classifier = VNClassifyImageRequest()
-    try? handler.perform([ocr])
+    let failed = (try? handler.perform([ocr])) == nil
     try? handler.perform([classifier])
     let text =
       ocr.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n") ?? ""
     let labels = (classifier.results ?? []).filter { $0.confidence >= 0.25 }.prefix(6)
       .map { $0.identifier.replacingOccurrences(of: "_", with: " ") }
-    return Self(text: text, labels: labels)
+    return Self(text: text, labels: labels, ocrFailed: failed)
   }
 }
 
@@ -75,16 +76,16 @@ struct ClipSearch {
         ].contains($0)
       }
     }
-    if type == nil && source == nil && !query.isEmpty && terms.isEmpty { terms = [query] }
+    if type == nil && source == nil && !query.isEmpty && !today && terms.isEmpty { terms = [query] }
   }
 
   func matches(_ clip: Clip) -> Bool {
-    if let type, !clip.payload.label.hasPrefix(type) { return false }
+    if let type, !clip.label.hasPrefix(type) { return false }
     if let source, !clip.source.localizedCaseInsensitiveContains(source) { return false }
     if today && !Calendar.current.isDateInToday(clip.date) { return false }
     guard !terms.isEmpty else { return true }
     let fields = [
-      clip.source, clip.payload.description, clip.payload.label, clip.collection ?? "",
+      clip.source, clip.searchText, clip.label, clip.collection ?? "",
       clip.index?.text ?? "", clip.index?.labels.joined(separator: " ") ?? "",
     ]
     return terms.allSatisfy { term in

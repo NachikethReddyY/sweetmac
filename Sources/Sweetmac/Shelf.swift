@@ -3,6 +3,8 @@ import SwiftUI
 struct Shelf: View {
   @ObservedObject var history: History
   let choose: (Clip) -> Void
+  @State private var today = Date()
+  @State private var displayed = 20
   @State private var editing: String?
   @State private var target: String?
   private let dragType = "com.nachikethreddyy.sweetmac.clip"
@@ -14,39 +16,19 @@ struct Shelf: View {
   private let colors: [Color] = [.red, .orange, .blue, .green, .purple]
 
   var body: some View {
+    let results = history.visible
+    let page = results.prefix(displayed)
+    let prefetch = page.dropLast(5).last?.id
     VStack(spacing: 4) {
       HStack(spacing: 12) {
         SearchBar(history: history, active: $searching).zIndex(2)
         tab(nil, .clear)
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 4) {
-            ForEach(Array(history.collections.enumerated()), id: \.element) { i, title in
-              tab(title, colors[(history.colors[title] ?? i) % colors.count])
-                .contextMenu {
-                  Button("Rename…") {
-                    editing = title
-                    name = title
-                    adding = true
-                  }
-                  Menu("Color") {
-                    ForEach(
-                      Array(["Red", "Orange", "Blue", "Green", "Purple"].enumerated()), id: \.offset
-                    ) { index, color in
-                      Button(color) { history.colors[title] = index }
-                    }
-                  }
-                  Button("Move Left") { history.collections.swapAt(i, i - 1) }.disabled(i == 0)
-                  Button("Move Right") { history.collections.swapAt(i, i + 1) }.disabled(
-                    i + 1 == history.collections.count)
-                  Button("Remove Tab", role: .destructive) { history.editTab(title, to: nil) }
-                }
-            }
+        if !history.collections.isEmpty {
+          ViewThatFits(in: .horizontal) {
+            collectionTabs.fixedSize(horizontal: true, vertical: false)
+            ScrollView(.horizontal, showsIndicators: false) { collectionTabs }
           }
-        }.frame(
-          maxWidth: expanded
-            ? min(240, CGFloat(history.collections.count) * 38)
-            : history.collections.count > 3 ? 540 : 390, alignment: .leading
-        ).clipped()
+        }
         if !expanded {
           Button {
             editing = nil
@@ -80,9 +62,11 @@ struct Shelf: View {
         }
       }
       .font(.system(size: 13, weight: .medium)).buttonStyle(.plain).frame(height: 52)
+      .frame(maxWidth:.infinity)
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: history.collections)
       .zIndex(2)
       .animation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.1), value: expanded)
-      if history.visible.isEmpty {
+      if results.isEmpty {
         ContentUnavailableView {
           Label(
             history.query.isEmpty ? (history.group ?? "Clipboard history") : "No matches",
@@ -100,63 +84,38 @@ struct Shelf: View {
       } else {
         ScrollViewReader { proxy in
           ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 22) {
-              ForEach(history.visible) { clip in
-                Card(clip: clip)
-                  .overlay {
-                    if history.selected == clip.id {
-                      RoundedRectangle(cornerRadius: 18).inset(by: -4)
-                        .stroke(Color.blue, lineWidth: 3)
+            // Include the focus ring and shadow in each scroll target.
+            LazyHStack(spacing: 0) {
+              ForEach(ShelfEntry.entries(Array(page), now: today)) { entry in
+                Group {
+                  switch entry {
+                  case .day(let date): ShelfDay(date: date)
+                  case .clip(let clip):
+                    clipView(clip).onAppear {
+                      if clip.id == prefetch && displayed < results.count { displayed += 20 }
                     }
                   }
-                  .onDrag {
-                    let provider = clip.payload.dragProvider()
-                    provider.registerDataRepresentation(
-                      forTypeIdentifier: dragType, visibility: .ownProcess
-                    ) { completion in
-                      completion(Data(clip.id.uuidString.utf8), nil)
-                      return nil
-                    }
-                    return provider
-                  } preview: {
-                    Card(clip: clip).scaleEffect(reduceMotion ? 1 : 0.84)
-                      .rotationEffect(.degrees(reduceMotion ? 0 : -5))
-                  }
-                  .onTapGesture(count: 2) { choose(clip) }
-                  .onTapGesture { history.selected = clip.id }
-                  .contextMenu {
-                    Button("Copy") { choose(clip) }
-                    if let index = clip.index, !index.text.isEmpty {
-                      Button("Copy Recognized Text") {
-                        choose(
-                          Clip(payload: .text(index.text), source: clip.source, icon: clip.icon))
-                      }
-                    }
-                    Menu("Move to Collection") {
-                      ForEach(history.collections, id: \.self) { title in
-                        Button(title) { assign(clip, title) }
-                      }
-                      if clip.collection != nil {
-                        Button("Remove from Collection") { assign(clip, nil) }
-                      }
-                    }
-                    Button("Delete", role: .destructive) {
-                      history.clips.removeAll { $0.id == clip.id }
-                    }
-                  }
-                  .accessibilityElement(children: .combine)
-                  .accessibilityAddTraits(
-                    history.selected == clip.id ? [.isButton, .isSelected] : .isButton
-                  )
-                  .accessibilityHint("Copy to the clipboard")
-                  .accessibilityAction { choose(clip) }
-                  .id(clip.id)
+                }
+                .padding(.horizontal, 11)
               }
-            }.padding(.horizontal, 22)
+              if displayed < results.count {
+                ProgressView("Loading history…")
+                  .frame(width: 166, height: 236)
+                  .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 15))
+                  .padding(.horizontal, 11)
+                  .task(id: displayed) {
+                    if displayed < results.count { displayed += 20 }
+                  }
+              }
+            }
           }
+          .padding(.horizontal, 11)
           .onChange(of: history.selected) { _, id in
             if let id {
-              withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { proxy.scrollTo(id) }
+              if let index = results.firstIndex(where: { $0.id == id }), index >= displayed {
+                displayed = index + 20
+              }
+              withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { proxy.scrollTo(ShelfEntry.ID.clip(id)) }
             }
           }
         }
@@ -166,15 +125,83 @@ struct Shelf: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26))
     .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.35)))
-    .onChange(of: history.visible.map(\.id)) { _, ids in
-      if !ids.contains(where: { $0 == history.selected }) { history.selected = ids.first }
+    .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in today = Date() }
+    .onChange(of: history.group) { _, _ in displayed = 20 }
+    .onChange(of: history.query) { _, _ in displayed = 20 }
+    .onChange(of: results.map(\.id)) { _, ids in
+      history.selection.reconcile(ids)
     }
 
   }
 
+  private func clipView(_ clip: Clip) -> some View {
+    let batch = history.batch(for: clip)
+    let count = batch.count
+    return Card(clip: clip)
+      .overlay {
+        if history.selection.ids.contains(clip.id) {
+          RoundedRectangle(cornerRadius: 18).inset(by: -4)
+            .stroke(Color.blue, lineWidth: 3)
+        }
+      }
+      .modifier(ClipDrag(clip: clip, batch: batch, dragType: dragType, reduceMotion: reduceMotion,
+                         select: { history.select(clip.id, modifiers: NSEvent.modifierFlags) }, copy: { choose(clip) }))
+      .contextMenu {
+        Button(count == 1 ? "Copy" : "Copy \(count) Items") { choose(clip) }
+        if count == 1, let index = clip.index, !index.text.isEmpty {
+          Button("Copy Recognized Text") {
+            choose(
+              Clip(payload: .text(index.text), source: clip.source, icon: clip.icon))
+          }
+        }
+        Menu("Move to Collection") {
+          ForEach(history.collections, id: \.self) { title in
+            Button(title) { assign(clip, title) }
+          }
+          if batch.contains(where: { $0.collection != nil }) {
+            Button("Remove from Collection") { assign(clip, nil) }
+          }
+        }
+        Button(count == 1 ? "Delete" : "Delete \(count) Items", role: .destructive) {
+          let ids = Set(batch.map(\.id))
+          history.clips.removeAll { ids.contains($0.id) }
+        }
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(
+        history.selection.ids.contains(clip.id) ? [.isButton, .isSelected] : .isButton
+      )
+      .accessibilityHint("Copy to the clipboard")
+      .accessibilityAction { choose(clip) }
+  }
+
   func assign(_ clip: Clip, _ title: String?) {
-    if let index = history.clips.firstIndex(where: { $0.id == clip.id }) {
-      history.clips[index].collection = title
+    history.assign(Set(history.batch(for: clip).map(\.id)), to: title)
+  }
+
+  private var collectionTabs: some View {
+    HStack(spacing: 4) {
+      ForEach(Array(history.collections.enumerated()), id: \.element) { i, title in
+        tab(title, colors[(history.colors[title] ?? i) % colors.count])
+          .contextMenu {
+            Button("Rename…") {
+              editing = title
+              name = title
+              adding = true
+            }
+            Menu("Color") {
+              ForEach(
+                Array(["Red", "Orange", "Blue", "Green", "Purple"].enumerated()), id: \.offset
+              ) { index, color in
+                Button(color) { history.colors[title] = index }
+              }
+            }
+            Button("Move Left") { history.collections.swapAt(i, i - 1) }.disabled(i == 0)
+            Button("Move Right") { history.collections.swapAt(i, i + 1) }.disabled(
+              i + 1 == history.collections.count)
+            Button("Remove Tab", role: .destructive) { history.editTab(title, to: nil) }
+          }
+      }
     }
   }
 
@@ -226,7 +253,7 @@ struct Card: View {
   @State private var hovering = false
 
   var tint: Color {
-    switch clip.payload.label {
+    switch clip.label {
     case "Link": return Color(red: 0.04, green: 0.61, blue: 0.3)
     case "Image": return Color(red: 0.94, green: 0.16, blue: 0.26)
     case "Text": return Color(red: 0, green: 0.44, blue: 0.91)
@@ -239,14 +266,8 @@ struct Card: View {
     VStack(spacing: 0) {
       HStack {
         VStack(alignment: .leading, spacing: 1) {
-          Text(clip.payload.label + " · " + clip.source).font(.headline).lineLimit(1)
-          TimelineView(.periodic(from: .now, by: 30)) { context in
-            if context.date.timeIntervalSince(clip.date) < 60 {
-              Text("Just now")
-            } else {
-              Text(clip.date, style: .relative) + Text(" ago")
-            }
-          }.font(.caption)
+          Text(clip.label + " · " + clip.source).font(.headline).lineLimit(1)
+          Text(clip.date, format: .dateTime.hour().minute()).font(.caption)
         }
         Spacer()
         if let icon = clip.icon {
@@ -266,10 +287,24 @@ struct Card: View {
   }
 
   @ViewBuilder var preview: some View {
+    switch PreviewPrivacy.classify(clip) {
+    case .checking:
+      Label("Checking image…", systemImage: "viewfinder").foregroundStyle(.secondary)
+    case .hidden:
+      VStack(spacing: 10) {
+        Image(systemName: "eye.slash.fill").font(.title2)
+        Text("Private preview").font(.headline)
+        Text("Copy or paste to use").font(.caption)
+      }.foregroundStyle(.secondary)
+    case .visible: contentPreview
+    }
+  }
+
+  @ViewBuilder private var contentPreview: some View {
     switch clip.payload {
     case .text(let value):
       VStack(alignment: .leading, spacing: 8) {
-        if clip.payload.label == "Link", let host = URL(string: value)?.host {
+        if clip.label == "Link", let host = URL(string: value)?.host {
           Label(host, systemImage: "link").font(.headline).lineLimit(1)
         }
         Text(String(value.prefix(600))).font(.system(size: 14)).frame(
@@ -279,7 +314,7 @@ struct Card: View {
           maxWidth: .infinity)
       }.padding(13)
     case .image(let data):
-      if let image = NSImage(data: data) {
+      if let image = Clip.thumbnail(data, pixels: 540) {
         Image(nsImage: image).resizable().scaledToFill()
           .frame(width: 236, height: 184).clipped()
           .overlay(alignment: .bottomLeading) {
@@ -297,6 +332,44 @@ struct Card: View {
         }
         Text(clip.payload.description).lineLimit(2).multilineTextAlignment(.center)
       }.padding()
+    }
+  }
+}
+
+private struct ClipDrag: ViewModifier {
+  let clip: Clip
+  let batch: [Clip]
+  let dragType: String
+  let reduceMotion: Bool
+  let select: () -> Void
+  let copy: () -> Void
+
+  func body(content: Content) -> some View {
+    if batch.count > 1 {
+      content.overlay {
+        FileDrag(urls: [], id: clip.id, dragType: dragType, select: select, copy: copy, batch: batch)
+      }
+    } else if case .files(let urls) = clip.payload {
+      content.overlay {
+        FileDrag(urls: urls, id: clip.id, dragType: dragType, select: select, copy: copy)
+      }
+    } else {
+      content
+        .onTapGesture(count: 2, perform: copy)
+        .onTapGesture(perform: select)
+        .onDrag {
+          let provider = clip.payload.dragProvider()
+          provider.registerDataRepresentation(
+            forTypeIdentifier: dragType, visibility: .ownProcess
+          ) { completion in
+            completion(Data(clip.id.uuidString.utf8), nil)
+            return nil
+          }
+          return provider
+        } preview: {
+          Card(clip: clip).scaleEffect(reduceMotion ? 1 : 0.84)
+            .rotationEffect(.degrees(reduceMotion ? 0 : -5))
+        }
     }
   }
 }

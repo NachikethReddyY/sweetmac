@@ -3,66 +3,153 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sweetmac — Clipboard History for Mac</title>
-<meta name="description" content="A suite of native Mac utilities, starting with searchable clipboard history. Find copied text, links, files and pictures right on your Mac.">
+<title>Sweetmac — Small utilities for your Mac</title>
+<meta name="description" content="Sweetmac is a suite of native Mac utilities: Discover, Clipboard with searchable local history, and Mac Care for reviewed cleanup, duplicates, updates and protection checks.">
+<meta name="theme-color" content="#ffb27a">
 <link rel="icon" href="assets/sweetmac.svg">
+<link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script defer src="site.js"></script>
 </head>
 <body>
-<header>
-<nav aria-label="Main">
-<a class="brand" href="#top"><img src="assets/sweetmac.svg" alt="">Sweetmac</a>
-<div class="links"><a href="#clipboard">Clipboard History</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></div>
-<a class="button small" href="Sweetmac.zip" download>Download</a>
+<a class="skip" href="#main">Skip to content</a>
+
+<nav class="dock" aria-label="Main">
+<a class="brand" href="#top"><img src="assets/sweetmac.svg" alt="" width="26" height="26">Sweetmac</a>
+<span class="rule" aria-hidden="true"></span>
+<a href="#suite">Suite</a><a href="#clipboard">Clipboard</a><a href="#care">Mac Care</a><a href="#faq">FAQ</a>
+<a class="pill dark" href="Sweetmac.zip" download>Download</a>
 </nav>
-</header>
-<main id="top">
-<section class="hero">
-<h1>Your Mac, a little <em>sweeter.</em></h1>
-<p>A suite of small utilities for the things you do every day. <br>Starting with Clipboard History.</p>
+
+<main id="main">
+<header class="hero" id="top">
+<div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="hero-copy">
+<a class="mark" href="#top" aria-label="Sweetmac home"><img src="assets/sweetmac.svg" alt="" width="64" height="64"></a>
+<h1><span class="line">Small utilities.</span><span class="line">For your <b>Mac.</b></span></h1>
+<p class="lede">Find past copies, turn screen recordings into MP4s and free up space on your Mac. All in one native app.</p>
 <div class="actions">
-<a class="button" href="Sweetmac.zip" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download for Mac</a>
-<button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9 7v10l8-5z"/></svg><span>Watch demo</span></button>
+<a class="pill dark" href="Sweetmac.zip" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg>Download for Mac</a>
+<button class="pill glass" id="play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5v13l10.5-6.5z"/></svg><span>Watch demo</span></button>
+<a class="pill glass" href="#install">Install help</a>
 </div>
-<div class="computer">
-<div class="lid">
-<video id="demo" muted playsinline preload="none" poster="assets/poster.jpg" aria-label="Clipboard History demo" aria-describedby="transcript" src="assets/clipboard.mp4"></video>
-<div class="notch"></div>
+<p class="compat">Free preview · Apple silicon · macOS 14 or later</p>
 </div>
-<div class="base"></div>
+<figure class="screen" id="screen">
+<div class="bezel">
+<video id="demo" muted playsinline preload="none" poster="assets/poster.jpg" aria-label="Clipboard demo" aria-describedby="transcript" src="assets/clipboard.mp4"></video>
+<button class="big-play" id="bigplay" type="button" aria-label="Play demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
 </div>
-<div class="compat">Apple silicon &nbsp;·&nbsp; macOS 14 or later &nbsp;·&nbsp; <a href="#install">Installation help</a></div>
-<p id="transcript" class="sr">Press Command Shift V to open the shelf. Double-click a previous message about a ferry departure, then press Command V in Notes to paste it.</p>
+<figcaption id="transcript" class="sr">Press Command Shift V to open the clipboard shelf. Double-click a previous message about a ferry departure, then press Command V in Notes to paste it.</figcaption>
+</figure>
+</header>
+
+<section class="suite" id="suite" aria-labelledby="suite-title">
+<h2 class="split" id="suite-title"><span>Everyday Mac utilities,</span> <b>in one sweet place.</b></h2>
+<div class="bento">
+<article class="tile clip reveal">
+<div class="tile-copy">
+<h3>Clipboard</h3>
+<p>Press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> and everything you copied is right there. Text, links, files and images.</p>
+<a class="more" href="#clipboard">See Clipboard <span aria-hidden="true">→</span></a>
+</div>
+<img src="assets/poster.jpg" alt="The Clipboard shelf open along the bottom of a Mac desktop, showing copied photos, notes, a Safari link and a message" loading="lazy" width="1600" height="1000">
+</article>
+<article class="tile discover reveal">
+<div class="tile-copy">
+<h3>Discover</h3>
+<p>The home of the suite. Search utilities, turn them on, or switch them off. Your data stays put.</p>
+</div>
+<div class="window" aria-hidden="true">
+<div class="side"><span class="lights"><i></i><i></i><i></i></span><span class="row on"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Discover</span><span class="row"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2.5"/><path d="M9.5 4V3h5v1"/></svg>Clipboard</span><span class="row"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.4-3 7.8-7 9.5-4-1.7-7-5.1-7-9.5V6z"/></svg>Mac Care</span></div>
+<div class="pane"><span class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>Search utilities</span><span class="feature"><b>Clipboard</b><small>Find and reuse copied text, links, images and files.</small></span><span class="feature alt"><b>Mac Care</b><small>Review storage, find duplicates and check app updates.</small></span></div>
+</div>
+</article>
+<article class="tile care reveal">
+<div class="tile-copy">
+<h3>Mac Care</h3>
+<p>One scan across cleanup, storage, duplicates, protection and updates. You review every item first.</p>
+<a class="more" href="#care">See Mac Care <span aria-hidden="true">→</span></a>
+</div>
+<ul class="checks" aria-hidden="true"><li>Cleanup</li><li>Storage</li><li>Duplicates</li><li>Protection</li><li>Updates</li></ul>
+</article>
+</div>
 </section>
-<section id="clipboard">
-<div class="intro">
-<span class="eyebrow">Clipboard History</span>
-<h2>Find that thing you copied.</h2>
-<p>Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd> to bring up your recent copies. Double-click a card, then paste wherever you’re working.</p>
+
+<section class="clipboard" id="clipboard" aria-labelledby="clip-title">
+<div class="clip-head">
+<h2 class="split" id="clip-title"><span>Everything you copied,</span> <b>found again.</b></h2>
+<div class="keys" aria-label="Command Shift V"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd></div>
 </div>
-<div class="stage">
+<div class="stage reveal">
 <div class="switch" role="group" aria-label="Clipboard features">
-<button aria-pressed="true" data-slide="0">Search</button><button aria-pressed="false" data-slide="1">Image text</button><button aria-pressed="false" data-slide="2">Collections</button>
+<button type="button" aria-pressed="true" data-slide="0">Search</button><button type="button" aria-pressed="false" data-slide="1">Image text</button><button type="button" aria-pressed="false" data-slide="2">Collections</button>
 </div>
-<div id="showcase"><img src="assets/search.png" alt="A search for links from Safari"></div>
+<div id="showcase"><img src="assets/search.png" alt="A search for links from Safari" width="1624" height="656"></div>
 <p id="description" aria-live="polite">Type “links from Safari” to narrow the shelf by app and content type.</p>
 </div>
+<dl class="facts">
+<div><dt>Reads your screenshots.</dt><dd>Apple Vision recognizes text in copied images on your Mac, so a word inside a picture finds it.</dd></div>
+<div><dt>Copy twice, keep once.</dt><dd>Repeat copies are deduplicated and move back to the front of your history.</dd></div>
+<div><dt>No count or size cap.</dt><dd>History isn’t trimmed to a number of clips. It stays in <code>~/.sweet/clipboard</code> until you delete it.</dd></div>
+<div><dt>Paste where you were.</dt><dd>Press Return to paste into the field you were typing in, or drag a card straight into any app.</dd></div>
+</dl>
 </section>
-<section id="privacy">
-<svg aria-hidden="true" viewBox="0 0 48 54"><rect x="5" y="22" width="38" height="29" rx="7"/><path d="M13 22v-7a11 11 0 0 1 22 0v7" stroke="currentColor" stroke-width="5" fill="none"/><circle cx="24" cy="36" r="4" fill="white"/></svg>
-<h2>It stays on your Mac.</h2>
-<p>Sweetmac searches your copies and reads text in images on-device. Pause capture at any time. When you quit, your clipboard history disappears.</p>
+
+<section class="care-sec" id="care" aria-labelledby="care-title">
+<div class="care-intro">
+<h2 class="split" id="care-title"><span>Mac Care.</span> <b>Look before you clean.</b></h2>
+<p>Scan Mac runs five checks in order. Every scan starts with nothing selected, and files only move to Trash after you review the exact list.</p>
+<p class="honest">Mac Care never removes flagged apps or files on its own, and never empties your Trash. A trust check can’t prove a Mac is malware-free.</p>
+</div>
+<div class="accordion">
+<details name="care" open><summary><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 12.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8zM9 7V4.5h6V7M3.5 7h17"/></svg></span><span><b>Cleanup.</b> Old caches and logs.</span></summary><p>Lists regular files in user caches, logs and Xcode DerivedData older than 30 days, and npm cache entries older than 60 days. An old file may still be needed, so close apps and review paths first.</p></details>
+<details name="care"><summary><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9m5.3 9V5m5.4 13v-7M20 18V8M3 20.5h18"/></svg></span><span><b>Storage.</b> See what fills a folder.</span></summary><p>Groups a folder by its first subfolders. Click a segment to filter, and reveal any item in Finder. Logical sizes can differ from the space APFS actually reclaims.</p></details>
+<details name="care"><summary><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span><span><b>Duplicates.</b> Identical files, verified.</span></summary><p>Compares SHA-256 digests of files with matching sizes. One copy in each group is always kept, and files are compared again before a duplicate moves to Trash.</p></details>
+<details name="care"><summary><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.4-3 7.8-7 9.5-4-1.7-7-5.1-7-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg></span><span><b>Protection.</b> Gatekeeper checks for your apps.</span></summary><p>Asks Gatekeeper to assess apps in /Applications and ~/Applications. Rejections and incomplete checks are shown for review. An optional folder scan uses Homebrew ClamAV when installed.</p></details>
+<details name="care"><summary><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg></span><span><b>Updates.</b> One list, many sources.</span></summary><p>Checks Homebrew, macOS Software Update and the optional mas tool, then upgrades the formula, cask or App Store app you select through its own package manager.</p></details>
+<p class="restore">Changed your mind? Restore puts back everything moved to Trash this session.</p>
+</div>
 </section>
-<section id="faq">
-<h2>Questions, answered.</h2>
-<details id="install"><summary>How do I install Sweetmac?</summary><p>Download the ZIP on an Apple silicon Mac running macOS 14 or later. Unzip it and move Sweetmac to Applications. This preview build is locally signed and hasn’t been notarized by Apple. macOS may block it. If you trust the build, use Open Anyway in System Settings → Privacy &amp; Security. Allow clipboard access when prompted.</p></details>
-<details><summary>What can I save?</summary><p>Plain text, links, images and file references. The shelf keeps up to 100 unique items, with a 16 MiB limit per item and a 64 MiB total payload limit. Your tab names and colors survive a restart. The clips themselves don’t.</p></details>
-<details><summary>How do I search by app?</summary><p>Click the magnifying glass or press ⌘F. Type an app name like Safari, or combine it with a type, as in “images from Messages”. Source names are estimated from the active app when a copy is detected.</p></details>
-<details><summary>Can I keep sensitive copies out?</summary><p>Right-click the menu bar icon and choose Pause Capture. Sweetmac skips copies marked as concealed or transient, but some apps leave secrets unmarked. Clear History removes captured clips without changing the system clipboard.</p></details>
-<details><summary>What else is in Sweetmac?</summary><p>Clipboard History is the first utility available in the suite. It runs from the menu bar and works across your Mac apps.</p></details>
+
+<section class="privacy" id="privacy" aria-labelledby="privacy-title">
+<svg class="lock" aria-hidden="true" viewBox="0 0 48 54"><rect x="5" y="22" width="38" height="29" rx="8"/><path d="M13 22v-7a11 11 0 0 1 22 0v7" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="24" cy="36" r="4" fill="#fff"/></svg>
+<h2 class="split" id="privacy-title"><span>It stays on your Mac.</span> <b>You stay in control.</b></h2>
+<ul class="promises">
+<li><b>On-device search.</b> Search and image text recognition run locally with Apple frameworks.</li>
+<li><b>Yours until you delete it.</b> Clips live in an owner-only folder at <code>~/.sweet/clipboard</code>. Clear History removes them.</li>
+<li><b>Pause anytime.</b> Right-click the menu bar icon to pause capture before copying something sensitive.</li>
+<li><b>Nothing silent.</b> Mac Care shows you every path before anything moves, and you can restore this session’s moves.</li>
+</ul>
+<p class="caveat">Sweetmac skips copies apps mark as concealed or transient, but some apps leave secrets unmarked. Stored clips aren’t encrypted by the app.</p>
+</section>
+
+<section class="faq" id="faq" aria-labelledby="faq-title">
+<h2 id="faq-title"><span><b>F</b>requently</span><span><b>A</b>sked</span><span><b>Q</b>uestions</span></h2>
+<div class="qa">
+<details id="install"><summary>How do I install Sweetmac?</summary><p>Download the ZIP on an Apple silicon Mac running macOS 14 or later. Unzip it and move Sweetmac to Applications. This preview build is locally signed and hasn’t been notarized by Apple, so macOS may block it. If you trust the build, use Open Anyway in System Settings → Privacy &amp; Security. Allow clipboard access when prompted.</p></details>
+<details><summary>What does Clipboard save, and for how long?</summary><p>Plain text, links, images and file references. There’s no count or size cap, repeat copies are deduplicated, and history is saved in <code>~/.sweet/clipboard</code> until you delete it. Updating or removing the app leaves that folder in place.</p></details>
+<details><summary>How do I search my history?</summary><p>Press ⌘F on the shelf. Type words, an app name like Safari, or combine them, as in “images from Messages”. Text inside copied images is searchable too. Source names come from the active app when a copy is detected.</p></details>
+<details><summary>Can I keep sensitive copies out?</summary><p>Right-click the menu bar icon and choose Pause Capture. Card previews hide likely passwords, codes and card numbers, but detection can miss things. Clear History removes saved clips without changing the system clipboard.</p></details>
+<details><summary>How do I compress a screen recording?</summary><p>Get Converter in Discover. Choose a 1080p, 720p or 540p preset and drop a MOV or MP4 into the window. Sweetmac creates a new H.264 MP4 locally and keeps the original. File size depends on the source. No separate encoder installation is needed.</p></details>
+<details><summary>What does Glance do?</summary><p>Glance can hide clipboard history after eight seconds without a face in view. It only uses the camera when you turn on presence monitoring and history is visible. Frames stay on your Mac. Use Touch ID or your Mac password to show history again. Glance doesn’t identify faces or unlock macOS.</p></details>
+<details><summary>What do I need for Mac Care?</summary><p>Cleanup, Storage, Duplicates and Gatekeeper checks work out of the box. Homebrew, the mas tool and ClamAV are optional and unlock more update sources and folder scans.</p></details>
+<details><summary>What is Discover?</summary><p>Discover is the home of the suite. Search for a utility, add it to your sidebar, adjust its settings or turn it off. Removing a utility keeps its saved data.</p></details>
+</div>
+</section>
+
+<section class="finale" aria-labelledby="finale-title">
+<img src="assets/sweetmac.svg" alt="" width="96" height="96" loading="lazy">
+<h2 id="finale-title">Your Mac, a little <b>sweeter.</b></h2>
+<a class="pill light" href="Sweetmac.zip" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg>Download for Mac</a>
+<p>Free preview · Apple silicon · macOS 14 or later · <a href="#install">Installation help</a></p>
 </section>
 </main>
-<footer><a class="brand" href="#top"><img src="assets/sweetmac.svg" alt="">Sweetmac</a><a href="#top">Back to top ↑</a></footer>
+
+<footer>
+<a class="brand" href="#top"><img src="assets/sweetmac.svg" alt="" width="26" height="26">Sweetmac</a>
+<span>Made for the Mac.</span>
+<a href="#top">Back to top ↑</a>
+</footer>
 </body>
 </html>
