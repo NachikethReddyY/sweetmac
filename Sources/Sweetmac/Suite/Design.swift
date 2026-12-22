@@ -131,6 +131,7 @@ extension SuitePage {
     case .hyperkey: return [.orange, .red]
     case .library:
       return [Color(red: 1.0, green: 0.62, blue: 0.32), Color(red: 0.98, green: 0.36, blue: 0.40)]
+    case .permissions: return [.green, Color(red: 0.1, green: 0.55, blue: 0.35)]
     case .general:
       return [Color(white: 0.62), Color(white: 0.44)]
     }
@@ -146,6 +147,7 @@ extension SuitePage {
     case .glance: return "faceid"
     case .hyperkey: return "capslock.fill"
     case .library: return "bag.fill"
+    case .permissions: return "hand.raised.fill"
     case .general: return "gearshape.fill"
     }
   }

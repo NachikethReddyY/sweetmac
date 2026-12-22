@@ -43,6 +43,28 @@ final class HyperTests: XCTestCase {
       .maskControl)
   }
 
+  func testShortcutFieldsAcceptHyper() throws {
+    func shortcut(_ key: Int, _ flags: CGEventFlags) throws -> NoteShortcut? {
+      let event = try XCTUnwrap(
+        CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: true))
+      event.flags = flags
+      return NoteShortcut.from(try XCTUnwrap(NSEvent(cgEvent: event)))
+    }
+    let hyper = HyperModifiers.all.flags
+    let digits = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25]
+    for (digit, key) in digits.enumerated() {
+      let found = try XCTUnwrap(try shortcut(key, hyper))
+      XCTAssertEqual(found.key, UInt32(key))
+      XCTAssertEqual(found.label, "⌃⌥⇧⌘\(digit)")
+    }
+    XCTAssertEqual(try shortcut(12, hyper)?.label, "⌃⌥⇧⌘Q")
+    XCTAssertEqual(try shortcut(43, hyper)?.label, "⌃⌥⇧⌘,")
+    XCTAssertEqual(try shortcut(123, hyper)?.label, "⌃⌥⇧⌘←")
+    XCTAssertEqual(try shortcut(96, hyper)?.label, "⌃⌥⇧⌘F5")
+    XCTAssertEqual(try shortcut(49, .maskAlternate)?.label, "⌥Space")
+    XCTAssertNil(try shortcut(12, []), "A modifier is still required")
+  }
+
   func testMappingKeepsOtherTools() {
     let other: [String: UInt64] = [
       HyperMapping.source: 0x7_0000_0064, HyperMapping.destination: 0x7_0000_0035,
@@ -71,10 +93,10 @@ final class HyperTests: XCTestCase {
     guard let path = ProcessInfo.processInfo.environment["SWEET_SHOT_SAMPLE"] else { return }
     _ = NSApplication.shared
     let store = UtilityStore(defaults: defaults)
-    for installed in [false, true] {
-      if installed { store.install(.hyperkey) }
+    for name in ["HyperGet", "Hyper", "Permissions"] {
+      if name == "Hyper" { store.install(.hyperkey) }
       let navigation = SuiteNavigation()
-      navigation.page = .hyperkey
+      navigation.page = name == "Permissions" ? .permissions : .hyperkey
       let host = NSHostingView(
         rootView: SuiteView(
           navigation: navigation, history: History(), care: CareModel(),
@@ -92,7 +114,7 @@ final class HyperTests: XCTestCase {
       process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
       process.arguments = [
         "-x", "-o", "-l", String(window.windowNumber),
-        path + (installed ? "/Hyper.png" : "/HyperGet.png"),
+        path + "/\(name).png",
       ]
       try process.run()
       process.waitUntilExit()

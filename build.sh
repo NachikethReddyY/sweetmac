@@ -42,8 +42,7 @@ if [[ "${1:-}" == "--site" ]]; then
     ditto -c -k --keepParent "$app" site/Sweetmac.zip
 fi
 if [[ "${1:-}" == "--install" ]]; then
-    installed="$HOME/Applications/Sweetmac.app"
-    mkdir -p "$HOME/Applications"
+    installed="/Applications/Sweetmac.app"
     [[ ! -e "$installed" ]] || mv "$installed" "$HOME/.Trash/Sweetmac $(date +%Y-%m-%d-%H%M%S).app"
     ditto "$app" "$installed"
     codesign --verify --strict "$installed"

@@ -13,6 +13,7 @@ import Vision
   @Published var tab = "Capture"
   @Published var reading = false
   private var windows: [NSWindow] = []
+  private var copyPreview: UUID?
   private var recognition: Task<Void, Never>?
 
   func observe() {
@@ -108,6 +109,7 @@ import Vision
     busy = true
     window?.orderOut(nil)
     CaptureShelf.shared.close()
+    ShotCopyKey.shared.stop()
     for entry in previews { entry.panel.orderOut(nil) }
     if defaults.bool(forKey: "shotHideDesktop") { DesktopCover.shared.show() }
     pendingCapture = Task {
@@ -174,6 +176,7 @@ import Vision
   }
 
   func dismiss(_ id: UUID) {
+    if id == copyPreview { ShotCopyKey.shared.stop() }
     previews.first { $0.id == id }?.panel.close()
     previews.removeAll { $0.id == id }
     arrange()
@@ -201,11 +204,25 @@ import Vision
     case "Edit": arrange(); openEditor(image)
     case "Copy": arrange(); if copy(image) { notify("Image copied") }
     case "Pin": arrange(); pin(image)
-    default: present(image, job: job)
+    default:
+      let id = present(image, job: job)
+      copyWithKey(image, preview: id)
     }
   }
 
-  func present(_ image: NSImage, job: ShotJob? = nil) {
+  /// ⌘C copies the new capture until you click elsewhere. See `ShotCopyKey`.
+  private func copyWithKey(_ image: NSImage, preview id: UUID) {
+    copyPreview = id
+    ShotCopyKey.shared.start(
+      card: { [weak self] in self?.previews.first { $0.id == id }?.panel.frame },
+      copy: { [weak self] in
+        guard let self, copy(image) else { return }
+        dismiss(id)
+        notify("Image copied")
+      })
+  }
+
+  @discardableResult func present(_ image: NSImage, job: ShotJob? = nil) -> UUID {
     let id = UUID()
     let panel = NSPanel(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -224,6 +241,7 @@ import Vision
     let limit = max(1, min(3, Int(((NSScreen.main?.visibleFrame.height ?? 700) - 32) / (panel.frame.height + 10))))
     while previews.count > limit { previews.removeLast().panel.close() }
     arrange()
+    return id
   }
 
   func withImage(_ url: URL, action: (NSImage) -> Void) {
