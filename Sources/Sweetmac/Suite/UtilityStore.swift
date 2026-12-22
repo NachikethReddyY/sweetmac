@@ -25,8 +25,11 @@ final class UtilityStore: ObservableObject {
   private func identifier(_ tool: SuitePage) -> String? {
     switch tool {
     case .clipboard: return "clipboard"
+    case .screenshot: return "screenshot"
+    case .notes: return "notes"
     case .converter: return "converter"
     case .glance: return "glance"
+    case .hyperkey: return "hyperkey"
     case .care: return "care"
     case .general, .library: return nil
     }

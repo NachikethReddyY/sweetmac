@@ -40,8 +40,42 @@ struct ToolArtwork: View {
     case .care:
       CareOrb(page: .overview, scanning: scanning).frame(width: 160, height: 160).scaleEffect(
         spread ? 1.08 : 1)
+    case .screenshot:
+      ZStack {
+        RoundedRectangle(cornerRadius: 13).fill(LinearGradient(
+          colors: [.orange, .pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
+        Image(systemName: "mountain.2.fill").font(.system(size: 62)).foregroundStyle(.white.opacity(0.5))
+        RoundedRectangle(cornerRadius: 5).strokeBorder(.white, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+          .padding(15).overlay(alignment: .bottomTrailing) {
+            Image(systemName: "cursorarrow").font(.title).foregroundStyle(.black)
+              .shadow(color: .white, radius: 1).offset(x: spread ? 0 : -6, y: 5)
+          }
+      }.frame(width: 154, height: 102).shadow(color: .pink.opacity(0.25), radius: 9, y: 5)
+        .rotationEffect(.degrees(spread ? 0 : -5)).accessibilityHidden(true)
+    case .notes:
+      VStack(alignment: .leading, spacing: 9) {
+        HStack(spacing: 4) {
+          ForEach([Color.red, .orange, .green], id: \.self) { color in
+            Circle().fill(color).frame(width: 6, height: 6)
+          }
+          Spacer()
+        }
+        ForEach(["Sales = 10k", "Costs = 3.5k", "Sales − Costs"], id: \.self) { label in
+          HStack {
+            Text(label)
+            Spacer()
+            if label == "Sales − Costs" { Text("6,500").foregroundStyle(.green).bold() }
+          }
+        }.font(.system(size: 12, design: .monospaced)).foregroundStyle(.white)
+      }.padding(14).frame(width: 188).background(
+        Color(white: 0.15).gradient, in: RoundedRectangle(cornerRadius: 14)
+      )
+      .shadow(color: .black.opacity(0.2), radius: 10, y: 6).rotationEffect(
+        .degrees(spread ? 0 : -5)
+      ).accessibilityHidden(true)
     case .converter: ConverterArtwork(active: spread)
     case .glance: GlanceArtwork(active: spread)
+    case .hyperkey: HyperArtwork(active: spread)
     case .library, .general: EmptyView()
     }
   }
@@ -142,12 +176,14 @@ struct UtilityLockup: View {
   }
 
   /// In the catalog, an installed utility's action opens its page.
-  private var actionTitle: String { state == .enabled ? "Open" : StoreAction(tool: tool, state: state).title }
+  private var actionTitle: String {
+    state == .enabled ? "Open" : StoreAction(tool: tool, state: state).title
+  }
 
   var body: some View {
     HStack(alignment: .top, spacing: 14) {
       Button(action: open) {
-        UtilityIcon(tool: tool, size: 56, dimmed: state == .disabled)
+        UtilityIcon(tool: tool, size: 52, dimmed: state == .disabled)
       }.buttonStyle(.plain).accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 6) {
         HStack(alignment: .top) {
@@ -166,8 +202,10 @@ struct UtilityLockup: View {
           }
           .buttonStyle(.plain).help("About \(tool.rawValue)")
           .accessibilityLabel("\(tool.rawValue), \(status)").accessibilityHint(tool.summary)
-          Button(actionTitle, action: perform)
-            .primaryAction()
+          Button(action: perform) {
+            Text(actionTitle).fontWeight(.semibold).frame(minWidth: 38)
+          }
+            .primaryAction().controlSize(.small)
             .accessibilityLabel("\(actionTitle) \(tool.rawValue)")
         }
         Text(tool.summary).font(.callout).foregroundStyle(.secondary)
@@ -175,14 +213,10 @@ struct UtilityLockup: View {
           .onTapGesture(perform: open).accessibilityHidden(true)
       }
     }
-    .padding(14)
+    .padding(16)
     .background(
-      RoundedRectangle(cornerRadius: 12, style: .continuous)
-        .fill(Color.primary.opacity(hovering ? 0.05 : 0.025))
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: 12, style: .continuous)
-        .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+      RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .fill(.quinary.opacity(hovering ? 1 : 0.7))
     )
     .onHover { hovering = $0 }
     .animation(.easeOut(duration: 0.15), value: hovering)

@@ -31,12 +31,18 @@ enum WheelGeometry {
   static let inner: CGFloat = 55
   static let outer: CGFloat = 145
   // Angles start at the top and increase clockwise in SwiftUI coordinates.
+  static let imageFormats: [ImageFormat] = [.jpg, .png, .webp]
+
   static func preset(at point: CGPoint) -> VideoSize? {
+    index(at: point).map { VideoSize.allCases[$0] }
+  }
+
+  static func index(at point: CGPoint) -> Int? {
     let x = point.x - side / 2
     let y = point.y - side / 2
     guard (inner...outer).contains(hypot(x, y)) else { return nil }
     let angle = (atan2(x, -y) * 180 / .pi + 420).truncatingRemainder(dividingBy: 360)
-    return VideoSize.allCases[Int(angle / 120) % 3]
+    return Int(angle / 120) % 3
   }
 
   static func frame(near point: CGPoint, in screen: CGRect) -> CGRect {
@@ -64,7 +70,8 @@ private struct Slice: Shape {
 }
 
 private final class WheelState: ObservableObject {
-  @Published var selection: VideoSize?
+  @Published var selection: Int?
+  @Published var isImage = false
   @Published var showing = false
 }
 
@@ -75,7 +82,7 @@ private struct WheelFace: View {
     ZStack {
       Circle().fill(.ultraThinMaterial).frame(width: 292, height: 292)
       ForEach(Array(VideoSize.allCases.enumerated()), id: \.offset) { index, preset in
-        let selected = state.selection == preset
+        let selected = state.selection == index
         let angle = Double(index) * 2 * .pi / 3
         Slice(index: index).fill(
           selected ? Color.blue.gradient : Color.black.opacity(0.69).gradient
@@ -83,14 +90,22 @@ private struct WheelFace: View {
         .overlay(Slice(index: index).stroke(.white.opacity(0.24), lineWidth: 1))
         .scaleEffect(selected && !reduceMotion ? 1.035 : 1)
         VStack(spacing: 3) {
-          Text(preset.rawValue).font(.system(size: 18, weight: .semibold, design: .rounded))
-          Text(["Full HD", "HD", "Compact"][index]).font(.caption).opacity(0.8)
+          Text(state.isImage ? WheelGeometry.imageFormats[index].rawValue : preset.rawValue).font(
+            .system(size: 18, weight: .semibold, design: .rounded))
+          Text(
+            state.isImage
+              ? ["Photo", "Lossless", "Lossless"][index] : ["Full HD", "HD", "Compact"][index]
+          ).font(.caption).opacity(0.8)
         }.foregroundStyle(.white).offset(x: sin(angle) * 99, y: -cos(angle) * 99)
       }
       VStack(spacing: 4) {
-        Image(systemName: state.selection == nil ? "film" : "arrow.down.circle.fill").font(.title2)
-        Text("MP4").font(.headline)
-        Text(state.selection == nil ? "Choose size" : "Release").font(.caption2)
+        Image(
+          systemName: state.selection == nil
+            ? (state.isImage ? "photo" : "film") : "arrow.down.circle.fill"
+        ).font(.title2)
+        Text(state.isImage ? "Image" : "MP4").font(.headline)
+        Text(state.selection == nil ? (state.isImage ? "Choose format" : "Choose size") : "Release")
+          .font(.caption2)
       }.frame(width: 102, height: 102).background(.regularMaterial, in: Circle())
     }
     .animation(reduceMotion ? nil : .spring(duration: 0.16), value: state.selection)
@@ -103,7 +118,7 @@ private struct WheelFace: View {
 
 private final class WheelTarget: NSView {
   let state = WheelState()
-  var convert: ((URL, VideoSize) -> Void)?
+  var convert: ((URL, Int) -> Void)?
   override var isFlipped: Bool { true }
 
   init() {
@@ -115,12 +130,12 @@ private final class WheelTarget: NSView {
   }
   required init?(coder: NSCoder) { fatalError() }
 
-  static func video(_ board: NSPasteboard) -> URL? {
+  static func media(_ board: NSPasteboard) -> URL? {
     guard let items = board.pasteboardItems, items.count == 1,
       let path = items[0].string(forType: .fileURL),
       let url = URL(string: path), url.isFileURL,
       let type = UTType(filenameExtension: url.pathExtension),
-      type.conforms(to: .movie) || type.conforms(to: .video)
+      type.conforms(to: .movie) || type.conforms(to: .video) || type.conforms(to: .image)
     else { return nil }
     return url
   }
@@ -129,16 +144,16 @@ private final class WheelTarget: NSView {
     draggingUpdated(sender)
   }
   override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-    let size = WheelGeometry.preset(at: convert(sender.draggingLocation, from: nil))
-    if state.selection != size { state.selection = size }
-    return size == nil ? [] : .copy
+    let index = WheelGeometry.index(at: convert(sender.draggingLocation, from: nil))
+    if state.selection != index { state.selection = index }
+    return index == nil ? [] : .copy
   }
   override func draggingExited(_ sender: NSDraggingInfo?) { state.selection = nil }
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-    guard let file = Self.video(sender.draggingPasteboard),
-      let size = WheelGeometry.preset(at: convert(sender.draggingLocation, from: nil))
+    guard let file = Self.media(sender.draggingPasteboard),
+      let index = WheelGeometry.index(at: convert(sender.draggingLocation, from: nil))
     else { return false }
-    convert?(file, size)
+    convert?(file, index)
     return true
   }
 }
@@ -157,7 +172,9 @@ private final class WheelTarget: NSView {
     backing: .buffered, defer: false)
   private let model: ConverterModel
 
-  init(model: ConverterModel, open: @escaping () -> Void) {
+  private let feedback = ConversionFeedback()
+
+  init(model: ConverterModel) {
     self.model = model
     panel.contentView = target
     panel.level = .popUpMenu
@@ -166,15 +183,20 @@ private final class WheelTarget: NSView {
     panel.isOpaque = false
     panel.hidesOnDeactivate = false
     panel.isReleasedWhenClosed = false
-    target.convert = { [weak self] input, size in
+    target.convert = { [weak self] input, index in
       guard let self, !model.busy, UtilityStore.shared.isEnabled(.converter) else { return }
       dismissed = true
-      model.size = size
-      model.start(input)
-      DispatchQueue.main.async {
-        self.hide()
-        open()
+      if ImageConverter.recognizes(input) {
+        model.imageFormat = WheelGeometry.imageFormats[index]
+      } else {
+        model.size = VideoSize.allCases[index]
       }
+      feedback.dismiss()
+      model.start(input) { [weak self] output, error in
+        guard let self, UtilityStore.shared.isEnabled(.converter) else { return }
+        self.feedback.show(output: output, error: error)
+      }
+      DispatchQueue.main.async { self.hide() }
     }
     observation = UtilityStore.shared.$installations.map {
       $0["converter"] == InstallationState.enabled.rawValue
@@ -186,7 +208,7 @@ private final class WheelTarget: NSView {
     timer?.invalidate()
     timer = nil
     hide()
-    guard enabled else { return }
+    guard enabled else { feedback.dismiss(); return }
     previous = board.changeCount
     let poll = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.tick() }
@@ -234,11 +256,86 @@ private final class WheelTarget: NSView {
     guard
       NSEvent.modifierFlags.contains(.option)
         || tracker.moved(to: point.x, at: ProcessInfo.processInfo.systemUptime),
-      WheelTarget.video(board) != nil,
+      let file = WheelTarget.media(board),
       let screen = NSScreen.screens.first(where: { $0.frame.contains(point) })
     else { return }
+    target.state.isImage = ImageConverter.recognizes(file)
     panel.setFrame(WheelGeometry.frame(near: point, in: screen.visibleFrame), display: false)
     panel.orderFrontRegardless()
     target.state.showing = true
+  }
+}
+
+/// A transient, non-key panel keeps the source application active after a quick drop.
+@MainActor private final class ConversionFeedback {
+  private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                              backing: .buffered, defer: false)
+  private var timeout: Task<Void, Never>?
+
+  init() {
+    panel.level = .popUpMenu
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    panel.backgroundColor = .clear
+    panel.isOpaque = false
+    panel.hasShadow = true
+    panel.hidesOnDeactivate = false
+    panel.isReleasedWhenClosed = false
+    panel.title = "Quick Conversion"
+  }
+
+  func dismiss() {
+    timeout?.cancel()
+    panel.orderOut(nil)
+    panel.contentView = nil
+  }
+
+  func show(output: URL?, error: String?) {
+    dismiss()
+    guard output != nil || error != nil,
+      let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main
+    else { return }
+    let notice = ConversionNotice(output: output, error: error) { [weak self] in self?.dismiss() }
+    let host = NSHostingView(rootView: notice)
+    panel.contentView = host
+    let size = host.fittingSize
+    let area = screen.visibleFrame
+    panel.setFrame(NSRect(x: area.maxX - size.width - 16, y: area.maxY - size.height - 16,
+                          width: size.width, height: size.height), display: true)
+    panel.orderFrontRegardless()
+    NSAccessibility.post(element: host, notification: .announcementRequested, userInfo: [
+      .announcement: output.map { "Converted " + $0.lastPathComponent } ?? error ?? "Conversion failed",
+      .priority: NSAccessibilityPriorityLevel.medium.rawValue
+    ])
+    timeout = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(output == nil ? 9 : 5)) } catch { return }
+      self?.dismiss()
+    }
+  }
+}
+
+private struct ConversionNotice: View {
+  let output: URL?
+  let error: String?
+  let dismiss: () -> Void
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Image(systemName: output == nil ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+        .font(.title2).foregroundStyle(output == nil ? Color.orange : Color.green)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(output == nil ? "Conversion failed" : "Converted").font(.headline)
+        Text(output?.lastPathComponent ?? error ?? "").foregroundStyle(.secondary)
+          .lineLimit(output == nil ? 3 : 1).truncationMode(.middle).help(error ?? output?.path ?? "")
+      }.frame(maxWidth: .infinity, alignment: .leading)
+      if let output {
+        Button("Show in Finder") {
+          dismiss()
+          NSWorkspace.shared.activateFileViewerSelecting([output])
+        }.controlSize(.small).buttonBorderShape(.capsule)
+      }
+      Button("Dismiss", systemImage: "xmark", action: dismiss)
+        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+    }.padding(14).frame(width: 360)
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 19))
   }
 }

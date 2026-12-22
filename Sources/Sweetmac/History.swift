@@ -147,6 +147,20 @@ struct Clip: Identifiable {
     truncated ? (resident ?? disk?.read(id, cache: false))?.description ?? preview : preview
   }
 
+  private static let thumbnails: NSCache<NSUUID, NSImage> = {
+    let cache = NSCache<NSUUID, NSImage>()
+    cache.countLimit = 20
+    cache.totalCostLimit = 24 * 1024 * 1024
+    return cache
+  }()
+
+  func shelfThumbnail(_ data: Data) -> NSImage? {
+    if let image = Self.thumbnails.object(forKey: id as NSUUID) { return image }
+    guard let image = Self.thumbnail(data, pixels: 540) else { return nil }
+    Self.thumbnails.setObject(image, forKey: id as NSUUID, cost: Int(image.size.width * image.size.height * 4))
+    return image
+  }
+
   static func thumbnail(_ data: Data, pixels: Int) -> NSImage? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
       let image = CGImageSourceCreateThumbnailAtIndex(
@@ -282,6 +296,7 @@ final class History: ObservableObject {
   var sources: [String] { Array(Set(clips.map(\.source))).sorted() }
   var searchFocused = false
   var visible: [Clip] {
+    if query.isEmpty { return group == nil ? clips : clips.filter { $0.collection == group } }
     let search = ClipSearch(query, sources: sources)
     return clips.filter { (group == nil || $0.collection == group) && search.matches($0) }
   }

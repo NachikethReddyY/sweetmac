@@ -14,8 +14,11 @@ extension SuitePage {
   var category: String {
     switch self {
     case .clipboard: return "Productivity"
-    case .converter: return "Video"
+    case .screenshot: return "Productivity"
+    case .notes: return "Calculator"
+    case .converter: return "Images & Video"
     case .glance: return "Privacy"
+    case .hyperkey: return "Keyboard"
     case .care: return "Maintenance"
     default: return ""
     }
@@ -25,8 +28,11 @@ extension SuitePage {
   var tagline: String {
     switch self {
     case .clipboard: return "Everything you copy, one shortcut away."
-    case .converter: return "Drop a recording. Get a shareable MP4."
+    case .screenshot: return "Capture a detail. Point out what matters."
+    case .notes: return "Do the math right where you write."
+    case .converter: return "Drop a photo or video. Choose a format."
     case .glance: return "Hide your clipboard when you step away."
+    case .hyperkey: return "One extra key for all your shortcuts."
     case .care: return "A calm checkup for storage, duplicates and updates."
     default: return ""
     }
@@ -58,14 +64,44 @@ extension SuitePage {
           symbol: "arrow.down.app", title: "Keep apps current",
           detail: "Check for updates to the apps you already use."),
       ]
+    case .screenshot:
+      return [
+        .init(symbol: "viewfinder", title: "Quick capture",
+          detail: "Select an area, a window or the main display."),
+        .init(symbol: "pencil.tip", title: "Mark up",
+          detail: "Add arrows, crop the image or cover private details."),
+        .init(symbol: "text.viewfinder", title: "Copy text",
+          detail: "Recognize text on your Mac without uploading the image."),
+      ]
+    case .notes:
+      return [
+        .init(
+          symbol: "equal", title: "Live results",
+          detail: "Use variables, percentages and unit conversions."),
+        .init(
+          symbol: "textformat", title: "Markdown",
+          detail: "Mix headings, lists and calculations in one note."),
+        .init(
+          symbol: "keyboard", title: "Quick access",
+          detail: "Press your shortcut from any app. Swipe between notes."),
+      ]
     case .converter:
       return [
         .init(
-          symbol: "film", title: "Drag and drop", detail: "Drop a MOV or MP4 to start converting."),
+          symbol: "film", title: "Drag and drop", detail: "Convert HEIC to JPG or PNG to WebP."),
         .init(
           symbol: "arrow.down.right.and.arrow.up.left", title: "Choose a size",
           detail: "Choose a 1080p, 720p or 540p preset."),
         .init(symbol: "folder", title: "Keep the original", detail: "Save a new file on your Mac."),
+      ]
+    case .hyperkey:
+      return [
+        .init(symbol: "capslock", title: "Use a spare key",
+          detail: "Choose Caps Lock or any Control, Option, Shift or Command key."),
+        .init(symbol: "command", title: "No more clashes",
+          detail: "Hold it for ⌃⌥⇧⌘, a combination other apps rarely use."),
+        .init(symbol: "hand.tap", title: "Tap for more",
+          detail: "A quick tap can still be Caps Lock, or Escape, Tab and others."),
       ]
     case .glance:
       return [
@@ -88,8 +124,11 @@ extension SuitePage {
       return [Color(red: 0.35, green: 0.68, blue: 1.0), Color(red: 0.11, green: 0.42, blue: 0.96)]
     case .care:
       return [Color(red: 0.84, green: 0.45, blue: 0.98), Color(red: 0.49, green: 0.25, blue: 0.93)]
+    case .screenshot: return [.pink, .red]
+    case .notes: return [.yellow, .orange]
     case .converter: return [.mint, .teal]
     case .glance: return [.cyan, .indigo]
+    case .hyperkey: return [.orange, .red]
     case .library:
       return [Color(red: 1.0, green: 0.62, blue: 0.32), Color(red: 0.98, green: 0.36, blue: 0.40)]
     case .general:
@@ -101,8 +140,11 @@ extension SuitePage {
     switch self {
     case .clipboard: return "doc.on.clipboard.fill"
     case .care: return "sparkles"
-    case .converter: return "film.fill"
+    case .screenshot: return "camera.viewfinder"
+    case .notes: return "note.text"
+    case .converter: return "photo.on.rectangle.angled"
     case .glance: return "faceid"
+    case .hyperkey: return "capslock.fill"
     case .library: return "bag.fill"
     case .general: return "gearshape.fill"
     }
@@ -243,6 +285,8 @@ struct SearchField: NSViewRepresentable {
   var prompt: String
   /// Increment to move keyboard focus into the field.
   var focusRequest: Int
+  /// Called when Return is pressed in the field.
+  var onSubmit: (() -> Void)? = nil
 
   func makeNSView(context: Context) -> NSSearchField {
     let field = NSSearchField()
@@ -256,6 +300,7 @@ struct SearchField: NSViewRepresentable {
 
   func updateNSView(_ field: NSSearchField, context: Context) {
     if field.stringValue != text { field.stringValue = text }
+    context.coordinator.onSubmit = onSubmit
     if context.coordinator.focusRequest != focusRequest {
       context.coordinator.focusRequest = focusRequest
       DispatchQueue.main.async { field.window?.makeFirstResponder(field) }
@@ -267,6 +312,7 @@ struct SearchField: NSViewRepresentable {
   final class Coordinator: NSObject, NSSearchFieldDelegate {
     var text: Binding<String>
     var focusRequest: Int
+    var onSubmit: (() -> Void)?
     init(text: Binding<String>, focusRequest: Int) {
       self.text = text
       self.focusRequest = focusRequest
@@ -274,6 +320,11 @@ struct SearchField: NSViewRepresentable {
     func controlTextDidChange(_ notification: Notification) {
       guard let field = notification.object as? NSSearchField else { return }
       text.wrappedValue = field.stringValue
+    }
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+      guard selector == #selector(NSResponder.insertNewline(_:)), let onSubmit else { return false }
+      onSubmit()
+      return true
     }
   }
 }

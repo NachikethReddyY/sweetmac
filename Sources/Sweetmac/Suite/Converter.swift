@@ -17,7 +17,9 @@ enum VideoSize: String, CaseIterable, Identifiable {
 }
 
 @MainActor final class ConverterModel: ObservableObject {
+  var movieType: AVFileType = .mp4
   @Published var size = VideoSize.full
+  @Published var imageFormat = ImageFormat.jpg
   @Published private(set) var source: URL?
   @Published private(set) var output: URL?
   @Published private(set) var busy = false
@@ -31,18 +33,18 @@ enum VideoSize: String, CaseIterable, Identifiable {
     Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
   }
 
-  static func destination(for input: URL, in folder: URL) -> URL {
+  static func destination(for input: URL, in folder: URL, extension ext: String = "mp4") -> URL {
     let name = input.deletingPathExtension().lastPathComponent
     var i = 0
     while true {
       let suffix = i == 0 ? "" : i == 1 ? " (converted)" : " (converted \(i))"
-      let url = folder.appendingPathComponent(name + suffix + ".mp4")
+      let url = folder.appendingPathComponent(name + suffix + "." + ext)
       if !FileManager.default.fileExists(atPath: url.path) { return url }
       i += 1
     }
   }
 
-  func start(_ input: URL) {
+  func start(_ input: URL, completion: ((URL?, String?) -> Void)? = nil) {
     guard !busy else { return }
     source = input
     output = nil
@@ -54,24 +56,15 @@ enum VideoSize: String, CaseIterable, Identifiable {
         busy = false
         session = nil
         job = nil
+        completion?(output, error)
       }
       do {
         guard input.isFileURL,
           try input.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
         else {
-          error = "Drop a video file from Finder."
+          error = "Drop an image or video file from Finder."
           return
         }
-        let asset = AVURLAsset(url: input)
-        guard try await !asset.loadTracks(withMediaType: .video).isEmpty,
-          let encoder = AVAssetExportSession(asset: asset, presetName: size.preset),
-          encoder.supportedFileTypes.contains(.mp4)
-        else {
-          error = "Choose a video macOS can open, such as a MOV or MP4 recording."
-          return
-        }
-        try Task.checkCancellation()
-        session = encoder
         let parent = folder ?? input.deletingLastPathComponent()
         // AVFoundation can leave auxiliary files behind after cancellation.
         let staging = parent.appendingPathComponent(
@@ -80,32 +73,54 @@ enum VideoSize: String, CaseIterable, Identifiable {
           at: staging, withIntermediateDirectories: false,
           attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: staging) }
-        let temp = staging.appendingPathComponent("video.mp4")
-        encoder.outputURL = temp
-        encoder.outputFileType = .mp4
-        encoder.shouldOptimizeForNetworkUse = true
-        let monitor = Task { [weak self] in
-          while !Task.isCancelled {
-            self?.progress = encoder.progress
-            try? await Task.sleep(for: .milliseconds(180))
-          }
+        let image = ImageConverter.recognizes(input)
+        let ext = image ? imageFormat.rawValue.lowercased() : (movieType == .mov ? "mov" : "mp4")
+        let temp = staging.appendingPathComponent("export." + ext)
+        if image {
+          try await ImageConverter.export(input, as: imageFormat, to: temp)
+        } else {
+          try await exportVideo(input, to: temp)
+          guard error == nil else { return }
         }
-        defer { monitor.cancel() }
-        await encoder.export()
         try Task.checkCancellation()
-        guard encoder.status == .completed else {
-          error =
-            encoder.error?.localizedDescription
-            ?? "Export failed. Try another video or destination."
-          return
-        }
-        let result = Self.destination(for: input, in: parent)
+        let result = Self.destination(for: input, in: parent, extension: ext)
         try FileManager.default.moveItem(at: temp, to: result)
         output = result
         progress = 1
       } catch is CancellationError {
         source = nil
       } catch { self.error = error.localizedDescription }
+    }
+  }
+
+  private func exportVideo(_ input: URL, to temp: URL) async throws {
+    let asset = AVURLAsset(url: input)
+    guard try await !asset.loadTracks(withMediaType: .video).isEmpty,
+      let encoder = AVAssetExportSession(asset: asset, presetName: size.preset),
+      encoder.supportedFileTypes.contains(movieType)
+    else {
+      error = "Choose an image or video macOS can open."
+      return
+    }
+    try Task.checkCancellation()
+    session = encoder
+    encoder.outputURL = temp
+    encoder.outputFileType = movieType
+    encoder.shouldOptimizeForNetworkUse = true
+    let monitor = Task { [weak self] in
+      while !Task.isCancelled {
+        self?.progress = encoder.progress
+        try? await Task.sleep(for: .milliseconds(180))
+      }
+    }
+    defer { monitor.cancel() }
+    await encoder.export()
+    try Task.checkCancellation()
+    guard encoder.status == .completed else {
+      error =
+        encoder.error?.localizedDescription
+        ?? "Export failed. Try another video or destination."
+      return
     }
   }
 
@@ -125,8 +140,8 @@ enum VideoSize: String, CaseIterable, Identifiable {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = folderOnly
     panel.canChooseFiles = !folderOnly
-    if !folderOnly { panel.allowedContentTypes = [.movie, .video] }
-    panel.prompt = folderOnly ? "Choose Folder" : "Convert to MP4"
+    if !folderOnly { panel.allowedContentTypes = [.image, .movie, .video] }
+    panel.prompt = folderOnly ? "Choose Folder" : "Convert"
     guard panel.runModal() == .OK, let url = panel.url else { return }
     if folderOnly { folder = url } else { start(url) }
   }
@@ -134,13 +149,15 @@ enum VideoSize: String, CaseIterable, Identifiable {
 
 struct ConverterArtwork: View {
   let active: Bool
+  var format: ImageFormat = .jpg
   var body: some View {
     ZStack {
       ForEach(0..<2) { i in
         let side: CGFloat = i == 0 ? -1 : 1
         VStack(spacing: 7) {
-          Image(systemName: i == 0 ? "film" : "play.rectangle.fill").font(.system(size: 30))
-          Text(i == 0 ? "MOV" : "MP4").font(.system(.caption, design: .rounded, weight: .bold))
+          Image(systemName: i == 0 ? "photo" : "photo.fill").font(.system(size: 30))
+          Text(i == 0 ? (format == .heic ? "JPG" : "HEIC") : format.rawValue).font(
+            .system(.caption, design: .rounded, weight: .bold))
         }.foregroundStyle(i == 0 ? Color.indigo : .white)
           .frame(width: 67, height: 82)
           .background(
@@ -165,17 +182,25 @@ struct ConverterView: View {
     ScrollView {
       VStack(spacing: 18) {
         HStack {
+          Label("Image", systemImage: "photo").font(.headline)
+          Spacer()
+          Picker("Format", selection: $model.imageFormat) {
+            ForEach(ImageFormat.allCases) { format in Text(format.rawValue).tag(format) }
+          }.pickerStyle(.segmented).frame(maxWidth: 380)
+        }.disabled(model.busy)
+        HStack {
           Label("MP4 · H.264", systemImage: "film").font(.headline)
           Spacer()
           Picker("Preset", selection: $model.size) {
             ForEach(VideoSize.allCases) { size in Text(size.rawValue).tag(size) }
-          }.pickerStyle(.segmented).frame(maxWidth: 310)
+          }.pickerStyle(.segmented).frame(maxWidth: 380)
         }.disabled(model.busy)
         VStack(spacing: 12) {
           if let source = model.source {
+            let isImage = ImageConverter.recognizes(source)
             Image(
               systemName: model.busy
-                ? "film"
+                ? (isImage ? "photo" : "film")
                 : model.output == nil ? "exclamationmark.triangle" : "checkmark.circle.fill"
             )
             .font(.system(size: 36)).foregroundStyle(
@@ -183,8 +208,12 @@ struct ConverterView: View {
             Text((model.output ?? source).lastPathComponent).font(.headline).lineLimit(1)
               .truncationMode(.middle)
             if model.busy {
-              ProgressView(value: model.progress).frame(maxWidth: 340)
-              Text("Converting to MP4 · \(Int(model.progress * 100))%").monospacedDigit()
+              if isImage {
+                ProgressView("Converting to \(model.imageFormat.rawValue)…")
+              } else {
+                ProgressView(value: model.progress).frame(maxWidth: 340)
+                Text("Converting to MP4 · \(Int(model.progress * 100))%").monospacedDigit()
+              }
               Button("Cancel") { model.cancel() }.secondaryAction()
             } else if let output = model.output {
               Text(
@@ -204,10 +233,11 @@ struct ConverterView: View {
               }
             }
           } else {
-            ConverterArtwork(active: hovering)
-            Text(hovering ? "Release to convert" : "Drop a video here").font(.title2.bold())
-            Text("MOV, MP4 and other videos supported by macOS").foregroundStyle(.secondary)
-            Button("Choose Video…") { model.choose(folderOnly: false) }.primaryAction().controlSize(
+            ConverterArtwork(active: hovering, format: model.imageFormat)
+            Text(hovering ? "Release to convert" : "Drop an image or video here").font(
+              .title2.bold())
+            Text("HEIC, JPG, PNG, WebP, MOV, MP4 and more").foregroundStyle(.secondary)
+            Button("Choose File…") { model.choose(folderOnly: false) }.primaryAction().controlSize(
               .large)
           }
         }.padding(20).frame(maxWidth: .infinity, minHeight: 254)
@@ -240,9 +270,10 @@ struct ConverterView: View {
         Toggle(isOn: Binding(get: { !wheelDisabled }, set: { wheelDisabled = !$0 })) {
           Text("Quick conversion wheel")
           Text(
-            "While dragging a video, hold ⌥ or shake left and right. Drop on a preset to convert.")
+            "While dragging an image or video, hold ⌥ or shake left and right. Drop on a preset to convert."
+          )
         }.toggleStyle(.switch).frame(maxWidth: .infinity, alignment: .leading)
-        Text("Keeps the original. Output size depends on the source video.").font(.callout)
+        Text("Keeps the original. Images retain their dimensions.").font(.callout)
           .foregroundStyle(.secondary)
       }.padding(.horizontal, 28).padding(.vertical, 18)
     }
