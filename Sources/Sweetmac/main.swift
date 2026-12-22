@@ -96,12 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     RemindersController.shared.openPage = { [weak self] in self?.suite.open(.reminders) }
     RemindersController.shared.observe()
     RemindersController.shared.closeMenu = { [weak self] in self?.menuPanel.close() }
-    menuObserver = RemindersController.shared.$menuTitle
-      .combineLatest(UtilityStore.shared.$installations)
-      .sink { [weak self] time, installed in
-        let timers = installed["reminders"] == InstallationState.enabled.rawValue
-        self?.status.button?.image = Brand.menuPill(time: time, timer: timers)
-      }
+    menuObserver = RemindersController.shared.$menuTitle.sink { [weak self] time in
+      self?.status.button?.image = Brand.menuPill(time: time)
+    }
     CaptureShelf.shared.pastesOnReturn = { [history] in history.pasteOnReturn }
     ScreenshotController.shared.openPage = { [weak self] in self?.suite.open(.screenshot) }
     storeObserver = UtilityStore.shared.clipboardEnabled.sink { [weak self] enabled in

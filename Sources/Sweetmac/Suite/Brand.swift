@@ -1,37 +1,29 @@
 import AppKit
 
 enum Brand {
-  /// The menu bar item: a dark capsule holding the S and, with Reminders on, the timer.
-  static func menuPill(time: String?, timer: Bool) -> NSImage {
+  /// The menu bar item: the S alone, or in a dark capsule beside the time while a timer runs.
+  static func menuPill(time: String?) -> NSImage {
+    guard let time else { return menuIcon() }
     let mark = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
       menuIcon().draw(in: rect)
       NSColor.white.set()
       rect.fill(using: .sourceAtop)
       return true
     }
-    let text = (time ?? "") as NSString
+    let text = time as NSString
     let font: [NSAttributedString.Key: Any] = [
       .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
       .foregroundColor: NSColor.white,
     ]
-    let glyph = time == nil && timer
-      ? NSImage(systemSymbolName: "timer", accessibilityDescription: "Timers")?.withSymbolConfiguration(
-        .init(pointSize: 12, weight: .semibold).applying(.init(paletteColors: [.white])))
-      : nil
-    let extra = time != nil ? ceil(text.size(withAttributes: font).width) : glyph?.size.width ?? 0
-    let size = NSSize(width: 34 + (extra > 0 ? extra + 8 : 0), height: 22)
+    let size = NSSize(width: 42 + ceil(text.size(withAttributes: font).width), height: 22)
     let image = NSImage(size: size, flipped: false) { rect in
       NSColor.black.withAlphaComponent(0.55).setFill()
       NSBezierPath(roundedRect: rect, xRadius: 11, yRadius: 11).fill()
       mark.draw(in: NSRect(x: 8, y: 2, width: 18, height: 18))
-      if time != nil {
-        text.draw(at: NSPoint(x: 32, y: (22 - text.size(withAttributes: font).height) / 2), withAttributes: font)
-      } else if let glyph {
-        glyph.draw(in: NSRect(x: 32, y: (22 - glyph.size.height) / 2, width: glyph.size.width, height: glyph.size.height))
-      }
+      text.draw(at: NSPoint(x: 32, y: (22 - text.size(withAttributes: font).height) / 2), withAttributes: font)
       return true
     }
-    image.accessibilityDescription = time.map { "Sweetmac, next timer in \($0)" } ?? "Sweetmac"
+    image.accessibilityDescription = "Sweetmac, next timer in \(time)"
     return image
   }
 

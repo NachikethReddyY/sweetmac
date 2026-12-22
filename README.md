@@ -70,7 +70,7 @@ Notes are stored locally in `~/.sweet/notes/notes.sqlite` without app-level encr
 
 Choose **Discover → Reminders → Get**. Press **⌃⌥R** to bring up the widget, drag the three bars to set the minutes, choose Task or Reminder with the round icon, type and press Return. Click the minutes to type a value up to 999. The widget leaves once the timer is set; turn on **Keep widget on screen** to leave it there, with a countdown ring per timer.
 
-The menu bar capsule shows the next countdown beside the S. Click it for the quick actions panel, and choose **Timers** there to see or add them. Click a timer to delete it. When a timer ends, Sweetmac shows a full-screen alert or a small banner with a sound. Finished and deleted timers appear in History.
+While a timer runs, the menu bar icon becomes a capsule showing the countdown beside the S. Click it for the quick actions panel, and choose **Timers** there to see or add them. Click a timer to delete it. When a timer ends, Sweetmac shows a full-screen alert or a small banner with a sound. Finished and deleted timers appear in History.
 
 Turn on **Sync with Apple Reminders** to get alerts on an iPhone or Apple Watch through iCloud. Timers are saved in `~/.sweet/reminders`. Alerts on this Mac need Sweetmac running; a timer that ended while it was closed or asleep alerts when it returns.
 
