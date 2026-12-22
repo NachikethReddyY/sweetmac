@@ -5,9 +5,12 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 app=.build/Sweetmac.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Artwork/Sweetmac.icns "$app/Contents/Resources/"
-find Sources/Sweetmac -name '*.swift' -print0 | xargs -0 xcrun swiftc -O \
-  -sdk "$(xcrun --sdk macosx --show-sdk-path)" -target "$(uname -m)-apple-macosx14.0" \
-  -module-name Sweetmac -o "$app/Contents/MacOS/Sweetmac"
+cp Licenses/libwebp.txt "$app/Contents/Resources/"
+# SwiftPM otherwise records the deployment target as the SDK version, disabling native glass.
+swift build -c release --product Sweetmac \
+  -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 \
+  -Xlinker "$(xcrun --sdk macosx --show-sdk-version)"
+cp .build/release/Sweetmac "$app/Contents/MacOS/Sweetmac"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
@@ -17,17 +20,32 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key><string>Sweetmac</string>
     <key>CFBundleExecutable</key><string>Sweetmac</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.2.0</string>
-    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>0.3.0</string>
+    <key>CFBundleVersion</key><string>3</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-    <key>NSCameraUsageDescription</key><string>Glance checks for a face while clipboard history is visible. Frames stay on this Mac.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Sweetmac records your voice when you enable the microphone for screen recording.</string>
+    <key>NSCameraUsageDescription</key><string>Glance checks for a face while history is visible. Screenshot can include your camera when you enable it for a recording.</string>
     <key>NSPasteboardUsageDescription</key><string>Sweetmac reads new copies to show them in your local clipboard history.</string>
 </dict>
 </plist>
 PLIST
-codesign --force --sign - "$app"
+identity=-
+if [[ "${1:-}" == "--install" ]]; then
+    # A stable certificate lets macOS keep Screen Recording and other permissions between builds.
+    identity=$(security find-identity -v -p codesigning | awk '/Apple Development/ { print $2; exit }')
+    [[ -n "$identity" ]] || { echo "No Apple Development certificate found" >&2; exit 1; }
+fi
+codesign --force --sign "$identity" "$app"
 echo "Built $app"
 if [[ "${1:-}" == "--site" ]]; then
     ditto -c -k --keepParent "$app" site/Sweetmac.zip
+fi
+if [[ "${1:-}" == "--install" ]]; then
+    installed="$HOME/Applications/Sweetmac.app"
+    mkdir -p "$HOME/Applications"
+    [[ ! -e "$installed" ]] || mv "$installed" "$HOME/.Trash/Sweetmac $(date +%Y-%m-%d-%H%M%S).app"
+    ditto "$app" "$installed"
+    codesign --verify --strict "$installed"
+    echo "Installed $installed"
 fi

@@ -179,7 +179,7 @@ struct ProtectedHistory<Content: View>: View {
       if privacy.locked {
         VStack(spacing: 12) {
           Image(systemName: "lock.fill").font(.largeTitle)
-          Text("Clipboard history is hidden").font(.headline)
+          Text("History is hidden").font(.headline)
           Button("Unlock History") { privacy.unlock() }.primaryAction()
         }.frame(maxWidth: .infinity, maxHeight: .infinity).background(
           .regularMaterial, in: RoundedRectangle(cornerRadius: 22))

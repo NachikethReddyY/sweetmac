@@ -15,7 +15,7 @@ extension Notification.Name {
   init(history: History) {
     self.history = history
     super.init()
-    wheel = ConverterWheel(model: converter) { [weak self] in self?.open(.converter) }
+    wheel = ConverterWheel(model: converter)
   }
 
   private lazy var window: NSWindow = {
@@ -45,6 +45,12 @@ extension Notification.Name {
     if window.isMiniaturized { window.deminiaturize(nil) }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
+  }
+
+  func hideForQuickNote() {
+    // Order out before activating Notes so AppKit cannot raise the suite alongside it.
+    window.orderOut(nil)
+    if NSApp.activationPolicy() == .regular { NSApp.setActivationPolicy(.accessory) }
   }
 
   func windowWillClose(_ notification: Notification) {

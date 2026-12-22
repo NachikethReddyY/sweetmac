@@ -3,9 +3,12 @@ import SwiftUI
 enum SuitePage: String, CaseIterable, Identifiable {
   case library = "Discover"
   case clipboard = "Clipboard"
+  case screenshot = "Screenshot"
+  case notes = "Notes"
   case care = "Mac Care"
   case converter = "Converter"
   case glance = "Glance"
+  case hyperkey = "Hyper Key"
   case general = "Settings"
   var id: Self { self }
   static var tools: [Self] { allCases.filter { $0 != .library && $0 != .general } }
@@ -13,9 +16,12 @@ enum SuitePage: String, CaseIterable, Identifiable {
     switch self {
     case .library: return "square.grid.2x2.fill"
     case .clipboard: return "doc.on.clipboard"
+    case .screenshot: return "camera.viewfinder"
+    case .notes: return "note.text"
     case .care: return "sparkles"
     case .converter: return "film"
     case .glance: return "faceid"
+    case .hyperkey: return "capslock"
     case .general: return "gearshape"
     }
   }
@@ -23,9 +29,12 @@ enum SuitePage: String, CaseIterable, Identifiable {
     switch self {
     case .library: return .accentColor
     case .clipboard: return .blue
+    case .screenshot: return .pink
+    case .notes: return .orange
     case .care: return .purple
     case .converter: return .teal
     case .glance: return .indigo
+    case .hyperkey: return .red
     case .general: return .secondary
     }
   }
@@ -33,7 +42,10 @@ enum SuitePage: String, CaseIterable, Identifiable {
     switch self {
     case .clipboard: return "Find and reuse copied text, links, images and files."
     case .care: return "Review storage, find duplicates and check app updates."
-    case .converter: return "Compress MOV recordings and other videos into MP4."
+    case .screenshot: return "Capture, annotate, pin and extract text from your screen."
+    case .notes: return "Write Markdown notes with live math, units and currencies."
+    case .converter: return "Convert images and compress videos into MP4."
+    case .hyperkey: return "Turn Caps Lock into one key that holds ⌃⌥⇧⌘."
     case .glance: return "Use camera presence to hide clipboard history when you leave."
     default: return ""
     }
@@ -91,7 +103,7 @@ struct SuiteView: View {
           switch navigation.page {
           case .library: library
           case .general: general
-          case .clipboard, .care, .glance, .converter:
+          case .clipboard, .care, .glance, .converter, .notes, .screenshot, .hyperkey:
             GeometryReader { pane in
               detail(navigation.page)
                 .frame(width: pane.size.width, height: pane.size.height, alignment: .top)
@@ -143,60 +155,52 @@ struct SuiteView: View {
 
   // MARK: Sidebar
 
+  /// A native source list: one selection highlight, standard row metrics and sidebar
+  /// search, so the window reads like System Settings or the App Store.
   private var sidebar: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      SearchField(text: $filter, prompt: "Search utilities", focusRequest: searchFocus)
-        .padding(.horizontal, 12).padding(.vertical, 12)
-        .onChange(of: filter) { _, value in if !value.isEmpty { navigate(.library) } }
-        .background {
-          if navigation.page != .clipboard || navigation.showPreferences {
-            Button("Find") { searchFocus += 1 }.keyboardShortcut("f").opacity(0)
-              .accessibilityHidden(true)
+    List(
+      selection: Binding<SuitePage?>(
+        get: { navigation.page }, set: { if let page = $0 { navigate(page) } })
+    ) {
+      sidebarLabel(.library).tag(SuitePage.library)
+      if !installed.isEmpty {
+        Section("Installed") {
+          ForEach(installed) { tool in
+            sidebarLabel(tool)
+              .tag(tool)
+              .contextMenu { options(tool) }
           }
         }
-      ScrollView {
-        VStack(alignment: .leading, spacing: 2) {
-          SidebarRow(
-            title: "Discover", selected: navigation.page == .library,
-            action: { navigate(.library) }
-          ) {
-            UtilityIcon(tool: .library, size: 20)
-          } accessory: {
-            EmptyView()
-          }
-
-          if !installed.isEmpty {
-            Text("Installed").font(.system(size: 11, weight: .semibold))
-              .foregroundStyle(.secondary).padding(.leading, 8).padding(.top, 16).padding(
-                .bottom, 4
-              )
-              .accessibilityAddTraits(.isHeader)
-            ForEach(installed) { tool in
-              SidebarRow(
-                title: tool.rawValue, selected: navigation.page == tool,
-                dimmed: !store.isEnabled(tool), action: { navigate(tool) }
-              ) {
-                UtilityIcon(tool: tool, size: 20, dimmed: !store.isEnabled(tool))
-              } accessory: {
-                sidebarStatus(tool)
-              }
-              .contextMenu { options(tool) }
-            }
-          }
-        }.padding(.horizontal, 10)
-          .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: installed)
       }
-
-      SidebarRow(
-        title: "Settings", selected: navigation.page == .general, action: { navigate(.general) }
-      ) {
-        UtilityIcon(tool: .general, size: 20)
-      } accessory: {
-        EmptyView()
+      Section {
+        sidebarLabel(.general).tag(SuitePage.general)
       }
-      .padding(10)
+    }
+    .listStyle(.sidebar)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: installed)
+    .searchable(text: $filter, placement: .sidebar, prompt: "Search Utilities")
+    .modifier(SearchFocus(request: searchFocus))
+    .onChange(of: filter) { _, value in if !value.isEmpty { navigate(.library) } }
+    .background {
+      if navigation.page != .clipboard || navigation.showPreferences {
+        Button("Find") { searchFocus += 1 }.keyboardShortcut("f").opacity(0)
+          .accessibilityHidden(true)
+      }
     }
     .background(shortcuts)
+  }
+
+  private func sidebarLabel(_ page: SuitePage) -> some View {
+    let off = SuitePage.tools.contains(page) && !store.isEnabled(page)
+    return HStack(spacing: 6) {
+      Label {
+        Text(page.rawValue).foregroundStyle(off ? .secondary : .primary)
+      } icon: {
+        UtilityIcon(tool: page, size: 20, dimmed: off)
+      }
+      Spacer(minLength: 4)
+      if SuitePage.tools.contains(page) { sidebarStatus(page) }
+    }
   }
 
   /// ⌘1 opens Discover, ⌘2… open installed utilities in sidebar order.
@@ -248,7 +252,9 @@ struct SuiteView: View {
       navigate(tool)
     case .disabled: store.setEnabled(true, for: tool)
     case .enabled:
-      if tool == .clipboard {
+      if tool == .notes {
+        NotesController.shared.open()
+      } else if tool == .clipboard {
         NotificationCenter.default.post(name: .openClipboard, object: nil)
       } else {
         navigate(tool)
@@ -261,43 +267,9 @@ struct SuiteView: View {
   private func detail(_ tool: SuitePage) -> some View {
     let state = store.state(for: tool)
     return VStack(spacing: 0) {
-      HStack(spacing: 20) {
-        UtilityIcon(tool: tool, size: 94, dimmed: state == .disabled)
-        VStack(alignment: .leading, spacing: 5) {
-          Text(tool.rawValue).font(.system(size: 25, weight: .bold)).accessibilityAddTraits(
-            .isHeader)
-          Text(tool.summary).foregroundStyle(.secondary).fixedSize(
-            horizontal: false, vertical: true)
-          HStack(spacing: 10) {
-            if state == .available {
-              Button("Get") { store.install(tool) }.primaryAction()
-            } else {
-              if tool == .clipboard && state == .enabled {
-                Button("Open Shelf") { perform(tool) }.primaryAction().help("⇧⌘V")
-              }
-              Button("Uninstall…") { removing = tool }.secondaryAction().disabled(locked(tool))
-              Text(
-                tool == .clipboard
-                  ? history.diskBytes.fileSize + " saved"
-                  : tool == .converter
-                    ? "Local export" : tool == .glance ? "No saved frames" : "No saved reports"
-              )
-              .foregroundStyle(.secondary).font(.callout)
-            }
-          }.padding(.top, 6)
-        }
-        Spacer(minLength: 0)
-        if state != .available {
-          Toggle(
-            "Enabled",
-            isOn: Binding(get: { store.isEnabled(tool) }, set: { store.setEnabled($0, for: tool) })
-          )
-          .toggleStyle(.switch).disabled(locked(tool)).fixedSize()
-        }
-      }
-      .padding(.horizontal, 28).padding(.vertical, 20)
-      .frame(maxWidth: 880)
-      Divider()
+      header(tool, state: state)
+        .padding(.horizontal, 28).padding(.top, 18).padding(.bottom, 14)
+        .frame(maxWidth: 880)
       GeometryReader { space in
         Group {
           switch state {
@@ -307,14 +279,77 @@ struct SuiteView: View {
             switch tool {
             case .clipboard:
               ClipboardPage(history: history, preferences: $navigation.showPreferences)
+            case .screenshot: ScreenshotPage()
+            case .notes: NotesSettings(book: Notebook.shared, controller: NotesController.shared)
             case .converter: ConverterView(model: converter)
             case .glance: GlanceSettings()
+            case .hyperkey: HyperView()
             case .care: CareView(model: care)
             default: EmptyView()
             }
           }
         }.frame(width: min(space.size.width, 880), height: space.size.height, alignment: .top)
       }.frame(maxWidth: 880)
+    }
+  }
+
+  /// Compact identity row in the System Settings manner: icon, name and one line of context
+  /// on the left; the page's primary action and its on/off switch on the right. Uninstall is
+  /// destructive and rare, so it lives in the overflow menu rather than beside the primary.
+  private func header(_ tool: SuitePage, state: InstallationState) -> some View {
+    HStack(alignment: .center, spacing: 14) {
+      UtilityIcon(tool: tool, size: 52, dimmed: state == .disabled)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(tool.rawValue).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+        Text(state == .available ? tool.summary : storageNote(tool))
+          .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .layoutPriority(1)
+      Spacer(minLength: 12)
+      HStack(spacing: 10) {
+        if state == .available {
+          Button("Get") { store.install(tool) }.primaryAction().controlSize(.large)
+        } else {
+          if tool == .notes && state == .enabled {
+            Button("Open Notes") { perform(tool) }.primaryAction().controlSize(.large)
+              .help("Opens with your Notes shortcut too")
+          }
+          if tool == .clipboard && state == .enabled {
+            Button("Open Shelf") { perform(tool) }.primaryAction().controlSize(.large)
+              .help("⇧⌘V")
+          }
+          Toggle(
+            "\(tool.rawValue) On",
+            isOn: Binding(get: { store.isEnabled(tool) }, set: { store.setEnabled($0, for: tool) })
+          )
+          .toggleStyle(.switch).labelsHidden().disabled(locked(tool))
+          .help(store.isEnabled(tool) ? "Turn off \(tool.rawValue)" : "Turn on \(tool.rawValue)")
+          Menu {
+            Button(store.isEnabled(tool) ? "Turn Off" : "Turn On") {
+              store.setEnabled(!store.isEnabled(tool), for: tool)
+            }.disabled(locked(tool))
+            Divider()
+            Button("Uninstall \(tool.rawValue)…", role: .destructive) { removing = tool }
+              .disabled(locked(tool))
+          } label: {
+            Label("More", systemImage: "ellipsis")
+          }
+          .menuStyle(.button).menuIndicator(.hidden).labelStyle(.iconOnly)
+          .buttonBorderShape(.circle).fixedSize().help("More options")
+        }
+      }
+    }
+  }
+
+  private func storageNote(_ tool: SuitePage) -> String {
+    switch tool {
+    case .clipboard: return tool.summary + " " + history.diskBytes.fileSize + " on this Mac."
+    case .notes:
+      return tool.summary + " " + Notebook.shared.bytes.fileSize + " on this Mac."
+    case .converter: return tool.summary + " Files are exported locally."
+    case .glance: return tool.summary + " No frames are saved."
+    default: return tool.summary
     }
   }
 
@@ -325,11 +360,17 @@ struct SuiteView: View {
       Text(
         tool == .clipboard
           ? "Sweetmac isn’t saving new copies and ⇧⌘V does nothing. Your history is kept."
-          : tool == .converter
-            ? "Turn on Converter to export videos as MP4."
-            : tool == .glance
-              ? "Camera monitoring is off."
-              : "Mac Care won’t scan or check for updates until you turn it on."
+          : tool == .notes
+            ? "Your notes stay on this Mac. Turn on Notes to use your shortcut."
+            : tool == .converter
+              ? "Turn on Converter to export images and videos."
+              : tool == .screenshot
+                ? "Turn on Screenshot to capture your screen and use the shortcut."
+              : tool == .glance
+                ? "Camera monitoring is off."
+              : tool == .hyperkey
+                ? "Your keyboard works normally. Turn on Hyper Key to use it again."
+                : "Mac Care won’t scan or check for updates until you turn it on."
       )
       .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 340)
       Button("Turn On") { store.setEnabled(true, for: tool) }
@@ -391,12 +432,12 @@ struct SuiteView: View {
           .localizedCaseInsensitiveContains(query)
     }
     return ScrollView {
-      VStack(alignment: .leading, spacing: 26) {
+      VStack(alignment: .leading, spacing: 28) {
         HStack(alignment: .center, spacing: 16) {
           VStack(alignment: .leading, spacing: 2) {
             Text("Discover").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text("Small, focused utilities that live in your menu bar.")
-              .foregroundStyle(.secondary)
+              .font(.title3).foregroundStyle(.secondary)
           }
           Spacer()
 
@@ -420,8 +461,8 @@ struct SuiteView: View {
               .vertical, 30)
           } else {
             LazyVGrid(
-              columns: [GridItem(.adaptive(minimum: 300, maximum: 520), spacing: 14)],
-              alignment: .leading, spacing: 14
+              columns: [GridItem(.adaptive(minimum: 320, maximum: 520), spacing: 16)],
+              alignment: .leading, spacing: 16
             ) {
               ForEach(results) { tool in
                 UtilityLockup(tool: tool, state: store.state(for: tool)) {
@@ -442,7 +483,7 @@ struct SuiteView: View {
           }
         }
       }
-      .padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 28)
+      .padding(.horizontal, 32).padding(.top, 20).padding(.bottom, 32)
       .frame(maxWidth: 980).frame(maxWidth: .infinity)
     }
   }
@@ -451,8 +492,15 @@ struct SuiteView: View {
 
   private var general: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("Settings").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-        .padding(.leading, 28).padding(.top, 22)
+      HStack(spacing: 14) {
+        UtilityIcon(tool: .general, size: 52)
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Settings").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+          Text("Appearance, privacy and shortcuts for every utility.")
+            .font(.callout).foregroundStyle(.secondary)
+        }
+      }
+      .padding(.horizontal, 28).padding(.top, 18).padding(.bottom, 4)
       Form {
         Section {
           Picker("Appearance", selection: $appearance) {
@@ -460,6 +508,7 @@ struct SuiteView: View {
             Text("Light").tag("light")
             Text("Dark").tag("dark")
           }.pickerStyle(.segmented)
+          LoginToggle()
         }
         Section {
           LabeledContent("Full Disk Access") { DiskAccessLink() }
@@ -497,5 +546,18 @@ struct SuiteView: View {
         }
       }.formStyle(.grouped)
     }.frame(maxWidth: 780)
+  }
+}
+
+/// Moves keyboard focus into the sidebar's search field when `request` changes (⌘F).
+private struct SearchFocus: ViewModifier {
+  let request: Int
+  @FocusState private var focused: Bool
+  func body(content: Content) -> some View {
+    if #available(macOS 15, *) {
+      content.searchFocused($focused).onChange(of: request) { _, _ in focused = true }
+    } else {
+      content
+    }
   }
 }

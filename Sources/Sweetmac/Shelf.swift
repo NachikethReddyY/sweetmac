@@ -18,6 +18,8 @@ struct Shelf: View {
   var body: some View {
     let results = history.visible
     let page = results.prefix(displayed)
+    let selected = history.selection.ids
+    let batch = selected.count > 1 ? results.filter { selected.contains($0.id) } : []
     let prefetch = page.dropLast(5).last?.id
     VStack(spacing: 4) {
       HStack(spacing: 12) {
@@ -91,7 +93,7 @@ struct Shelf: View {
                   switch entry {
                   case .day(let date): ShelfDay(date: date)
                   case .clip(let clip):
-                    clipView(clip).onAppear {
+                    clipView(clip, batch: selected.contains(clip.id) && !batch.isEmpty ? batch : [clip]).onAppear {
                       if clip.id == prefetch && displayed < results.count { displayed += 20 }
                     }
                   }
@@ -134,8 +136,7 @@ struct Shelf: View {
 
   }
 
-  private func clipView(_ clip: Clip) -> some View {
-    let batch = history.batch(for: clip)
+  private func clipView(_ clip: Clip, batch: [Clip]) -> some View {
     let count = batch.count
     return Card(clip: clip)
       .overlay {
@@ -144,8 +145,11 @@ struct Shelf: View {
             .stroke(Color.blue, lineWidth: 3)
         }
       }
-      .modifier(ClipDrag(clip: clip, batch: batch, dragType: dragType, reduceMotion: reduceMotion,
-                         select: { history.select(clip.id, modifiers: NSEvent.modifierFlags) }, copy: { choose(clip) }))
+      .overlay {
+        FileDrag(urls: [], id: clip.id, dragType: dragType,
+          select: { history.select(clip.id, modifiers: NSApp.currentEvent?.modifierFlags ?? []) },
+          copy: { choose(clip) }, batch: batch, currentBatch: { history.batch(for: clip) })
+      }
       .contextMenu {
         Button(count == 1 ? "Copy" : "Copy \(count) Items") { choose(clip) }
         if count == 1, let index = clip.index, !index.text.isEmpty {
@@ -314,7 +318,7 @@ struct Card: View {
           maxWidth: .infinity)
       }.padding(13)
     case .image(let data):
-      if let image = Clip.thumbnail(data, pixels: 540) {
+      if let image = clip.shelfThumbnail(data) {
         Image(nsImage: image).resizable().scaledToFill()
           .frame(width: 236, height: 184).clipped()
           .overlay(alignment: .bottomLeading) {
@@ -332,44 +336,6 @@ struct Card: View {
         }
         Text(clip.payload.description).lineLimit(2).multilineTextAlignment(.center)
       }.padding()
-    }
-  }
-}
-
-private struct ClipDrag: ViewModifier {
-  let clip: Clip
-  let batch: [Clip]
-  let dragType: String
-  let reduceMotion: Bool
-  let select: () -> Void
-  let copy: () -> Void
-
-  func body(content: Content) -> some View {
-    if batch.count > 1 {
-      content.overlay {
-        FileDrag(urls: [], id: clip.id, dragType: dragType, select: select, copy: copy, batch: batch)
-      }
-    } else if case .files(let urls) = clip.payload {
-      content.overlay {
-        FileDrag(urls: urls, id: clip.id, dragType: dragType, select: select, copy: copy)
-      }
-    } else {
-      content
-        .onTapGesture(count: 2, perform: copy)
-        .onTapGesture(perform: select)
-        .onDrag {
-          let provider = clip.payload.dragProvider()
-          provider.registerDataRepresentation(
-            forTypeIdentifier: dragType, visibility: .ownProcess
-          ) { completion in
-            completion(Data(clip.id.uuidString.utf8), nil)
-            return nil
-          }
-          return provider
-        } preview: {
-          Card(clip: clip).scaleEffect(reduceMotion ? 1 : 0.84)
-            .rotationEffect(.degrees(reduceMotion ? 0 : -5))
-        }
     }
   }
 }

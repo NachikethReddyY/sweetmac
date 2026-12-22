@@ -1,17 +1,19 @@
 import AppKit
 
-struct ClipSelection {
-  var ids: Set<UUID> = []
-  var focus: UUID?
-  private var anchor: UUID?
+typealias ClipSelection = ItemSelection<UUID>
 
-  mutating func reset(_ id: UUID?) {
+struct ItemSelection<ID: Hashable> {
+  var ids: Set<ID> = []
+  var focus: ID?
+  private var anchor: ID?
+
+  mutating func reset(_ id: ID?) {
     ids = Set([id].compactMap { $0 })
     focus = id
     anchor = id
   }
 
-  mutating func select(_ id: UUID, in order: [UUID], modifiers: NSEvent.ModifierFlags) {
+  mutating func select(_ id: ID, in order: [ID], modifiers: NSEvent.ModifierFlags) {
     if modifiers.contains(.shift), let anchor, let start = order.firstIndex(of: anchor),
        let end = order.firstIndex(of: id) {
       let range = order[min(start, end)...max(start, end)]
@@ -30,13 +32,13 @@ struct ClipSelection {
     }
   }
 
-  mutating func selectAll(_ order: [UUID]) {
+  mutating func selectAll(_ order: [ID]) {
     ids = Set(order)
     if focus == nil || !ids.contains(focus!) { focus = order.first }
     anchor = focus
   }
 
-  mutating func reconcile(_ order: [UUID]) {
+  mutating func reconcile(_ order: [ID]) {
     ids.formIntersection(order)
     if ids.isEmpty { reset(order.first); return }
     if let focus, ids.contains(focus) { return }
@@ -52,6 +54,7 @@ extension History {
   }
 
   func select(_ id: UUID, modifiers: NSEvent.ModifierFlags) {
+    guard !modifiers.intersection([.command, .shift]).isEmpty else { selection.reset(id); return }
     selection.select(id, in: visible.map(\.id), modifiers: modifiers)
   }
 

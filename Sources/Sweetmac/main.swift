@@ -63,11 +63,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
     InstallEventHandler(
       GetApplicationEventTarget(),
-      { _, _, context in
-        guard let context else { return OSStatus(eventNotHandledErr) }
-        Unmanaged<AppDelegate>.fromOpaque(context).takeUnretainedValue().toggle()
+      { _, event, context in
+        guard let context, let event else { return OSStatus(eventNotHandledErr) }
+        var key = EventHotKeyID()
+        guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+          nil, MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr, key.signature == 0x5357_4D43
+          else { return OSStatus(eventNotHandledErr) }
+        let delegate = Unmanaged<AppDelegate>.fromOpaque(context).takeUnretainedValue()
+        switch key.id {
+        case 1: delegate.toggle()
+        case 2: MainActor.assumeIsolated { delegate.showNotes() }
+        default:
+          guard let command = ShotCommand(hotKeyID: key.id) else { return OSStatus(eventNotHandledErr) }
+          MainActor.assumeIsolated {
+            delegate.panel.orderOut(nil)
+            ScreenshotController.shared.run(command)
+          }
+        }
         return noErr
       }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), nil)
+    NotesController.shared.observe()
+    ScreenshotController.shared.observe()
+    HyperController.shared.observe()
+    CaptureShelf.shared.pastesOnReturn = { [history] in history.pasteOnReturn }
+    ScreenshotController.shared.openPage = { [weak self] in self?.suite.open(.screenshot) }
     storeObserver = UtilityStore.shared.clipboardEnabled.sink { [weak self] enabled in
       self?.configureClipboard(enabled:enabled)
     }
@@ -216,6 +235,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     return true
   }
 
+  @MainActor func applicationWillTerminate(_ notification: Notification) {
+    NotesController.shared.terminate()
+    ShotOptimizer.shared.clean()
+    HyperController.shared.terminate()
+  }
+
+  @MainActor @objc func shotAction(_ sender: NSMenuItem) {
+    let shots = ScreenshotController.shared
+    panel.orderOut(nil)
+    switch sender.tag {
+    case 1: shots.capture(.text)
+    case 2: shots.capture(.scroll)
+    case 3: ShotRecorder.shared.stop()
+    case 4: CaptureShelf.shared.open()
+    default:
+      shots.tab = sender.tag == 5 ? "Optimize" : "Record"
+      suite.open(.screenshot)
+    }
+  }
+
+  @MainActor @objc func takeScreenshot() {
+    panel.orderOut(nil)
+    let shots = ScreenshotController.shared
+    if shots.busy { shots.cancelCapture() } else { shots.capture(.area) }
+  }
+
+  @MainActor @objc func showNotes() {
+    panel.orderOut(nil)
+    suite.hideForQuickNote()
+    NotesController.shared.open()
+  }
+
   @MainActor @objc func openCare() {
     panel.orderOut(nil)
     suite.open(.care)
@@ -240,6 +291,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       }
       let store = UtilityStore.shared
       item("Open Sweetmac",#selector(openSuite))
+      if store.isEnabled(.screenshot) {
+        let shots = ScreenshotController.shared
+        item(shots.busy ? "Cancel Capture" : "Take Screenshot…", #selector(takeScreenshot))
+        func action(_ title: String, _ tag: Int) {
+          item(title, #selector(shotAction(_:)))
+          menu.items.last?.tag = tag
+        }
+        if !shots.busy {
+          action("Copy Text or QR Code…", 1)
+          action("Scrolling Capture…", 2)
+        }
+        if ShotRecorder.shared.isActive { action("Stop Recording", 3) }
+        else { action("Record Screen…", 6) }
+        action("Capture History", 4)
+        action("Optimize Images & Videos", 5)
+      }
+      if store.isEnabled(.notes) { item("Quick Note", #selector(showNotes)) }
       if store.isInstalled(.care) { item("Mac Care",#selector(openCare)) }
       if store.isInstalled(.clipboard) {
         menu.addItem(.separator())
