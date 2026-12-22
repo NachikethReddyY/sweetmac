@@ -50,7 +50,7 @@ Original captures stay unencrypted in `~/.sweet/screenshots`, including details 
 
 ## Notes
 
-Choose **Discover → Notes → Get**. Press **⇧⌘N** to focus a quick note from another app. Click the shortcut in Notes settings to change it. **⌘N** creates a note and **⌘P** opens the searchable library. **⌘K** searches actions and **⌘F** finds text in the current note. Notes floats across apps and Spaces by default. Close with **⌘W**. Resizing manually locks the size until you choose **Enable Window Auto-Sizing** in Actions. Swipe horizontally with two fingers to switch tabs. The first line supplies the title until you rename the note.
+Choose **Discover → Notes → Get**. Press **⇧⌘N** to open a quick note from another app, and press it again to close the note and go back. Click the shortcut in Notes settings to change it. **⌘N** creates a note and **⌘P** opens the searchable library. **⌘K** searches actions and **⌘F** finds text in the current note. Notes floats across apps and Spaces by default. Close with **⌘W**. Resizing manually locks the size until you choose **Enable Window Auto-Sizing** in Actions. Swipe horizontally with two fingers to switch tabs. The first line supplies the title until you rename the note.
 
 ```text
 monthly revenue = 10k

@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let delegate = Unmanaged<AppDelegate>.fromOpaque(context).takeUnretainedValue()
         switch key.id {
         case 1: delegate.toggle()
-        case 2: MainActor.assumeIsolated { delegate.showNotes() }
+        case 2: MainActor.assumeIsolated { delegate.toggleNotes() }
         default:
           guard let command = ShotCommand(hotKeyID: key.id) else { return OSStatus(eventNotHandledErr) }
           MainActor.assumeIsolated {
@@ -259,6 +259,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     panel.orderOut(nil)
     let shots = ScreenshotController.shared
     if shots.busy { shots.cancelCapture() } else { shots.capture(.area) }
+  }
+
+  /// The shortcut closes a focused note. A note that is open behind something comes forward.
+  @MainActor func toggleNotes() {
+    if NotesController.shared.isFocused { NotesController.shared.close() } else { showNotes() }
   }
 
   @MainActor @objc func showNotes() {

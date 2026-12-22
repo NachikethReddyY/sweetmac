@@ -200,8 +200,25 @@ struct NoteShortcut: Codable, Equatable {
       return panel
   }
 
+  private var previousApp: NSRunningApplication?
+
+  /// The note or one of its popovers has the keyboard.
+  var isFocused: Bool {
+    guard NSApp.isActive, let window, window.isVisible else { return false }
+    return window.isKeyWindow || window.attachedSheet != nil || NSApp.keyWindow?.parent == window
+  }
+
+  /// Closes a focused note and returns to the app you were in.
+  func close() {
+    window?.close()
+    previousApp?.activate()
+    previousApp = nil
+  }
+
   func open() {
     guard enabled else { return }
+    let front = NSWorkspace.shared.frontmostApplication
+    if front?.processIdentifier != getpid() { previousApp = front } else if !isFocused { previousApp = nil }
     if window == nil {
       let panel = makeWindow(book: Notebook.shared)
       panel.setFrameAutosaveName("SweetmacScratchpad")
