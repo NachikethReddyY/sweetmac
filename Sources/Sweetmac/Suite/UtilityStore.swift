@@ -30,6 +30,7 @@ final class UtilityStore: ObservableObject {
     case .converter: return "converter"
     case .glance: return "glance"
     case .hyperkey: return "hyperkey"
+    case .reminders: return "reminders"
     case .care: return "care"
     case .general, .library, .permissions: return nil
     }

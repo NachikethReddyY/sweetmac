@@ -1,6 +1,7 @@
 import AVFoundation
 import ApplicationServices
 import Combine
+import EventKit
 import SwiftUI
 
 enum Permission: String, CaseIterable, Identifiable {
@@ -8,6 +9,7 @@ enum Permission: String, CaseIterable, Identifiable {
   case accessibility = "Accessibility"
   case microphone = "Microphone"
   case camera = "Camera"
+  case reminders = "Reminders"
   case disk = "Full Disk Access"
   enum Status { case allowed, notAsked, off }
 
@@ -19,6 +21,7 @@ enum Permission: String, CaseIterable, Identifiable {
     case .accessibility: "accessibility"
     case .microphone: "mic.fill"
     case .camera: "camera.fill"
+    case .reminders: "checklist"
     case .disk: "internaldrive.fill"
     }
   }
@@ -28,6 +31,7 @@ enum Permission: String, CaseIterable, Identifiable {
     case .accessibility: .blue
     case .microphone: .orange
     case .camera: .green
+    case .reminders: .indigo
     case .disk: .gray
     }
   }
@@ -37,6 +41,7 @@ enum Permission: String, CaseIterable, Identifiable {
     case .accessibility: "Use Hyper Key, copy new screenshots with ⌘C and paste into other apps."
     case .microphone: "Record your voice in screen recordings."
     case .camera: "Show your camera in recordings, and hide history with Glance."
+    case .reminders: "Sync timers to your iPhone and Apple Watch through Apple Reminders."
     case .disk: "Let Mac Care include protected folders in a startup disk scan."
     }
   }
@@ -45,7 +50,7 @@ enum Permission: String, CaseIterable, Identifiable {
     switch self {
     case .screen: [.screenshot]
     case .accessibility: [.hyperkey]
-    case .microphone, .camera, .disk: []
+    case .microphone, .camera, .reminders, .disk: []
     }
   }
   private var pane: String {
@@ -54,6 +59,7 @@ enum Permission: String, CaseIterable, Identifiable {
     case .accessibility: "Accessibility"
     case .microphone: "Microphone"
     case .camera: "Camera"
+    case .reminders: "Reminders"
     case .disk: "AllFiles"
     }
   }
@@ -71,6 +77,12 @@ enum Permission: String, CaseIterable, Identifiable {
     case .accessibility: return AXIsProcessTrusted() ? .allowed : .off
     case .microphone: return media(.audio)
     case .camera: return media(.video)
+    case .reminders:
+      switch EKEventStore.authorizationStatus(for: .reminder) {
+      case .fullAccess: return .allowed
+      case .notDetermined: return .notAsked
+      default: return .off
+      }
     case .disk:
       // macOS has no question to ask, but only apps with access can open this file.
       let file = open("/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY)
@@ -100,6 +112,12 @@ enum Permission: String, CaseIterable, Identifiable {
       guard status == .notAsked else { return openSettings() }
       AVCaptureDevice.requestAccess(for: self == .camera ? .video : .audio) { _ in
         DispatchQueue.main.async(execute: done)
+      }
+    case .reminders:
+      guard status == .notAsked else { return openSettings() }
+      Task { @MainActor in
+        _ = await AppleReminders.shared.requestAccess()
+        done()
       }
     case .disk: openSettings()
     }

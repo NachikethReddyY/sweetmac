@@ -24,6 +24,7 @@ final class ShotWorkflowTests: XCTestCase {
     let queued = try XCTUnwrap(optimizer.add(second,manual:true))
     queued.revert()
     try await wait(job)
+    XCTAssertEqual(job.current.pathExtension, "png")
     XCTAssertNil(queued.output)
     XCTAssertLessThanOrEqual(ConverterModel.bytes(job.current), Int64(data.count))
     job.format = "JPG"

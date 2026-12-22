@@ -20,15 +20,18 @@ import UniformTypeIdentifiers
   /// Suggested name for an edited image that has no file of its own yet.
   var saveName: String?
   var current: URL { output ?? source }
-  var formats: [String] { movie ? ["MP4", "MOV"] : ImageFormat.allCases.map(\.rawValue) }
+  var formats: [String] { movie ? ["MP4", "MOV"] : Self.imageFormats }
+  /// Screenshots stay in formats every app and site accepts.
+  static let imageFormats = [ImageFormat.png.rawValue, ImageFormat.jpg.rawValue]
 
   init(source: URL, folder: URL, preferred: String) {
     self.source = source
     self.folder = folder
     originalBytes = ConverterModel.bytes(source)
     movie = !ImageConverter.recognizes(source)
-    automatic = preferred == "Auto"
-    let fallback = movie ? "MP4" : (["png","webp","tiff"].contains(source.pathExtension.lowercased()) ? "WebP" : "JPG")
+    let choices = movie ? ["MP4", "MOV"] : Self.imageFormats
+    automatic = !choices.contains(preferred)
+    let fallback = movie ? "MP4" : (["jpg","jpeg","heic"].contains(source.pathExtension.lowercased()) ? "JPG" : "PNG")
     format = automatic ? fallback : preferred
   }
 
@@ -41,6 +44,7 @@ import UniformTypeIdentifiers
     converter.size = size
     converter.movieType = format == "MOV" ? .mov : .mp4
     converter.imageFormat = ImageFormat(rawValue: format) ?? .png
+    converter.compact = !movie
     converter.start(source) { [self] url, error in
       defer { pending = false; done() }
       guard !reverted else {
@@ -49,7 +53,9 @@ import UniformTypeIdentifiers
       }
       guard let url else { status = error ?? "Original"; return }
       let bytes = ConverterModel.bytes(url)
-      if automatic && bytes >= originalBytes {
+      // Never swap in a bigger file of the same kind.
+      let same = UTType(filenameExtension: url.pathExtension) == UTType(filenameExtension: source.pathExtension)
+      if (automatic || same) && bytes >= originalBytes {
         try? FileManager.default.removeItem(at: url)
         status = "Original is smaller"
       } else {
@@ -238,13 +244,13 @@ struct ShotOptimizeView: View {
       }
       HStack {
         Picker("Images", selection: $image) {
-          ForEach(["Auto"] + ImageFormat.allCases.map(\.rawValue), id: \.self) { Text($0) }
+          ForEach(["Auto"] + ShotJob.imageFormats, id: \.self) { Text($0) }
         }
         Picker("Videos", selection: $movie) {
           ForEach(["Auto","MP4","MOV"], id: \.self) { Text($0) }
         }
       }
-      Text("Auto keeps the smaller file. Optimized copies last until quit. Save or drag one to keep it. Originals stay untouched.")
+      Text("Auto keeps the original format and the smaller file. PNG uses up to 256 colors; photos stay in full color. Optimized copies last until quit. Save or drag one to keep it. Originals stay untouched.")
         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       if let error = optimizer.error { Text(error).foregroundStyle(.red) }
       Divider()
@@ -262,6 +268,8 @@ struct ShotOptimizeView: View {
         }
       }
     }.padding(.horizontal, 24).padding(.vertical, 12)
+      // An image format that is no longer offered means Auto.
+      .onAppear { if !ShotJob.imageFormats.contains(image) { image = "Auto" } }
       .onChange(of: downloads) { _, on in optimizer.watchDownloads(on) }
       .onChange(of: skip) { _, _ in optimizer.watchDownloads(downloads) }
       .dropDestination(for: URL.self) { urls, _ in
@@ -289,7 +297,7 @@ struct ShotJobRow: View {
               ForEach(VideoSize.allCases) { Text($0.rawValue).tag($0) }
             }.labelsHidden().fixedSize()
           }
-          Button("Convert") { ShotOptimizer.shared.optimize(job) }
+          Button("Optimize") { ShotOptimizer.shared.optimize(job) }
         }.disabled(job.pending)
       }
       Spacer()

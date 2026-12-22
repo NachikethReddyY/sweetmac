@@ -6,6 +6,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
   case screenshot = "Screenshot"
   case notes = "Notes"
   case care = "Mac Care"
+  case reminders = "Reminders"
   case converter = "Converter"
   case glance = "Glance"
   case hyperkey = "Hyper Key"
@@ -20,6 +21,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .screenshot: return "camera.viewfinder"
     case .notes: return "note.text"
     case .care: return "sparkles"
+    case .reminders: return "timer"
     case .converter: return "film"
     case .glance: return "faceid"
     case .hyperkey: return "capslock"
@@ -34,6 +36,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .screenshot: return .pink
     case .notes: return .orange
     case .care: return .purple
+    case .reminders: return .green
     case .converter: return .teal
     case .glance: return .indigo
     case .hyperkey: return .red
@@ -47,6 +50,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .care: return "Review storage, find duplicates and check app updates."
     case .screenshot: return "Capture, annotate, pin and extract text from your screen."
     case .notes: return "Write Markdown notes with live math, units and currencies."
+    case .reminders: return "Set short timers that are hard to miss."
     case .converter: return "Convert images and compress videos into MP4."
     case .hyperkey: return "Turn Caps Lock into one key that holds ⌃⌥⇧⌘."
     case .glance: return "Use camera presence to hide clipboard history when you leave."
@@ -107,7 +111,7 @@ struct SuiteView: View {
           case .library: library
           case .general: general
           case .permissions: PermissionsView()
-          case .clipboard, .care, .glance, .converter, .notes, .screenshot, .hyperkey:
+          case .clipboard, .reminders, .care, .glance, .converter, .notes, .screenshot, .hyperkey:
             GeometryReader { pane in
               detail(navigation.page)
                 .frame(width: pane.size.width, height: pane.size.height, alignment: .top)
@@ -296,6 +300,7 @@ struct SuiteView: View {
             case .converter: ConverterView(model: converter)
             case .glance: GlanceSettings()
             case .hyperkey: HyperView()
+            case .reminders: RemindersPage()
             case .care: CareView(model: care)
             default: EmptyView()
             }
@@ -380,6 +385,8 @@ struct SuiteView: View {
                 ? "Turn on Screenshot to capture your screen and use the shortcut."
               : tool == .glance
                 ? "Camera monitoring is off."
+              : tool == .reminders
+                ? "Timers won’t alert you until you turn it on."
               : tool == .hyperkey
                 ? "Your keyboard works normally. Turn on Hyper Key to use it again."
                 : "Mac Care won’t scan or check for updates until you turn it on."

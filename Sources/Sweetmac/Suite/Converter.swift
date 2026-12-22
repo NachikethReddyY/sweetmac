@@ -18,6 +18,8 @@ enum VideoSize: String, CaseIterable, Identifiable {
 
 @MainActor final class ConverterModel: ObservableObject {
   var movieType: AVFileType = .mp4
+  /// Trades a little image quality for a much smaller file.
+  var compact = false
   @Published var size = VideoSize.full
   @Published var imageFormat = ImageFormat.jpg
   @Published private(set) var source: URL?
@@ -77,7 +79,7 @@ enum VideoSize: String, CaseIterable, Identifiable {
         let ext = image ? imageFormat.rawValue.lowercased() : (movieType == .mov ? "mov" : "mp4")
         let temp = staging.appendingPathComponent("export." + ext)
         if image {
-          try await ImageConverter.export(input, as: imageFormat, to: temp)
+          try await ImageConverter.export(input, as: imageFormat, to: temp, compact: compact)
         } else {
           try await exportVideo(input, to: temp)
           guard error == nil else { return }

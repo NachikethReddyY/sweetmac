@@ -1,6 +1,7 @@
 import SwiftUI
 
 extension Notification.Name {
+  static let openPage = Notification.Name("Sweetmac.OpenPage")
   static let copySaved = Notification.Name("Sweetmac.CopySaved")
   static let openClipboard = Notification.Name("Sweetmac.OpenClipboard")
   static let enablePaste = Notification.Name("Sweetmac.EnablePaste")

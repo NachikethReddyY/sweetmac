@@ -25,7 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   let panel = Panel(
     contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
     backing: .buffered, defer: false)
-  let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+  let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+  private var menuObserver: AnyCancellable?
+  @MainActor fileprivate(set) lazy var menuPanel = MenuPanel(app: self)
   private var pasteTarget: PasteTarget?
   var hotKey: EventHotKeyRef?
   var lastChange = NSPasteboard.general.changeCount
@@ -39,7 +41,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       self?.lastChange = NSPasteboard.general.changeCount
       self?.status.button?.toolTip = paused ? "Open Sweetmac · Clipboard paused" : "Open Sweetmac · Right-click for options"
     }
-    status.button?.image = Brand.menuIcon()
     status.button?.setAccessibilityLabel("Open Sweetmac")
     status.button?.target = self
     status.button?.action = #selector(clicked)
@@ -70,9 +71,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
           nil, MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr, key.signature == 0x5357_4D43
           else { return OSStatus(eventNotHandledErr) }
         let delegate = Unmanaged<AppDelegate>.fromOpaque(context).takeUnretainedValue()
+        // A shortcut must not leave the quick actions panel open over its result or in a capture.
+        MainActor.assumeIsolated { delegate.menuPanel.close() }
         switch key.id {
         case 1: delegate.toggle()
         case 2: MainActor.assumeIsolated { delegate.toggleNotes() }
+        case RemindersController.hotKeyID:
+          MainActor.assumeIsolated { RemindersController.shared.toggleWidget() }
         default:
           guard let command = ShotCommand(hotKeyID: key.id) else { return OSStatus(eventNotHandledErr) }
           MainActor.assumeIsolated {
@@ -85,6 +90,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     NotesController.shared.observe()
     ScreenshotController.shared.observe()
     HyperController.shared.observe()
+    NotificationCenter.default.addObserver(forName: .openPage, object: nil, queue: .main) { [weak self] note in
+      MainActor.assumeIsolated { self?.suite.open(note.object as? SuitePage) }
+    }
+    RemindersController.shared.openPage = { [weak self] in self?.suite.open(.reminders) }
+    RemindersController.shared.observe()
+    RemindersController.shared.closeMenu = { [weak self] in self?.menuPanel.close() }
+    menuObserver = RemindersController.shared.$menuTitle
+      .combineLatest(UtilityStore.shared.$installations)
+      .sink { [weak self] time, installed in
+        let timers = installed["reminders"] == InstallationState.enabled.rawValue
+        self?.status.button?.image = Brand.menuPill(time: time, timer: timers)
+      }
     CaptureShelf.shared.pastesOnReturn = { [history] in history.pasteOnReturn }
     ScreenshotController.shared.openPage = { [weak self] in self?.suite.open(.screenshot) }
     storeObserver = UtilityStore.shared.clipboardEnabled.sink { [weak self] enabled in
@@ -272,6 +289,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     NotesController.shared.open()
   }
 
+  @MainActor @objc func newReminder() {
+    panel.orderOut(nil)
+    RemindersController.shared.newReminder()
+  }
+
   @MainActor @objc func openCare() {
     panel.orderOut(nil)
     suite.open(.care)
@@ -290,6 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
   @MainActor @objc func clicked() {
     if NSApp.currentEvent?.type == .rightMouseUp {
+      menuPanel.close()
       let menu = NSMenu()
       func item(_ title: String, _ action: Selector) {
         menu.addItem(withTitle:title,action:action,keyEquivalent:"").target = self
@@ -312,6 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         action("Capture History", 4)
         action("Optimize Images & Videos", 5)
       }
+      if store.isEnabled(.reminders) { item("New Reminder", #selector(newReminder)) }
       if store.isEnabled(.notes) { item("Quick Note", #selector(showNotes)) }
       if store.isInstalled(.care) { item("Mac Care",#selector(openCare)) }
       if store.isInstalled(.clipboard) {
@@ -329,7 +353,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       item("Quit Sweetmac",#selector(quit))
       menu.popUp(positioning: nil, at: .zero, in: status.button)
     } else {
-      openSuite()
+      menuPanel.toggle(from: status.button)
     }
   }
 

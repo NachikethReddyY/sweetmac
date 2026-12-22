@@ -178,7 +178,7 @@ private struct ShotCardStatus: View {
           Button("Cancel Optimization") { job.revert() }
         } else {
           if job.output != nil { Button("Revert to Original") { job.revert() } }
-          Section("Convert to") {
+          Section("Optimize as") {
             ForEach(job.formats, id: \.self) { format in
               Button(format) {
                 job.format = format

@@ -75,6 +75,18 @@ struct ToolArtwork: View {
       ).accessibilityHidden(true)
     case .converter: ConverterArtwork(active: spread)
     case .glance: GlanceArtwork(active: spread)
+    case .reminders:
+      HStack(spacing: 10) {
+        Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 46, height: 46)
+          .background(.background, in: Circle())
+        ZStack {
+          Circle().fill(.background)
+          Circle().trim(from: 0, to: spread ? 0.9 : 0.7)
+            .stroke(tool.gradient[1], style: StrokeStyle(lineWidth: 5, lineCap: .round))
+            .rotationEffect(.degrees(-90)).padding(5)
+          Text("25").font(.title2.weight(.bold)).monospacedDigit()
+        }.frame(width: 84, height: 84)
+      }.shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
     case .hyperkey: HyperArtwork(active: spread)
     case .library, .general, .permissions: EmptyView()
     }

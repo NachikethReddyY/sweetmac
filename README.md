@@ -11,7 +11,7 @@ Build with Xcode installed on macOS 14 or newer.
 open .build/Sweetmac.app
 ```
 
-Open Sweetmac from Spotlight or click the S in the menu bar. Discover lets you install, disable and remove bundled utilities. Uninstalling a utility leaves its data on disk. Closing the window keeps the menu bar active.
+Open Sweetmac from Spotlight or click the S in the menu bar for quick actions, including **Open Sweetmac**. Discover lets you install, disable and remove bundled utilities. Uninstalling a utility leaves its data on disk. Closing the window keeps the menu bar active.
 
 Open Clipboard to search saved items, filter by type or change capture settings. Press **⌘⇧V** to toggle just the shelf above the Dock. Allow pasteboard access if macOS asks. If the shortcut is already registered, right-click the S and choose Show Clipboard.
 
@@ -66,9 +66,17 @@ Click an answer to copy it. Search for **Export** in **⌘K** to save Markdown s
 
 Notes are stored locally in `~/.sweet/notes/notes.sqlite` without app-level encryption. Standard units and a dated exchange rate table are built in. While Notes is enabled, Sweetmac checks Frankfurter for USD-based reference rates roughly every 12 hours and keeps the last successful table offline. The request contains no note text. Disable automatic refresh in Notes settings if desired.
 
+## Reminders
+
+Choose **Discover → Reminders → Get**. Press **⌃⌥R** to bring up the widget, drag the three bars to set the minutes, choose Task or Reminder with the round icon, type and press Return. Click the minutes to type a value up to 999. The widget leaves once the timer is set; turn on **Keep widget on screen** to leave it there, with a countdown ring per timer.
+
+The menu bar capsule shows the next countdown beside the S. Click it for the quick actions panel, and choose **Timers** there to see or add them. Click a timer to delete it. When a timer ends, Sweetmac shows a full-screen alert or a small banner with a sound. Finished and deleted timers appear in History.
+
+Turn on **Sync with Apple Reminders** to get alerts on an iPhone or Apple Watch through iCloud. Timers are saved in `~/.sweet/reminders`. Alerts on this Mac need Sweetmac running; a timer that ended while it was closed or asleep alerts when it returns.
+
 ## Converter
 
-Choose the output format before dropping a still image. Sweetmac supports JPG, PNG, lossless WebP, HEIC and TIFF. Drag an image with Option held or shake the pointer to choose JPG, PNG or WebP from the wheel. Originals stay in place. Animated and multipage files are excluded. The maximum input is 100 megapixels, and WebP dimensions cannot exceed 16,383 pixels per side. Builds use the pinned libwebp Swift package.
+Choose the output format before dropping a still image. Screenshot optimization keeps PNG as PNG and JPEG as JPEG; PNG files are reduced to up to 256 colors, and photos stay in full color. Sweetmac supports JPG, PNG, lossless WebP, HEIC and TIFF. Drag an image with Option held or shake the pointer to choose JPG, PNG or WebP from the wheel. Originals stay in place. Animated and multipage files are excluded. The maximum input is 100 megapixels, and WebP dimensions cannot exceed 16,383 pixels per side. Builds use the pinned libwebp Swift package.
 
 Choose **Discover → Converter → Get**. Select a preset and drop one local MOV or MP4 into the window. AVFoundation exports H.264 video and AAC audio when present, with no external installation. The preset preserves aspect ratio. Output size depends on the original. A new file is saved beside the original or in a folder you choose. You can browse other utilities while the export runs. Keep Sweetmac running until it finishes.
 

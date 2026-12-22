@@ -19,6 +19,7 @@ extension SuitePage {
     case .converter: return "Images & Video"
     case .glance: return "Privacy"
     case .hyperkey: return "Keyboard"
+    case .reminders: return "Productivity"
     case .care: return "Maintenance"
     default: return ""
     }
@@ -33,6 +34,7 @@ extension SuitePage {
     case .converter: return "Drop a photo or video. Choose a format."
     case .glance: return "Hide your clipboard when you step away."
     case .hyperkey: return "One extra key for all your shortcuts."
+    case .reminders: return "A short reminder in a few seconds."
     case .care: return "A calm checkup for storage, duplicates and updates."
     default: return ""
     }
@@ -103,6 +105,15 @@ extension SuitePage {
         .init(symbol: "hand.tap", title: "Tap for more",
           detail: "A quick tap can still be Caps Lock, or Escape, Tab and others."),
       ]
+    case .reminders:
+      return [
+        .init(symbol: "hand.draw", title: "Set in seconds",
+          detail: "Drag to pick the minutes, name the task and press Return."),
+        .init(symbol: "bell.badge", title: "Hard to miss",
+          detail: "A full-screen alert with sound, or a small banner."),
+        .init(symbol: "iphone", title: "On every device",
+          detail: "Optionally add timers to Apple Reminders."),
+      ]
     case .glance:
       return [
         .init(
@@ -129,6 +140,7 @@ extension SuitePage {
     case .converter: return [.mint, .teal]
     case .glance: return [.cyan, .indigo]
     case .hyperkey: return [.orange, .red]
+    case .reminders: return [Color(red: 0.36, green: 0.82, blue: 0.4), Color(red: 0.05, green: 0.52, blue: 0.2)]
     case .library:
       return [Color(red: 1.0, green: 0.62, blue: 0.32), Color(red: 0.98, green: 0.36, blue: 0.40)]
     case .permissions: return [.green, Color(red: 0.1, green: 0.55, blue: 0.35)]
@@ -146,6 +158,7 @@ extension SuitePage {
     case .converter: return "photo.on.rectangle.angled"
     case .glance: return "faceid"
     case .hyperkey: return "capslock.fill"
+    case .reminders: return "timer"
     case .library: return "bag.fill"
     case .permissions: return "hand.raised.fill"
     case .general: return "gearshape.fill"

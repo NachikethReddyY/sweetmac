@@ -42,7 +42,9 @@ enum ImageConverter {
   }
 
   // Run ImageIO and libwebp on the cooperative executor, outside the main actor.
-  static func export(_ input: URL, as format: ImageFormat, to temp: URL) async throws {
+  static func export(
+    _ input: URL, as format: ImageFormat, to temp: URL, compact: Bool = false
+  ) async throws {
     try Task.checkCancellation()
     guard let source = CGImageSourceCreateWithURL(input as CFURL, nil),
       let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -68,14 +70,23 @@ enum ImageConverter {
       try writeWebP(image, to: temp)
       return
     }
+    let dpi = properties[kCGImagePropertyDPIWidth] as? Double
+    if compact, format == .png, let data = try PNGOptimizer.palette(image, dpi: dpi) {
+      try data.write(to: temp)
+      return
+    }
     guard
       let destination = CGImageDestinationCreateWithURL(
         temp as CFURL, format.type.identifier as CFString, 1, nil)
     else { throw Failure.encoding }
     var settings: [CFString: Any] = [:]
     if format == .jpg || format == .heic {
-      settings[kCGImageDestinationLossyCompressionQuality] = 0.92
+      settings[kCGImageDestinationLossyCompressionQuality] = compact ? 0.8 : 0.92
       settings[kCGImageDestinationBackgroundColor] = CGColor(gray: 1, alpha: 1)
+    }
+    if let dpi {
+      settings[kCGImagePropertyDPIWidth] = dpi
+      settings[kCGImagePropertyDPIHeight] = dpi
     }
     CGImageDestinationAddImage(destination, image, settings as CFDictionary)
     guard CGImageDestinationFinalize(destination) else { throw Failure.encoding }
