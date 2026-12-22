@@ -9,9 +9,10 @@ enum SuitePage: String, CaseIterable, Identifiable {
   case converter = "Converter"
   case glance = "Glance"
   case hyperkey = "Hyper Key"
+  case permissions = "Permissions"
   case general = "Settings"
   var id: Self { self }
-  static var tools: [Self] { allCases.filter { $0 != .library && $0 != .general } }
+  static var tools: [Self] { allCases.filter { ![.library, .permissions, .general].contains($0) } }
   var symbol: String {
     switch self {
     case .library: return "square.grid.2x2.fill"
@@ -22,6 +23,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .converter: return "film"
     case .glance: return "faceid"
     case .hyperkey: return "capslock"
+    case .permissions: return "hand.raised"
     case .general: return "gearshape"
     }
   }
@@ -35,6 +37,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .converter: return .teal
     case .glance: return .indigo
     case .hyperkey: return .red
+    case .permissions: return .green
     case .general: return .secondary
     }
   }
@@ -103,6 +106,7 @@ struct SuiteView: View {
           switch navigation.page {
           case .library: library
           case .general: general
+          case .permissions: PermissionsView()
           case .clipboard, .care, .glance, .converter, .notes, .screenshot, .hyperkey:
             GeometryReader { pane in
               detail(navigation.page)
@@ -145,6 +149,13 @@ struct SuiteView: View {
     }
   }
 
+  /// Permissions that an enabled utility can't work without.
+  private var missingPermissions: Int {
+    Permission.allCases.filter { permission in
+      permission.tools.contains { store.isEnabled($0) } && permission.status != .allowed
+    }.count
+  }
+
   private func navigate(_ page: SuitePage) {
     navigation.page = page
   }
@@ -173,6 +184,7 @@ struct SuiteView: View {
         }
       }
       Section {
+        sidebarLabel(.permissions).badge(missingPermissions).tag(SuitePage.permissions)
         sidebarLabel(.general).tag(SuitePage.general)
       }
     }
@@ -511,10 +523,9 @@ struct SuiteView: View {
           LoginToggle()
         }
         Section {
-          LabeledContent("Full Disk Access") { DiskAccessLink() }
-          Text(
-            "Optional for Mac Care. Grant access to Sweetmac in System Settings, then reopen it to include protected folders in a startup disk scan. The permission applies to the whole app."
-          ).font(.callout).foregroundStyle(.secondary)
+          LabeledContent("Screen Recording, Accessibility and more") {
+            Button("Open Permissions") { navigate(.permissions) }
+          }
         } header: {
           Text("Privacy")
         }

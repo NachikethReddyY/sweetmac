@@ -57,7 +57,7 @@ final class UtilityStoreTests: XCTestCase {
       let page = try await open(row)
       if pages.last != page { pages.append(page) }
     }
-    XCTAssertEqual(pages, [.library, .clipboard, .care, .general])
+    XCTAssertEqual(pages, [.library, .clipboard, .care, .permissions, .general])
     let discover = try await open(0)
     XCTAssertEqual(discover, .library)
   }

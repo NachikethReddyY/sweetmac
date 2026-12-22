@@ -31,7 +31,7 @@ final class UtilityStore: ObservableObject {
     case .glance: return "glance"
     case .hyperkey: return "hyperkey"
     case .care: return "care"
-    case .general, .library: return nil
+    case .general, .library, .permissions: return nil
     }
   }
 

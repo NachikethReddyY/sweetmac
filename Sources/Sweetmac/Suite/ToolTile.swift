@@ -76,7 +76,7 @@ struct ToolArtwork: View {
     case .converter: ConverterArtwork(active: spread)
     case .glance: GlanceArtwork(active: spread)
     case .hyperkey: HyperArtwork(active: spread)
-    case .library, .general: EmptyView()
+    case .library, .general, .permissions: EmptyView()
     }
   }
 }
