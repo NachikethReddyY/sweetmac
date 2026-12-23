@@ -1,0 +1,372 @@
+import ApplicationServices
+import ScreenCaptureKit
+import SwiftUI
+
+/// Point at an app in the Dock to see its windows, or at a folder to see what is in it.
+@MainActor final class DockPeek {
+  static let shared = DockPeek()
+  static let windowsKey = "dockPeek.windows"
+  static let foldersKey = "dockPeek.folders"
+
+  private struct Item {
+    let url: URL
+    let folder: Bool
+    let frame: CGRect
+  }
+
+  private var watching: Task<Void, Never>?
+  private var panel: Panel?
+  private var monitors: [Any] = []
+  /// The Dock item under the pointer, and since when.
+  private var pointed: (url: URL, since: Date)?
+  private var shown: (url: URL, anchor: CGRect)?
+  private var left: Date?
+  /// Clicked, so it stays shut until the pointer has been elsewhere.
+  private var dismissed: URL?
+
+  private static func on(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+
+  func start() {
+    guard watching == nil else { return }
+    watching = Task { [weak self] in
+      while !Task.isCancelled {
+        self?.tick()
+        try? await Task.sleep(for: .milliseconds(120))
+      }
+    }
+    if let monitor = NSEvent.addGlobalMonitorForEvents(
+      matching: [.leftMouseDown, .rightMouseDown],
+      handler: { [weak self] _ in
+        MainActor.assumeIsolated {
+          self?.dismissed = self?.pointed?.url
+          self?.close()
+        }
+      })
+    {
+      monitors.append(monitor)
+    }
+  }
+
+  func stop() {
+    watching?.cancel()
+    watching = nil
+    monitors.forEach(NSEvent.removeMonitor)
+    monitors = []
+    pointed = nil
+    dismissed = nil
+    close()
+  }
+
+  func close() {
+    panel?.orderOut(nil)
+    panel = nil
+    shown = nil
+    left = nil
+  }
+
+  private func tick() {
+    // A drag out of a folder's list must not take the list away with it.
+    guard NSEvent.pressedMouseButtons == 0 else { return }
+    let pointer = NSEvent.mouseLocation
+    let item = AXIsProcessTrusted() ? Self.item(at: pointer) : nil
+    if item?.url != dismissed { dismissed = nil }
+
+    if let panel, let shown {
+      // The panel, the icon it belongs to and the way between them.
+      let bridge = shown.anchor.union(
+        CGRect(x: shown.anchor.minX, y: shown.anchor.maxY, width: shown.anchor.width, height: max(0, panel.frame.minY - shown.anchor.maxY)))
+      if panel.frame.insetBy(dx: -8, dy: -8).contains(pointer) || bridge.contains(pointer) {
+        left = nil
+        if item == nil || item?.url == shown.url { return }
+      } else if item == nil {
+        if let left, Date().timeIntervalSince(left) > 0.25 { close() } else if left == nil { left = Date() }
+        return
+      }
+    }
+    guard let item, item.url != dismissed else {
+      pointed = nil
+      return
+    }
+    if pointed?.url != item.url { pointed = (item.url, Date()) }
+    // At once when moving along from an open one, after a moment otherwise.
+    guard item.url != shown?.url, let pointed, Date().timeIntervalSince(pointed.since) > (panel == nil ? 0.45 : 0.15) else { return }
+    show(item)
+  }
+
+  // MARK: The Dock
+
+  private static func frame(_ element: AXUIElement) -> CGRect? { WindowController.frame(of: element) }
+
+  private static func item(at point: CGPoint) -> Item? {
+    guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return nil }
+    let element = AXUIElementCreateApplication(dock.processIdentifier)
+    AXUIElementSetMessagingTimeout(element, 0.15)
+    for list in WindowController.value(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+      guard let bounds = frame(list), bounds.insetBy(dx: -2, dy: -2).contains(point) else { continue }
+      for child in WindowController.value(list, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+        guard let rect = frame(child), rect.contains(point) else { continue }
+        let kind = WindowController.value(child, kAXSubroleAttribute) as? String
+        guard kind == "AXApplicationDockItem" || kind == "AXFolderDockItem",
+          let url = WindowController.value(child, kAXURLAttribute) as? URL
+        else { return nil }
+        let folder = kind == "AXFolderDockItem"
+        guard on(folder ? foldersKey : windowsKey) else { return nil }
+        return Item(url: url, folder: folder, frame: rect)
+      }
+    }
+    return nil
+  }
+
+  // MARK: Showing
+
+  private func show(_ item: Item) {
+    if item.folder {
+      place(FolderList(folder: item.url), for: item)
+      return
+    }
+    let path = item.url.standardizedFileURL.path
+    guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.standardizedFileURL.path == path })
+    else { return close() }
+    let model = PeekModel(app: app)
+    guard !model.windows.isEmpty else { return close() }
+    place(WindowPeek(model: model), for: item)
+    model.capture()
+  }
+
+  private func place(_ view: some View, for item: Item) {
+    close()
+    let host = FirstClickHostingView(rootView: view)
+    let size = host.fittingSize
+    host.sizingOptions = []
+    let screen = NSScreen.screens.first { $0.frame.intersects(item.frame) } ?? NSScreen.screens.first
+    guard let screen else { return }
+    let area = screen.frame.insetBy(dx: 6, dy: 6)
+    // Above an icon in a Dock along the bottom, beside one in a Dock down a side.
+    var origin = CGPoint(x: item.frame.midX - size.width / 2, y: item.frame.maxY + 34)
+    if item.frame.midY > screen.frame.minY + 160 {
+      origin = CGPoint(
+        x: item.frame.midX < screen.frame.midX ? item.frame.maxX + 12 : item.frame.minX - size.width - 12,
+        y: item.frame.midY - size.height / 2)
+    }
+    origin.x = min(max(origin.x, area.minX), area.maxX - size.width)
+    origin.y = min(max(origin.y, area.minY), max(area.minY, area.maxY - size.height))
+    let next = Panel(
+      contentRect: CGRect(origin: origin, size: size), styleMask: [.borderless, .nonactivatingPanel],
+      backing: .buffered, defer: false)
+    next.isOpaque = false
+    next.backgroundColor = .clear
+    next.level = .popUpMenu
+    next.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    next.hidesOnDeactivate = false
+    next.isReleasedWhenClosed = false
+    next.contentView = host
+    next.orderFrontRegardless()
+    panel = next
+    shown = (item.url, item.frame)
+  }
+}
+
+@MainActor private final class PeekModel: ObservableObject {
+  struct Entry: Identifiable {
+    let id = UUID()
+    let window: AXUIElement
+    let title: String
+    let frame: CGRect
+    let minimized: Bool
+    var image: CGImage?
+  }
+
+  let app: NSRunningApplication
+  @Published var windows: [Entry] = []
+
+  init(app: NSRunningApplication) {
+    self.app = app
+    let element = AXUIElementCreateApplication(app.processIdentifier)
+    AXUIElementSetMessagingTimeout(element, 0.2)
+    windows = (WindowController.value(element, kAXWindowsAttribute) as? [AXUIElement] ?? []).compactMap { window in
+      let kind = WindowController.value(window, kAXSubroleAttribute) as? String
+      guard kind == kAXStandardWindowSubrole || kind == kAXDialogSubrole,
+        let frame = WindowController.frame(of: window)
+      else { return nil }
+      let title = WindowController.value(window, kAXTitleAttribute) as? String ?? ""
+      return Entry(
+        window: window, title: title.isEmpty ? app.localizedName ?? "Window" : title, frame: frame,
+        minimized: WindowController.value(window, kAXMinimizedAttribute) as? Bool == true)
+    }
+  }
+
+  /// Pictures arrive after the panel, and only with Screen Recording already allowed.
+  func capture() {
+    guard CGPreflightScreenCaptureAccess() else { return }
+    let pid = app.processIdentifier
+    Task {
+      guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return }
+      var spare = content.windows.filter { $0.owningApplication?.processID == pid && $0.windowLayer == 0 }
+      for index in windows.indices {
+        let entry = windows[index]
+        let sized = { (window: SCWindow) in window.frame.size == entry.frame.size }
+        guard let at = spare.firstIndex(where: { $0.title == entry.title && sized($0) })
+          ?? spare.firstIndex(where: sized) ?? spare.firstIndex(where: { $0.title == entry.title })
+        else { continue }
+        let window = spare.remove(at: at)
+        let setup = SCStreamConfiguration()
+        let scale = min(440 / max(1, window.frame.width), 280 / max(1, window.frame.height))
+        setup.width = max(1, Int(window.frame.width * scale))
+        setup.height = max(1, Int(window.frame.height * scale))
+        setup.showsCursor = false
+        let image = try? await SCScreenshotManager.captureImage(
+          contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: setup)
+        if windows.indices.contains(index) { windows[index].image = image }
+      }
+    }
+  }
+
+  func show(_ entry: Entry) {
+    AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    AXUIElementSetAttributeValue(entry.window, kAXMainAttribute as CFString, kCFBooleanTrue)
+    AXUIElementPerformAction(entry.window, kAXRaiseAction as CFString)
+    app.unhide()
+    app.activate()
+    DockPeek.shared.close()
+  }
+
+  func minimize(_ entry: Entry) {
+    AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+    DockPeek.shared.close()
+  }
+
+  /// The window's own close button, so an app can still ask about unsaved work.
+  func shut(_ entry: Entry) {
+    if let button = WindowController.value(entry.window, kAXCloseButtonAttribute),
+      CFGetTypeID(button) == AXUIElementGetTypeID()
+    {
+      AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
+    }
+    DockPeek.shared.close()
+  }
+}
+
+private struct WindowPeek: View {
+  @ObservedObject var model: PeekModel
+
+  var body: some View {
+    let across = min(model.windows.count, 5)
+    ScrollView(.horizontal) {
+      HStack(spacing: 8) { ForEach(model.windows) { card($0) } }.padding(10)
+    }
+    .frame(width: CGFloat(across) * 228 + 12)
+    .fixedSize(horizontal: false, vertical: true)
+    .widgetGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+  }
+
+  private func card(_ entry: PeekModel.Entry) -> some View {
+    HoverRow {
+      model.show(entry)
+    } content: {
+      VStack(alignment: .leading, spacing: 6) {
+        ZStack {
+          if let image = entry.image {
+            Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit)
+          } else if let icon = model.app.icon {
+            Image(nsImage: icon).resizable().frame(width: 48, height: 48)
+          }
+        }
+        .frame(width: 204, height: 126)
+        .opacity(entry.minimized ? 0.6 : 1)
+        Text(entry.minimized ? "\(entry.title) (minimized)" : entry.title).font(.system(size: 12)).lineLimit(1)
+      }
+      .frame(width: 204)
+    }
+    .overlay(alignment: .topLeading) {
+      HStack(spacing: 6) {
+        dot("xmark", .red, "Close window") { model.shut(entry) }
+        if !entry.minimized { dot("minus", .orange, "Minimize window") { model.minimize(entry) } }
+      }
+      .padding(6)
+    }
+    .frame(width: 220)
+  }
+
+  private func dot(_ symbol: String, _ color: Color, _ label: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: symbol).font(.system(size: 8, weight: .black)).foregroundStyle(.black.opacity(0.7))
+        .frame(width: 15, height: 15).background(color, in: Circle())
+    }
+    .buttonStyle(.plain).help(label).accessibilityLabel(label)
+  }
+}
+
+struct FolderEntry: Identifiable, Equatable {
+  let url: URL
+  let modified: Date
+  var id: URL { url }
+
+  /// What is in a folder, without hidden files. Nil when it can't be read.
+  static func list(_ folder: URL, byName: Bool, limit: Int = 60) -> [FolderEntry]? {
+    guard
+      let found = try? FileManager.default.contentsOfDirectory(
+        at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])
+    else { return nil }
+    let all = found.map {
+      FolderEntry(url: $0, modified: (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast)
+    }
+    let sorted = all.sorted {
+      byName
+        ? $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
+        : $0.modified > $1.modified
+    }
+    return Array(sorted.prefix(limit))
+  }
+}
+
+private struct FolderList: View {
+  let folder: URL
+  @AppStorage("dockPeek.byName") private var byName = false
+
+  var body: some View {
+    let entries = FolderEntry.list(folder, byName: byName)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 8) {
+        Image(nsImage: NSWorkspace.shared.icon(forFile: folder.path)).resizable().frame(width: 26, height: 26)
+        Text(folder.lastPathComponent).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+        Spacer()
+        Button(byName ? "Name" : "Date Modified", systemImage: "arrow.up.arrow.down") { byName.toggle() }
+          .controlSize(.small).help("Change the order")
+        Button("Open in Finder", systemImage: "arrow.up.forward.square") {
+          NSWorkspace.shared.open(folder)
+          DockPeek.shared.close()
+        }
+        .labelStyle(.iconOnly).buttonStyle(.plain)
+      }
+      if let entries, !entries.isEmpty {
+        ScrollView {
+          LazyVStack(spacing: 2) { ForEach(entries) { row($0) } }
+        }
+        .frame(height: min(CGFloat(entries.count) * 40, 320))
+      } else {
+        Text(entries == nil ? "Sweetmac may not read this folder. Allow it in Privacy & Security." : "This folder is empty.")
+          .font(.system(size: 12)).foregroundStyle(.secondary)
+      }
+    }
+    .padding(12)
+    .frame(width: 320)
+    .widgetGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+  }
+
+  private func row(_ entry: FolderEntry) -> some View {
+    HoverRow {
+      NSWorkspace.shared.open(entry.url)
+      DockPeek.shared.close()
+    } content: {
+      HStack(spacing: 8) {
+        Image(nsImage: NSWorkspace.shared.icon(forFile: entry.url.path)).resizable().frame(width: 26, height: 26)
+        VStack(alignment: .leading, spacing: 1) {
+          Text(entry.url.lastPathComponent).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
+          Text(entry.modified, format: .relative(presentation: .named)).font(.system(size: 10.5)).foregroundStyle(.secondary)
+        }
+      }
+      .frame(height: 30)
+    }
+    .onDrag { NSItemProvider(contentsOf: entry.url) ?? NSItemProvider() }
+  }
+}

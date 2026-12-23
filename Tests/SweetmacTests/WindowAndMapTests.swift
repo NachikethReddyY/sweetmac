@@ -5,6 +5,32 @@ import XCTest
 final class WindowAndMapTests: XCTestCase {
   private let area = CGRect(x: 0, y: 0, width: 1200, height: 900)
 
+  func testDraggingToAnEdgeChoosesAPlace() {
+    let screen = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    XCTAssertEqual(WindowController.target(at: CGPoint(x: 0, y: 400), in: screen), .left)
+    XCTAssertEqual(WindowController.target(at: CGPoint(x: 1199, y: 790), in: screen), .topRight)
+    XCTAssertEqual(WindowController.target(at: CGPoint(x: 600, y: 799), in: screen), .maximize)
+    XCTAssertEqual(WindowController.target(at: CGPoint(x: 600, y: 1), in: screen), .centerThird)
+    XCTAssertNil(WindowController.target(at: CGPoint(x: 600, y: 400), in: screen))
+  }
+
+  func testStandardShortcutsLeaveOtherFeaturesTheirKeys() {
+    let others = [FocusController.standardShortcut, OrbitController.standardShortcut, RemindersController.standardShortcut]
+    let mine = Set(WindowCommand.builtIn.compactMap(\.standard).map { "\($0.key) \($0.flags)" })
+    for other in others { XCTAssertFalse(mine.contains("\(other.key) \(other.flags)"), other.label) }
+  }
+
+  func testACustomSizeSitsWhereAsked() {
+    let area = CGRect(x: 0, y: 0, width: 1000, height: 500)
+    let size = CustomSize(width: 0.5, height: 0.5, x: 1, y: 0)
+    XCTAssertEqual(size.frame(in: area, gap: 0), CGRect(x: 500, y: 250, width: 500, height: 250))
+  }
+
+  func testNoTwoStandardShortcutsShareKeys() {
+    let keys = WindowCommand.builtIn.compactMap(\.standard).map { "\($0.key) \($0.flags)" }
+    XCTAssertEqual(keys.count, Set(keys).count)
+  }
+
   func testWindowPlacesAndCycles() {
     let size = CGSize(width: 400, height: 300)
     XCTAssertEqual(WindowAction.left.frame(in: area, window: size), CGRect(x: 0, y: 0, width: 600, height: 900))

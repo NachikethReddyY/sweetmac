@@ -4,6 +4,63 @@ import XCTest
 @testable import Sweetmac
 
 final class DockShelfTests: XCTestCase {
+  func testCardsFollowYourOrderAndUrgentOnesGoFirst() {
+    let present: Set<StackCard> = [.player, .event, .download]
+    XCTAssertEqual(StackRules.pages(present: present, priority: [], off: [], urgent: []), [.event, .player, .download])
+    XCTAssertEqual(
+      StackRules.pages(present: present, priority: [.download, .player], off: [], urgent: []),
+      [.download, .player, .event])
+    XCTAssertEqual(
+      StackRules.pages(present: present, priority: [.download], off: [.player], urgent: [.event]), [.event, .download])
+    XCTAssertEqual(StackRules.pages(present: [], priority: [], off: [], urgent: [.event]), [])
+    XCTAssertEqual(StackRules.priority([.player, .player]).count, StackCard.allCases.count)
+  }
+
+  func testTheCardYouFlippedToStaysWhileItExists() {
+    XCTAssertEqual(StackRules.front(pages: [.event, .player], picked: .player), .player)
+    XCTAssertEqual(StackRules.front(pages: [.event, .player], picked: .timer), .event)
+    XCTAssertNil(StackRules.front(pages: [], picked: .player))
+  }
+
+  func testThePlayerAndActivitiesGatherIntoTheSmartCardOnce() throws {
+    let name = "stack-" + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let store = DockShelfStore(defaults: defaults)
+    store.config.left = [DockWidget(kind: .clock), DockWidget(kind: .activities)]
+    store.config.right = [DockWidget(kind: .music), DockWidget(kind: .files)]
+    store.addStack()
+    XCTAssertEqual(store.config.left.map(\.kind), [.clock])
+    XCTAssertEqual(store.config.right.map(\.kind), [.stack, .files])
+    XCTAssertTrue(store.config.hasPlayer)
+    store.setCard(.player, shown: false)
+    XCTAssertFalse(store.config.hasPlayer)
+    store.moveCard(.event, by: -1)
+    XCTAssertEqual(StackRules.priority(store.config.cards).first, .event, "Already first")
+    store.promote(.download)
+    XCTAssertEqual(StackRules.priority(store.config.cards).prefix(2), [.download, .event])
+    store.config.right = [DockWidget(kind: .music)]
+    store.addStack()
+    XCTAssertEqual(store.config.right.map(\.kind), [.music], "Only once")
+    let reopened = DockShelfStore(defaults: defaults)
+    XCTAssertEqual(reopened.config.off, [.player])
+  }
+
+  func testAFolderListIsSortedAndSkipsHiddenFiles() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("peek-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    for (name, age) in [("b.txt", 30.0), ("a.txt", 90.0), (".hidden", 1.0), ("c.txt", 5.0)] {
+      let file = folder.appendingPathComponent(name)
+      try Data().write(to: file)
+      try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: file.path)
+    }
+    XCTAssertEqual(FolderEntry.list(folder, byName: false)?.map(\.url.lastPathComponent), ["c.txt", "b.txt", "a.txt"])
+    XCTAssertEqual(FolderEntry.list(folder, byName: true)?.map(\.url.lastPathComponent), ["a.txt", "b.txt", "c.txt"])
+    XCTAssertEqual(FolderEntry.list(folder, byName: true, limit: 2)?.count, 2)
+    XCTAssertNil(FolderEntry.list(folder.appendingPathComponent("gone"), byName: true))
+  }
+
   func testLayoutAndShelvedFilesPersist() throws {
     let name = UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

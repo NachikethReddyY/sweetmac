@@ -15,7 +15,7 @@ import Carbon.HIToolbox
     ("⌃⌥1 … ⌃⌥6", "Go to a desktop"),
     ("⌃⌥⇧1 … ⌃⌥⇧6", "Move the front app to a desktop"),
     ("⌃⌥Tab", "Go back to the last desktop"),
-    ("⌃⌥T", "Tiling on or off"),
+    ("⌃⌥⇧T", "Tiling on or off"),
     ("⌃⌥← / →", "Focus the window to the left or right"),
     ("⌃⌥⇧← / →", "Move the window left or right"),
     ("⌃⌥− / =", "Narrow or widen a column"),
@@ -46,7 +46,7 @@ import Carbon.HIToolbox
     held = []
     guard wanted.desktops, !suspended else { return }
     let plain = controlKey | optionKey, shifted = plain | shiftKey
-    var keys: [(UInt32, Int, Int)] = [(40, kVK_Tab, plain), (41, kVK_ANSI_T, plain)]
+    var keys: [(UInt32, Int, Int)] = [(40, kVK_Tab, plain), (41, kVK_ANSI_T, shifted)]
     for (index, code) in Self.numbers.enumerated() {
       keys.append((20 + UInt32(index), code, plain))
       keys.append((30 + UInt32(index), code, shifted))

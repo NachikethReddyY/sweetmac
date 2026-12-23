@@ -114,6 +114,23 @@ macOS asks to let Sweetmac control each player. Spotify artwork is downloaded fr
 
 Choose **Discover → Window Snap → Get** and allow Accessibility. Hold **Right Option**, move the pointer toward an edge or corner and let go to place the front window there. Click while holding to maximize or center. With the key held, arrows give halves (press again for two thirds, then one third), **U I J K** quarters, **D F G** thirds, **Return** maximizes, **M** almost maximizes, **C** centers, **Z** puts the window back and **Esc** cancels. Change the trigger key, spacing, dial and preview in its settings. Some apps limit how small or large their windows can be.
 
+Drag a window to a side for a half, to a corner for a quarter, to the top to fill the screen or to the bottom for thirds. Swipe two fingers on a title bar: left or right for halves, up to fill, down to put it back. macOS may show its own tiling outline as you drag; the window goes where Sweetmac puts it.
+
+Every action also has a shortcut, which you can change in its settings. These follow Rectangle’s, except center third, since ⌃⌥F is Focus’s.
+
+| Keys | |
+| --- | --- |
+| ⌃⌥← → ↑ ↓ | Halves; press again for two thirds, then one third |
+| ⌃⌥U I J K | Quarters |
+| ⌃⌥D, ⌃⌥⇧F, ⌃⌥G | First, center and last third |
+| ⌃⌥E, ⌃⌥T | Left and right two thirds |
+| ⌃⌥↩, ⌃⌥C, ⌃⌥⌫ | Maximize, center, put back |
+| ⌃⌥⇧↑ | Maximize height |
+| ⌃⌥− = | Smaller and larger |
+| ⌃⌥⌘← → | Previous and next display |
+
+You can also set extra space at the screen edges and add sizes of your own, each with its shortcut. While desktop tiling is on, the arrows and −/= belong to it.
+
 ## Float
 
 Choose **Discover → Float → Get** and allow Screen Recording. Press **⌃⌥P** to float the front window above everything, and again to close it. **⌃⌥⇧P** lets you drag over just a part. Drag a picture to move it and its edges to resize. Double-click it to go to its window. Pinch or ⌘-scroll to zoom, scroll to move around and press **0** for the whole window. **Space** pauses, **⌫** closes and **D** plays a sound once the window has been still for 10 seconds and again when it changes. Right-click for the frame rate. Turn on click-through to let a picture fade under the pointer.
@@ -134,11 +151,11 @@ Download only videos that are yours or that you have permission to keep. YouTube
 
 ## Dock Shelf
 
-Choose **Discover → Dock Shelf → Get**. A shelf appears on each side of the Dock. The shelves are as tall as the Dock and resize with it, scaling what is on them. With Dock magnification on, icons you point at on a shelf rise out of the glass the same way. Each widget sits on its own section of glass, with a clock, the system monitor and desktops left of the Dock, and a player and files right of it; right-click a shelf to add or remove one, such as Quick Actions.
+Choose **Discover → Dock Shelf → Get**. A shelf appears on each side of the Dock. The shelves are as tall as the Dock and resize with it, scaling what is on them. With Dock magnification on, icons you point at on a shelf rise out of the glass the same way. Each widget sits on its own section of glass, with a clock, the system monitor and desktops left of the Dock, and the Smart Card, which holds the player, and files right of it; right-click a shelf to add or remove one, such as Quick Actions.
 
-The player shows what macOS itself has as playing, the same as Control Center, so it names the right video from any browser or app and knows when it is paused. Click the artwork or title to go to the app or browser tab it plays in. It appears when something plays, stays for five minutes after it stops, and closes at once with its **×**. For a video, the side buttons move ten seconds back or forward. Spotify and Music are listed beside it, to pick one and press play without opening it. With **Allow JavaScript from Apple Events** switched on in a browser, its other media tabs are listed too.
+The player shows what macOS itself has as playing, the same as Control Center, so it names the right video from any browser or app and knows when it is paused. Click the artwork or title to go to the app or browser tab it plays in. It appears when something plays, stays for five minutes after it stops, and closes at once with its **×**. The outer buttons change track, and for a video two more move ten seconds back or forward. The app’s icon opens a panel to switch source, where choosing one while something plays hands over to it, to open Spotify or Music, and to choose the speaker or headphones. With **Allow JavaScript from Apple Events** switched on in a browser, its other media tabs are listed too.
 
-**Desktops** sit just left of the Dock as icons. Point at one to see its name, apps and shortcut. Click one to switch: the apps showing now are remembered on the desktop you leave, and the ones remembered for the other come back. **+** adds an empty one. To move an app, have it in front, then right-click the desktop it belongs on and choose **Move … to …**, or use **Add App…** to put one there without opening it. The same menu renames a desktop, changes its icon or removes it. These are Sweetmac’s own, not macOS Spaces, and they move whole apps, so all of an app’s windows go together.
+**Desktops** sit just left of the Dock as icons. Point at one to see its name, apps and shortcut. Click one to switch: the apps showing now are remembered on the desktop you leave, and the ones remembered for the other come back. **+** adds an empty one. To move an app, have it in front, then right-click the desktop it belongs on and choose **Move … to …**, or use **Add App…** to put one there without opening it. The same menu renames a desktop, changes its icon or deletes it, including the one you are on; its apps move to the desktop beside it. Choosing an app that lives on another desktop, with ⌘Tab or the Dock, takes you to that desktop. These are Sweetmac’s own, not macOS Spaces, and they move whole apps, so all of an app’s windows go together.
 
 Turn on **Show Notifications on the Shelf** for a desktop, say one for chat apps, and their notifications appear in a bubble above the shelf instead of macOS’s corner, with **Open**, **Snooze** and dismiss, and a badge on the desktop’s icon. macOS offers no way to hand notifications over, so Sweetmac reads each banner as it appears and closes it, which also takes it out of Notification Center. The banner may flash briefly first. You can’t reply from the bubble, **Open** brings up the app rather than the exact message, and what is held is forgotten when Sweetmac quits. It needs Accessibility and banners allowed for those apps in macOS.
 
@@ -149,12 +166,14 @@ The button beside the desktops turns **tiling** on. Right-click it to pick a lay
 | ⌃⌥1–6 | Go to a desktop |
 | ⌃⌥⇧1–6 | Move the front app to a desktop |
 | ⌃⌥Tab | Go back to the last desktop |
-| ⌃⌥T | Tiling on or off |
+| ⌃⌥⇧T | Tiling on or off |
 | ⌃⌥← → | Focus the window to the left or right |
 | ⌃⌥⇧← → | Move the window left or right |
 | ⌃⌥− = | Narrow or widen a column |
 
-**Live Activities** appears only while something is under way: a focus session, a reminder timer, a video download, or a calendar event starting within the hour. Click one to pause or start the focus session, show the timer, open Video Downloader or open Calendar. Events show only if Sweetmac already has calendar access; the shelf never asks.
+**Smart Card** gathers what is going on into one section: an upcoming event, a reminder timer, a focus session, what is playing, notifications, a video download, and a low battery or nearly full disk. It appears only while there is something to show. Swipe on it with two fingers, or click its dots, to see the others. On the Dock Shelf page, rank the cards by importance and switch off those you don’t want; right-click the card to put one first or hide it. An event within ten minutes, a timer in its last minute and a nearly empty battery go to the front by themselves. Events show only if Sweetmac already has calendar access; the shelf never asks.
+
+**Point at the Dock.** Rest on an app’s icon to see its windows, then click one to bring it forward, or close or minimize it from its corner. Rest on a folder to see what is in it, open a file or drag it into another app. Turn either off on the Dock Shelf page. Pictures of windows need Screen Recording.
 
 An empty File Shelf is just its icon, and widens with what you put on it.
 

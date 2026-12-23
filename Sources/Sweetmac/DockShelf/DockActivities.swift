@@ -32,6 +32,7 @@ struct DockActivity: Identifiable, Equatable {
   private let calendar = NotchCalendar()
   private var event: (title: String, start: Date)?
   private var looked = Date.distantPast
+  var eventStart: Date? { items.contains { $0.kind == .event } ? event?.start : nil }
 
   /// Read once a second. The calendar, which changes rarely, once a minute, and only if access
   /// was already given: the shelf never asks.

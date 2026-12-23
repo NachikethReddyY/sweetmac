@@ -73,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // A shortcut must not leave the quick actions panel open over its result or in a capture.
         MainActor.assumeIsolated { delegate.menuPanel.close() }
         switch key.id {
+        case WindowShortcuts.ids:
+          let id = key.id
+          MainActor.assumeIsolated { WindowShortcuts.shared.handle(id) }
         case DesktopShortcuts.ids:
           let id = key.id
           MainActor.assumeIsolated { DesktopShortcuts.shared.handle(id) }

@@ -2,6 +2,8 @@ import SwiftUI
 
 struct DockShelfSettings: View {
   @ObservedObject var store: DockShelfStore = .shared
+  @AppStorage(DockPeek.windowsKey) private var peekWindows = true
+  @AppStorage(DockPeek.foldersKey) private var peekFolders = true
 
   var body: some View {
     Form {
@@ -19,7 +21,16 @@ struct DockShelfSettings: View {
           Text(side == .left ? "Left of the Dock" : "Right of the Dock")
         }
       }
+      if store.config.hasStack { StackSettings(store: store) }
       if store.config.hasDesktops { DesktopSettings() }
+      Section {
+        Toggle("Window previews on Dock icons", isOn: $peekWindows)
+        Toggle("File list on Dock folders", isOn: $peekFolders)
+      } header: {
+        Text("Pointing at the Dock")
+      } footer: {
+        Text("Needs Accessibility. Previews also need Screen Recording for pictures; without it they list window names.")
+      }
       Section("Life Stats") {
         Toggle(
           "Show age and life progress",

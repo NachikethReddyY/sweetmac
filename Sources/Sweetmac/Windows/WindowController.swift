@@ -37,6 +37,9 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
   @Published var gap: Int { didSet { defaults.set(gap, forKey: "windowGap") } }
   @Published var showDial: Bool { didSet { defaults.set(showDial, forKey: "windowDial") } }
   @Published var showPreview: Bool { didSet { defaults.set(showPreview, forKey: "windowPreview") } }
+  @Published var margin: Int { didSet { defaults.set(margin, forKey: "windowMargin") } }
+  @Published var dragToSnap: Bool { didSet { defaults.set(dragToSnap, forKey: "windowDrag") } }
+  @Published var swipeToSnap: Bool { didSet { defaults.set(swipeToSnap, forKey: "windowSwipe") } }
   @Published private(set) var needsAccess = false
   @Published private(set) var choice: WindowAction?
 
@@ -50,6 +53,12 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
   private var session: Session?
   /// Where windows were before they were first moved, to put them back.
   private var originals: [(window: AXUIElement, frame: CGRect)] = []
+  var pointerMonitors: [Any] = []
+  var drag: (window: AXUIElement, from: CGRect, title: Bool, moving: Bool, target: CGRect?)?
+  var swipe: (window: AXUIElement, frame: CGRect, by: CGSize)?
+  private var snap: Panel?
+  /// The last shortcut, so that pressing it again steps through sizes.
+  private var repeated: (command: WindowCommand, step: Int, frame: CGRect)?
   private var port: CFMachPort?
   private var source: CFRunLoopSource?
   private var observation: AnyCancellable?
@@ -67,6 +76,9 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
     gap = defaults.object(forKey: "windowGap") as? Int ?? 8
     showDial = defaults.object(forKey: "windowDial") as? Bool ?? true
     showPreview = defaults.object(forKey: "windowPreview") as? Bool ?? true
+    margin = defaults.integer(forKey: "windowMargin")
+    dragToSnap = defaults.object(forKey: "windowDrag") as? Bool ?? true
+    swipeToSnap = defaults.object(forKey: "windowSwipe") as? Bool ?? true
   }
 
   func observe() {
@@ -81,7 +93,9 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
     enabled = on
     retry?.invalidate()
     retry = nil
+    WindowShortcuts.shared.setEnabled(on)
     guard on else {
+      stopPointer()
       removeTap()
       end(apply: false)
       needsAccess = false
@@ -98,6 +112,7 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
     let working = AXIsProcessTrusted() && installTap()
     if !working { removeTap() }
     if needsAccess == working { needsAccess = !working }
+    if working { startPointer() } else { stopPointer() }
   }
 
   func requestAccess() {
@@ -218,8 +233,91 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
 
   private var target: CGRect? {
     guard let session, let choice else { return nil }
-    return choice.frame(
-      in: session.screen.visibleFrame, window: session.frame.size, gap: CGFloat(gap), step: session.step)
+    return snapped(choice, on: session.screen, window: session.frame.size, step: session.step)
+  }
+
+  /// The space windows are placed in on a screen.
+  private func area(of screen: NSScreen) -> CGRect {
+    screen.visibleFrame.insetBy(dx: CGFloat(margin), dy: CGFloat(margin))
+  }
+
+  func snapped(_ action: WindowAction, on screen: NSScreen, window: CGSize, step: Int = 0) -> CGRect {
+    action.frame(in: area(of: screen), window: window, gap: CGFloat(gap), step: step)
+  }
+
+  /// Moves a window, remembering where it was.
+  func move(_ window: AXUIElement, from frame: CGRect, to target: CGRect) {
+    if !originals.contains(where: { CFEqual($0.window, window) }) {
+      originals.append((window, frame))
+      if originals.count > 50 { originals.removeFirst() }
+    }
+    Self.set(target, of: window)
+  }
+
+  func putBack(_ window: AXUIElement) {
+    guard let index = originals.firstIndex(where: { CFEqual($0.window, window) }) else { return }
+    Self.set(originals.remove(at: index).frame, of: window)
+  }
+
+  /// The frame a shortcut asks for. Nil for putting back.
+  private func frame(_ command: WindowCommand, for window: CGRect, on screen: NSScreen, step: Int) -> CGRect? {
+    let area = area(of: screen), space = CGFloat(gap)
+    let inner = area.insetBy(dx: space, dy: space)
+    switch command {
+    case .place(let action): return snapped(action, on: screen, window: window.size, step: step)
+    case .leftTwoThirds: return snapped(.left, on: screen, window: window.size, step: 1)
+    case .rightTwoThirds: return snapped(.right, on: screen, window: window.size, step: 1)
+    case .maximizeHeight:
+      return CGRect(x: window.minX, y: inner.minY, width: window.width, height: inner.height)
+    case .larger, .smaller:
+      let by: CGFloat = command == .larger ? 30 : -30
+      let next = window.insetBy(dx: -by, dy: -by)
+      let size = CGSize(width: min(max(next.width, 200), inner.width), height: min(max(next.height, 150), inner.height))
+      return CGRect(
+        x: min(max(window.midX - size.width / 2, inner.minX), inner.maxX - size.width),
+        y: min(max(window.midY - size.height / 2, inner.minY), inner.maxY - size.height),
+        width: size.width, height: size.height
+      ).integral
+    case .custom(let id):
+      return WindowShortcuts.shared.custom.first { $0.id == id }?.frame(in: area, gap: space)
+    case .nextDisplay, .previousDisplay:
+      let screens = NSScreen.screens
+      guard screens.count > 1, let at = screens.firstIndex(of: screen) else { return nil }
+      let other = self.area(of: screens[(at + (command == .nextDisplay ? 1 : screens.count - 1)) % screens.count])
+      let size = CGSize(width: min(window.width, other.width), height: min(window.height, other.height))
+      return CGRect(x: other.midX - size.width / 2, y: other.midY - size.height / 2, width: size.width, height: size.height)
+        .integral
+    case .restore: return nil
+    }
+  }
+
+  func perform(_ command: WindowCommand) {
+    guard AXIsProcessTrusted() else { return requestAccess() }
+    guard let window = Self.frontWindow(), let now = Self.frame(of: window),
+      let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: now.midX, y: now.midY)) }) ?? NSScreen.main
+    else { return }
+    if command == .restore { return putBack(window) }
+    // Pressed again on the window it just placed.
+    let again = repeated.map { $0.command == command && Self.frame(of: window) == $0.frame } ?? false
+    let step = again ? (repeated?.step ?? 0) + 1 : 0
+    guard let target = frame(command, for: now, on: screen, step: step) else { return }
+    move(window, from: now, to: target)
+    repeated = (command, step, Self.frame(of: window) ?? target)
+  }
+
+  func showSnap(_ target: CGRect?) {
+    guard let target, showPreview else {
+      snap?.orderOut(nil)
+      snap = nil
+      return
+    }
+    if snap == nil {
+      let panel = overlay(target)
+      panel.contentView = NSHostingView(rootView: WindowPreview())
+      snap = panel
+    }
+    snap?.setFrame(target, display: true)
+    snap?.orderFrontRegardless()
   }
 
   private func restore() {

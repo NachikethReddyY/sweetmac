@@ -106,9 +106,18 @@ struct Desktop: Codable, Identifiable, Equatable {
     }
   }
 
-  /// The one you are on stays.
-  func remove(_ id: UUID) {
-    guard id != current else { return }
-    desktops.removeAll { $0.id == id }
+  /// Removes any desktop but the only one. Apps that are on no other desktop move to where you
+  /// end up, so none is left hidden with no way back: the desktop you are on, or, if that is the
+  /// one going, the one before it. Returns where you end up.
+  @discardableResult func remove(_ id: UUID) -> Desktop? {
+    guard desktops.count > 1, let index = desktops.firstIndex(where: { $0.id == id }) else { return nil }
+    var next = desktops
+    let gone = next.remove(at: index)
+    let destination = id == current ? max(0, index - 1) : next.firstIndex { $0.id == current } ?? 0
+    let elsewhere = Set(next.flatMap(\.apps))
+    next[destination].apps += gone.apps.filter { !elsewhere.contains($0) }
+    desktops = next
+    current = next[destination].id
+    return next[destination]
   }
 }

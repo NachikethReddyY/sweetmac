@@ -14,6 +14,7 @@ import Combine
   private var hidden: Set<pid_t> = []
   private var last: UUID?
   private var label: Panel?
+  private var following: NSObjectProtocol?
 
   init(store: DesktopStore? = nil) {
     let store = store ?? DesktopStore()
@@ -43,10 +44,40 @@ import Combine
     return found
   }
 
-  func go(to id: UUID) {
-    let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+  /// Choosing an app that lives on another desktop, with ⌘Tab or the Dock, takes you to it
+  /// instead of bringing it here.
+  private func follow(_ app: NSRunningApplication) {
+    guard hidden.contains(app.processIdentifier), let id = app.bundleIdentifier,
+      store.active?.apps.contains(id) != true,
+      let home = store.desktops.first(where: { $0.id != store.current && $0.apps.contains(id) })
+    else { return }
+    go(to: home.id, bringing: id)
+  }
+
+  private func watch() {
+    guard following == nil else { return }
+    // Those left hidden from last time count too.
+    let elsewhere = Set(store.desktops.filter { $0.id != store.current }.flatMap(\.apps))
+    for app in Self.regular() where app.isHidden && elsewhere.contains(app.bundleIdentifier ?? "") {
+      hidden.insert(app.processIdentifier)
+    }
+    following = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+    ) { [weak self] note in
+      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+      MainActor.assumeIsolated {
+        if let app { self?.follow(app) }
+      }
+    }
+  }
+
+  func go(to id: UUID, bringing: String? = nil) {
+    var front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    if front == bringing { front = nil }
     let from = store.current
-    guard let target = store.go(to: id, showing: Self.showing(), front: front) else { return }
+    // What is being followed belongs where you are going, not where you are.
+    let showing = Self.showing().filter { $0 != bringing }
+    guard let target = store.go(to: id, showing: showing, front: front) else { return }
     last = from
     let wanted = Set(target.apps)
     for app in Self.regular() {
@@ -58,7 +89,7 @@ import Combine
         hidden.insert(app.processIdentifier)
       }
     }
-    let lead = target.front ?? target.apps.first
+    let lead = bringing ?? target.front ?? target.apps.first
     Self.regular().first { $0.bundleIdentifier == lead }?.activate()
   }
 
@@ -86,7 +117,8 @@ import Combine
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel.isOpaque = false
     panel.backgroundColor = .clear
-    panel.level = .popUpMenu
+    // Under menus, so that it never covers the one a right-click opens.
+    panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
     panel.ignoresMouseEvents = true
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     panel.hidesOnDeactivate = false
@@ -153,6 +185,20 @@ import Combine
     if !name.isEmpty { store.rename(desktop.id, to: name) }
   }
 
+  func remove(_ id: UUID) {
+    // Its button goes, so the pointer never leaves it.
+    hover(nil)
+    if id == store.current { tick() }
+    guard let target = store.remove(id) else { return }
+    if last == id || last == target.id { last = nil }
+    let wanted = Set(target.apps)
+    for app in Self.regular() where wanted.contains(app.bundleIdentifier ?? "") {
+      app.unhide()
+      hidden.remove(app.processIdentifier)
+    }
+    objectWillChange.send()
+  }
+
   /// A new desktop starts empty, so go to it.
   func add() {
     if let next = store.add() { go(to: next.id) }
@@ -165,7 +211,11 @@ import Combine
 
   /// Keeps the current desktop's picture up to date.
   func tick() {
-    let showing = Self.showing()
+    watch()
+    // One just unhidden from another desktop is not yet part of this one.
+    let claimed = Set(Self.regular().filter { hidden.contains($0.processIdentifier) }.compactMap(\.bundleIdentifier))
+      .subtracting(store.active?.apps ?? [])
+    let showing = Self.showing().filter { !claimed.contains($0) }
     // Mission Control and full screen leave nothing to see for a moment.
     guard !showing.isEmpty else { return }
     // Order follows the screen, which would reshuffle the icons at every click.
@@ -176,6 +226,8 @@ import Combine
 
   func stop() {
     hover(nil)
+    if let following { NSWorkspace.shared.notificationCenter.removeObserver(following) }
+    following = nil
     guard !hidden.isEmpty else { return }
     for app in NSWorkspace.shared.runningApplications where hidden.contains(app.processIdentifier) { app.unhide() }
     hidden = []

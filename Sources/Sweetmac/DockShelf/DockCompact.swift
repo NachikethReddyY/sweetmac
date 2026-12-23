@@ -5,8 +5,10 @@ extension DockLayout {
   static let compactHeight: CGFloat = 56
 
   /// What a shelf shows: no player while nothing plays, no activities while nothing is under way.
-  static func shown(_ widgets: [DockWidget], playing: Bool, active: Bool = false) -> [DockWidget] {
-    widgets.filter { ($0.kind != .music || playing) && ($0.kind != .activities || active) }
+  static func shown(_ widgets: [DockWidget], playing: Bool, active: Bool = false, cards: Bool = false) -> [DockWidget] {
+    widgets.filter {
+      ($0.kind != .music || playing) && ($0.kind != .activities || active) && ($0.kind != .stack || cards)
+    }
   }
 
   /// The monitor's figures, kept with their kin. The network speeds follow as a group.

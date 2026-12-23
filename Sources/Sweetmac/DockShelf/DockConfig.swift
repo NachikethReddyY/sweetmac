@@ -4,7 +4,7 @@ import Combine
 /// The kinds of widget a shelf can hold. To add one: add a case here, then draw it in
 /// `DockWidgetView`. Its options, if any, go in `DockWidgetRow` in the settings.
 enum DockWidgetKind: String, Codable, CaseIterable, Identifiable {
-  case files, screenshots, downloads, folder, system, life, command, clock, music, actions, activities
+  case files, screenshots, downloads, folder, system, life, command, clock, music, actions, activities, stack
   /// Saved layouts know this one by its first name.
   case desktops = "modes"
   var id: Self { self }
@@ -22,6 +22,7 @@ enum DockWidgetKind: String, Codable, CaseIterable, Identifiable {
     case .music: "Player"
     case .actions: "Quick Actions"
     case .activities: "Live Activities"
+    case .stack: "Smart Card"
     case .desktops: "Desktops & Tiling"
     }
   }
@@ -39,6 +40,7 @@ enum DockWidgetKind: String, Codable, CaseIterable, Identifiable {
     case .music: "music.note"
     case .actions: "bolt.circle"
     case .activities: "waveform.path.ecg"
+    case .stack: "square.stack.fill"
     case .desktops: "rectangle.3.group"
     }
   }
@@ -60,9 +62,9 @@ enum DockSide: String, CaseIterable { case left, right }
 struct DockConfig: Codable, Equatable {
   /// The essentials sit left of the Dock and everything to do with files sits right of it.
   var left = [
-    DockWidget(kind: .clock), DockWidget(kind: .system), DockWidget(kind: .activities), DockWidget(kind: .desktops),
+    DockWidget(kind: .clock), DockWidget(kind: .system), DockWidget(kind: .desktops),
   ]
-  var right = [DockWidget(kind: .music), DockWidget(kind: .files), DockWidget(kind: .downloads)]
+  var right = [DockWidget(kind: .stack), DockWidget(kind: .files), DockWidget(kind: .downloads)]
   var birthday: Date?
   var lifeYears = 80
   /// Extra room beside the Dock, for when its width is estimated too narrow.
@@ -70,9 +72,19 @@ struct DockConfig: Codable, Equatable {
   /// Each widget on its own piece of glass. Nil, as in older layouts, means yes.
   var separate: Bool?
 
-  var hasPlayer: Bool { (left + right).contains { $0.kind == .music } }
+  /// The Smart Card's cards, most important first, and those switched off. Optional so older
+  /// layouts load.
+  var cardOrder: [StackCard]?
+  var cardsOff: [StackCard]?
+  var cards: [StackCard] { cardOrder ?? [] }
+  var off: Set<StackCard> { Set(cardsOff ?? []) }
+
+  var hasStack: Bool { (left + right).contains { $0.kind == .stack } }
+  var hasPlayer: Bool {
+    (left + right).contains { $0.kind == .music } || (hasStack && !off.contains(.player))
+  }
   var hasDesktops: Bool { (left + right).contains { $0.kind == .desktops } }
-  var hasActivities: Bool { (left + right).contains { $0.kind == .activities } }
+  var hasActivities: Bool { hasStack || (left + right).contains { $0.kind == .activities } }
 
   subscript(side: DockSide) -> [DockWidget] {
     get { side == .left ? left : right }
@@ -217,6 +229,38 @@ final class DockShelfStore: ObservableObject {
       next.left.removeAll { $0.kind == .music }
       next.right.insert(player, at: 0)
     }
+    config = next
+  }
+
+  func setCard(_ card: StackCard, shown: Bool) {
+    var off = config.off
+    if shown { off.remove(card) } else { off.insert(card) }
+    config.cardsOff = StackCard.allCases.filter(off.contains)
+  }
+
+  func moveCard(_ card: StackCard, by: Int) {
+    var order = StackRules.priority(config.cards)
+    guard let at = order.firstIndex(of: card), order.indices.contains(at + by) else { return }
+    order.swapAt(at, at + by)
+    config.cardOrder = order
+  }
+
+  func promote(_ card: StackCard) {
+    config.cardOrder = [card] + StackRules.priority(config.cards).filter { $0 != card }
+  }
+
+  /// Gathers the player and Live Activities into the Smart Card, where the player was, once.
+  func addStack() {
+    let done = "dockShelf.stack.v1"
+    guard !defaults.bool(forKey: done) else { return }
+    defaults.set(true, forKey: done)
+    let gathered: Set<DockWidgetKind> = [.music, .activities]
+    guard !config.hasStack, (config.left + config.right).contains(where: { gathered.contains($0.kind) }) else { return }
+    var next = config
+    let at = next.right.firstIndex { $0.kind == .music } ?? 0
+    next.left.removeAll { gathered.contains($0.kind) }
+    next.right.removeAll { gathered.contains($0.kind) }
+    next.right.insert(DockWidget(kind: .stack), at: min(at, next.right.count))
     config = next
   }
 

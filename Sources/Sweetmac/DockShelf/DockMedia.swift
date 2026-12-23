@@ -173,7 +173,8 @@ enum MediaScript {
         case .play: "v&&v.play()"
         case .pause: "v&&v.pause()"
         case .next: "(document.querySelector('.ytp-next-button,.next-button,.playControls__next')||{click(){}}).click()"
-        case .previous: "v&&(v.currentTime=0)"
+        case .previous:
+          "const b=document.querySelector('.ytp-prev-button,.previous-button,.playControls__prev');if(b&&b.getAttribute('aria-disabled')!=='true'&&b.offsetParent){b.click()}else if(v){v.currentTime=0}"
         }
       let script = quoted("(()=>{const v=document.querySelector('video,audio');\(action)})()")
       // Ids come from the browser; only digits and letters are put back into a script.
@@ -321,9 +322,6 @@ enum MediaScript {
     if source.remote {
       // These reach whatever macOS has as playing, which is the source they are shown for.
       guard now?.app == source.app else { return }
-      if command == .next || command == .previous, scrubs(source) {
-        return NowPlaying.seek(by: command == .next ? 10 : -10) { [weak self] in self?.refresh() }
-      }
       guard AXIsProcessTrusted() else {
         NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == source.app }?.activate()
         return
@@ -363,9 +361,22 @@ enum MediaScript {
   func skip(_ command: MediaCommand) {
     if let source = current { send(source, command) }
   }
+
+  /// Moves through what is playing without leaving it.
+  func seek(by seconds: Int) {
+    guard let source = current, scrubs(source), now?.app == source.app else { return }
+    NowPlaying.seek(by: seconds) { [weak self] in self?.refresh() }
+  }
+
+  /// Switches to another source. If something was playing, the new one takes over.
+  func pick(_ id: String) {
+    let wasPlaying = sources.contains { $0.playing == true }
+    select(id)
+    if wasPlaying, current?.playing != true { toggle() }
+  }
 }
 
-/// What is playing, from which app, with a button for every other source.
+/// What is playing, with its controls and a menu of sources and speakers.
 struct PlayerWidget: View {
   @ObservedObject private var media = DockMedia.shared
 
@@ -385,29 +396,23 @@ struct PlayerWidget: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture { media.open(source) }
-          HStack(spacing: pt(8)) {
-            button(media.scrubs(source) ? "gobackward.10" : "backward.fill", "Back") { media.skip(.previous) }
+          HStack(spacing: pt(2)) {
+            button("backward.fill", "Previous") { media.skip(.previous) }
+            if media.scrubs(source) { button("gobackward.10", "Back 10 seconds") { media.seek(by: -10) } }
             button(source.playing == true ? "pause.fill" : "play.fill", "Play or pause", media.toggle)
-            button(media.scrubs(source) ? "goforward.10" : "forward.fill", "Forward") { media.skip(.next) }
+            if media.scrubs(source) { button("goforward.10", "Forward 10 seconds") { media.seek(by: 10) } }
+            button("forward.fill", "Next") { media.skip(.next) }
             Spacer(minLength: 2)
-            // One for each app; a browser with several pages lists them.
-            // Nothing to choose between with a single source.
-            ForEach(media.sources.count > 1 ? media.apps : [], id: \.self) { app in
-              let own = media.sources.filter { $0.app == app }
-              Button {
-                if own.count == 1 { media.select(own[0].id) } else { DockMediaMenu.show(media, own) }
-              } label: {
-                icon(app).frame(width: pt(16), height: pt(16))
+            Button { DockSourcePanel.toggle(media) } label: {
+              HStack(spacing: pt(2)) {
+                icon(source.app).frame(width: pt(16), height: pt(16))
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: pt(8), weight: .bold))
               }
-              .buttonStyle(.plain)
-              .opacity(app == source.app ? 1 : 0.45)
-              .overlay(alignment: .bottom) {
-                Circle().frame(width: 3, height: 3).offset(y: 4)
-                  .opacity(own.contains { $0.playing == true } ? 1 : 0)
-              }
-              .help(own.count == 1 ? "\(own[0].title) — \(own[0].detail)" : "Choose from \(own.count)")
-              .accessibilityLabel(own[0].title)
+              .frame(minHeight: pt(18)).contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help("Switch source or speaker")
+            .accessibilityLabel("Switch source or speaker")
           }
         }
         .help(source.title)
@@ -446,26 +451,6 @@ struct PlayerWidget: View {
 
   private func button(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
     Button(label, systemImage: symbol, action: action).labelStyle(.iconOnly).buttonStyle(.plain)
-      .font(.system(size: pt(14))).frame(minWidth: pt(24), minHeight: pt(18)).contentShape(Rectangle())
-  }
-}
-
-/// Sources by name.
-@MainActor private enum DockMediaMenu {
-  private final class Item: NSMenuItem {
-    var run: (() -> Void)?
-    @objc func pick() { run?() }
-  }
-
-  static func show(_ media: DockMedia, _ sources: [MediaSource]) {
-    let menu = NSMenu()
-    for source in sources {
-      let item = Item(title: "\(source.title) — \(source.detail)", action: #selector(Item.pick), keyEquivalent: "")
-      item.target = item
-      item.run = { media.select(source.id) }
-      item.state = source.id == media.current?.id ? .on : .off
-      menu.addItem(item)
-    }
-    menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+      .font(.system(size: pt(14))).frame(minWidth: pt(22), minHeight: pt(18)).contentShape(Rectangle())
   }
 }

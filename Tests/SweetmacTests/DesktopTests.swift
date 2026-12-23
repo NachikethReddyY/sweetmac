@@ -22,14 +22,59 @@ import XCTest
     XCTAssertEqual(reopened.current, first)
     XCTAssertEqual(reopened.desktops[1].apps, ["chat"])
 
-    store.remove(first)
-    XCTAssertEqual(store.desktops.count, 2, "The one you are on stays")
     XCTAssertEqual(store.add()?.name, "Code")
     store.move("chat", to: first)
     XCTAssertEqual(store.desktops[0].apps, ["editor", "browser", "chat"])
     XCTAssertEqual(store.desktops[1].apps, [])
     while store.add() != nil {}
     XCTAssertEqual(store.desktops.count, DesktopStore.limit)
+  }
+
+  private func store(_ desktops: Int) throws -> (DesktopStore, String) {
+    let name = "desktops-" + UUID().uuidString
+    let store = DesktopStore(defaults: try XCTUnwrap(UserDefaults(suiteName: name)))
+    while store.desktops.count < desktops { store.add() }
+    return (store, name)
+  }
+
+  func testDeletingTheDesktopYouAreOnGoesToItsNeighbor() throws {
+    let (store, name) = try store(3)
+    defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+    let ids = store.desktops.map(\.id)
+    _ = store.go(to: ids[1], showing: ["editor"], front: nil)
+    _ = store.go(to: ids[2], showing: ["browser", "shared"], front: nil)
+    store.remember(apps: ["chat", "shared"], front: "chat")
+
+    XCTAssertEqual(store.remove(ids[2])?.id, ids[1])
+    XCTAssertEqual(store.current, ids[1])
+    XCTAssertEqual(store.active?.apps, ["browser", "shared", "chat"], "Its apps come along, once each")
+
+    // The first has nothing before it, so the next one takes over.
+    _ = store.go(to: ids[0], showing: ["browser"], front: nil)
+    XCTAssertEqual(store.remove(ids[0])?.id, ids[1])
+    XCTAssertEqual(store.current, ids[1])
+  }
+
+  func testDeletingAnotherDesktopMovesOnlyItsOwnApps() throws {
+    let (store, name) = try store(3)
+    defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+    let ids = store.desktops.map(\.id)
+    _ = store.go(to: ids[1], showing: ["editor"], front: nil)
+    _ = store.go(to: ids[2], showing: ["browser", "chat"], front: nil)
+    _ = store.go(to: ids[0], showing: ["browser"], front: nil)
+
+    XCTAssertEqual(store.remove(ids[1])?.id, ids[0], "You stay where you are")
+    // The browser is still on the third desktop, so only chat moves.
+    XCTAssertEqual(store.active?.apps, ["editor", "chat"])
+    XCTAssertNil(store.remove(UUID()))
+    XCTAssertNotNil(store.remove(ids[2]))
+    XCTAssertEqual(store.active?.apps, ["editor", "chat", "browser"])
+    XCTAssertNil(store.remove(ids[0]), "The only one stays")
+    XCTAssertEqual(store.desktops.count, 1)
+
+    let reopened = DesktopStore(defaults: try XCTUnwrap(UserDefaults(suiteName: name)))
+    XCTAssertEqual(reopened.desktops.map(\.id), [ids[0]])
+    XCTAssertEqual(reopened.current, ids[0])
   }
 
   func testABannerIsMatchedToTheAppThatSentIt() {

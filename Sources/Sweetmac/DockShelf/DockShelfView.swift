@@ -18,6 +18,7 @@ struct DockShelfView: View {
   @ObservedObject private var utilities = UtilityStore.shared
   @ObservedObject private var media = DockMedia.shared
   @ObservedObject private var activities = DockActivities.shared
+  @ObservedObject private var stack = DockStack.shared
   @ObservedObject private var desktops = DesktopController.shared
 
   private func content(_ zoom: CGFloat) -> DockContent {
@@ -31,7 +32,8 @@ struct DockShelfView: View {
       // Everything is drawn for one height and scaled to the Dock's, as its icons are.
       let zoom = max(0.01, size.height / DockGeometry.designHeight)
       let widgets = DockLayout.shown(
-        store.config[side], playing: media.audible, active: !activities.items.isEmpty)
+        store.config[side], playing: media.audible, active: !activities.items.isEmpty,
+        cards: !stack.pages.isEmpty)
       let compact = size.height < DockLayout.compactHeight
       let sections = DockLayout.sections(
         widgets, size: size, side: side, separate: separate, content: content(zoom))
@@ -66,6 +68,7 @@ struct DockShelfView: View {
         .environment(\.dockZoom, zoom)
       }
       .animation(.spring(duration: 0.32, bounce: 0.12), value: media.audible)
+      .animation(.spring(duration: 0.32, bounce: 0.12), value: stack.pages.isEmpty)
       .animation(.spring(duration: 0.32, bounce: 0.12), value: activities.items.count)
       .animation(.spring(duration: 0.32, bounce: 0.12), value: store.files.count)
       .animation(.spring(duration: 0.32, bounce: 0.12), value: content(1).desktops)
@@ -184,6 +187,7 @@ struct DockWidgetView: View {
       StatRow(hidden: Set(widget.hiddenMetrics ?? []))
     case .clock: ClockWidget()
     case .music: PlayerWidget()
+    case .stack: StackWidget()
     case .actions: ActionsWidget()
     case .activities: ActivitiesWidget()
     case .desktops: DesktopsWidget()

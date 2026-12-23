@@ -34,7 +34,8 @@ struct DesktopsWidget: View {
   private func pt(_ size: CGFloat) -> CGFloat { size / zoom }
 
   /// What the widget takes, in the units the shelf is drawn in: an icon for each desktop.
-  @MainActor static func width(_ controller: DesktopController = .shared, zoom: CGFloat) -> CGFloat {
+  @MainActor static func width(_ controller: DesktopController? = nil, zoom: CGFloat) -> CGFloat {
+    let controller = controller ?? .shared
     let count = controller.store.desktops.count
     let add: CGFloat = count < DesktopStore.limit ? 28 : 0
     return (CGFloat(count) * 38 + add + 40 + 16) / max(0.01, zoom)
@@ -120,7 +121,10 @@ struct DesktopsWidget: View {
           Button(kind.name, systemImage: kind.symbol) { controller.store.setSymbol(kind.symbol, of: desktop.id) }
         }
       }
-      if !on { Button("Remove \(desktop.name)", role: .destructive) { controller.store.remove(desktop.id) } }
+      if controller.store.desktops.count > 1 {
+        Divider()
+        Button("Delete \(desktop.name)", role: .destructive) { controller.remove(desktop.id) }
+      }
     }
   }
 }
@@ -149,9 +153,9 @@ struct DesktopSettings: View {
             text: Binding(
               get: { controller.store.desktops.first { $0.id == desktop.id }?.name ?? "" },
               set: { controller.store.rename(desktop.id, to: $0) }))
-          Button { controller.store.remove(desktop.id) } label: { Image(systemName: "minus.circle") }
-            .buttonStyle(.borderless).disabled(desktop.id == controller.store.current)
-            .accessibilityLabel("Remove desktop \(desktop.name)")
+          Button { controller.remove(desktop.id) } label: { Image(systemName: "minus.circle") }
+            .buttonStyle(.borderless).disabled(controller.store.desktops.count == 1)
+            .accessibilityLabel("Delete desktop \(desktop.name)")
         }
         HStack(spacing: 6) {
           ForEach(desktop.apps, id: \.self) { id in

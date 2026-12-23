@@ -241,6 +241,7 @@ private final class DockPanel: NSPanel {
     // Likewise when activities come and go, or the shelf's files change.
     DockActivities.shared.$items.map(\.count).removeDuplicates().dropFirst()
       .merge(with: store.$files.map(\.count).removeDuplicates().dropFirst())
+      .merge(with: DockStack.shared.$pages.map { $0.isEmpty ? 0 : 1 }.removeDuplicates().dropFirst())
       .merge(with: DesktopController.shared.objectWillChange.receive(on: DispatchQueue.main)
         .map { _ in Int(DesktopsWidget.width(zoom: 1)) }.removeDuplicates())
       .receive(on: DispatchQueue.main)
@@ -268,6 +269,8 @@ private final class DockPanel: NSPanel {
     DesktopShortcuts.shared.update(desktops: false, tiling: false)
     ShelfAlerts.shared.update(active: false)
     closeDetail()
+    DockSourcePanel.close()
+    DockPeek.shared.stop()
     stopTracking()
     layout = []
     pointerMonitors.forEach(NSEvent.removeMonitor)
@@ -285,6 +288,8 @@ private final class DockPanel: NSPanel {
     store.dropActions()
     store.movePlayer()
     store.swapSides()
+    store.addStack()
+    DockPeek.shared.start()
     // The player is hidden until something plays, so it can't be the one to look.
     // Nor can the activities.
     listening = Task { [weak self] in
@@ -293,6 +298,9 @@ private final class DockPanel: NSPanel {
         if self?.store.config.hasPlayer == true, seconds.isMultiple(of: 2) { DockMedia.shared.refresh() }
         if seconds.isMultiple(of: 2) { DockHistory.shared.sample() }
         if self?.store.config.hasActivities == true { DockActivities.shared.refresh() }
+        if let config = self?.store.config, config.hasStack {
+          DockStack.shared.refresh(priority: config.cards, off: config.off)
+        }
         // Taking the widget off the shelf turns desktops and tiling off.
         if self?.store.config.hasDesktops == true {
           DesktopController.shared.tick()
@@ -562,7 +570,8 @@ private final class DockPanel: NSPanel {
     let widgets = Dictionary(
       uniqueKeysWithValues: DockSide.allCases.map {
         ($0, DockLayout.shown(
-          store.config[$0], playing: DockMedia.shared.audible, active: content.activities > 0))
+          store.config[$0], playing: DockMedia.shared.audible, active: content.activities > 0,
+          cards: !DockStack.shared.pages.isEmpty))
       })
     let compact = shelfHeight < DockLayout.compactHeight
     let frames = DockGeometry.frames(

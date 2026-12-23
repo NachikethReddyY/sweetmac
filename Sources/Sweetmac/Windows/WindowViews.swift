@@ -32,6 +32,8 @@ struct WindowPreview: View {
 struct WindowSettings: View {
   @ObservedObject var controller: WindowController
 
+  @ObservedObject private var shortcuts = WindowShortcuts.shared
+
   @MainActor init() { controller = .shared }
 
   var body: some View {
@@ -52,10 +54,58 @@ struct WindowSettings: View {
         Stepper(value: $controller.gap, in: 0...40, step: 2) {
           LabeledContent("Space between windows") { Text("\(controller.gap) pt").monospacedDigit() }
         }
+        Stepper(value: $controller.margin, in: 0...80, step: 4) {
+          LabeledContent("Extra space at screen edges") { Text("\(controller.margin) pt").monospacedDigit() }
+        }
       } header: {
         Text("Trigger")
       } footer: {
         Text("Move the pointer toward an edge or corner, then let go. Click while holding to maximize or center.")
+      }
+      Section {
+        Toggle("Drag a window to an edge or corner", isOn: $controller.dragToSnap)
+        Toggle("Two-finger swipe on a title bar", isOn: $controller.swipeToSnap)
+      } header: {
+        Text("Pointer")
+      } footer: {
+        Text("The top edge fills the screen and the bottom gives thirds. Swipe left or right for halves, up to fill, down to put back. macOS may show its own outline too; the window goes where Sweetmac’s shows.")
+      }
+      Section {
+        ForEach(WindowCommand.builtIn, id: \.self) { command in
+          LabeledContent(command.title) { WindowKeyField(shortcuts: shortcuts, command: command) }
+        }
+        Button("Restore Standard Shortcuts", action: shortcuts.reset)
+      } header: {
+        Text("Shortcuts")
+      } footer: {
+        Text("Press a half again for two thirds, then one third. Delete removes a shortcut. While tiling is on, the arrows and −/= belong to it.")
+      }
+      Section("Your Sizes") {
+        ForEach($shortcuts.custom) { $size in
+          VStack(alignment: .leading) {
+            HStack {
+              TextField("Name", text: $size.name).labelsHidden()
+              WindowKeyField(shortcuts: shortcuts, command: .custom(size.id))
+              Button("Remove", systemImage: "minus.circle") { shortcuts.custom.removeAll { $0.id == size.id } }
+                .labelStyle(.iconOnly).buttonStyle(.borderless)
+            }
+            Slider(value: $size.width, in: 0.2...1, step: 0.05) { Text("Width \(Int(size.width * 100))%") }
+            Slider(value: $size.height, in: 0.2...1, step: 0.05) { Text("Height \(Int(size.height * 100))%") }
+            HStack {
+              Picker("Across", selection: $size.x) {
+                Text("Left").tag(0.0)
+                Text("Middle").tag(0.5)
+                Text("Right").tag(1.0)
+              }
+              Picker("Down", selection: $size.y) {
+                Text("Top").tag(0.0)
+                Text("Middle").tag(0.5)
+                Text("Bottom").tag(1.0)
+              }
+            }
+          }
+        }
+        Button("Add Size") { shortcuts.custom.append(CustomSize()) }
       }
       Section("Keys while holding") {
         LabeledContent("Halves (press again for ⅔ and ⅓)", value: "← → ↑ ↓")
