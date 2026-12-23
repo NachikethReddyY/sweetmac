@@ -90,6 +90,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     NotesController.shared.observe()
     ScreenshotController.shared.observe()
     HyperController.shared.observe()
+    DockShelfController.shared.openSettings = { [weak self] in self?.suite.open(.dockshelf) }
+    DockShelfController.shared.observe()
     NotificationCenter.default.addObserver(forName: .openPage, object: nil, queue: .main) { [weak self] note in
       MainActor.assumeIsolated { self?.suite.open(note.object as? SuitePage) }
     }

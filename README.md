@@ -92,6 +92,23 @@ Choose **Discover → Hyper Key → Get** and allow Accessibility. Hold Caps Loc
 
 Sweetmac maps the chosen key to F18 with the macOS keyboard mapping that `hidutil` uses, and keeps mappings made by other tools. The key returns to normal when Sweetmac quits. If Sweetmac is force quit, reopen it or restart the Mac to restore the key. Key presses are changed in memory and never stored. Password fields block it.
 
+## Dock Shelf
+
+Choose **Discover → Dock Shelf → Get**. A shelf appears on each side of the Dock. By default the left one holds files and the right one shows live system stats beside your downloads.
+
+Drop files on the shelf and drag them out later, including a new screenshot’s floating preview. A picture that arrives without a file, such as one from a web page, is saved in `~/.sweet/dockshelf`. Click to select, **⌘-click** to select several and double-click to open. Right-click a file to show it in Finder, copy it or remove it. The shelf keeps references, so removing an item never deletes the file. macOS may ask for access to your Desktop and Downloads folders.
+
+Choose what each side shows on the Dock Shelf page, or right-click a shelf and choose **Customize Dock Shelf…**. Widgets can be reordered, moved across or removed:
+
+- **File Shelf**, **Screenshots**, **Downloads** or any **Folder**.
+- **System Monitor** in a compact group. One ring shows CPU on top, GPU below and memory inside; another shows battery on top and disk below. Chip temperature, swap when in use and network speed sit beside them. Choose the figures you want. Rings stay white until a figure is high (yellow) or heavy (red), and the battery turns green when plugged in, with the menu bar’s bolt even while macOS is holding the charge. Text is white or black to suit your wallpaper. Click any of them to open a panel with CPU, GPU, Memory, Network, Disk and Battery tabs showing the apps behind each. The readings follow [Stats](https://github.com/exelban/stats); temperature uses an undocumented macOS sensor interface.
+- **Life Stats** for year, month, week and day progress, plus age and life progress if you add your birthday.
+- **Command** to show the first four lines of any zsh command, run on a schedule with your account’s access. A command that takes over 10 seconds is stopped.
+
+Allow Accessibility so Sweetmac can measure the Dock and shrink the shelves as it magnifies; otherwise its width is estimated and **Space beside the Dock** corrects any overlap. The shelves hide with the Dock, both with auto-hiding on and under a full-screen window. Move the pointer to the bottom edge to bring them back.
+
+To build a new kind of widget, add a case to `DockWidgetKind` in `Sources/Sweetmac/DockShelf/DockConfig.swift` and draw it in `DockWidgetView` in `DockShelfView.swift`.
+
 ## Mac Care and Glance
 
 Open Mac Care → Storage → Startup Disk for a read-only summary of logical file sizes. Settings links to the optional Full Disk Access permission, which applies to the entire app. Folder scans provide separate review and Trash actions.

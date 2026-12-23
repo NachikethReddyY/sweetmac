@@ -74,6 +74,13 @@ struct ToolArtwork: View {
         .degrees(spread ? 0 : -5)
       ).accessibilityHidden(true)
     case .converter: ConverterArtwork(active: spread)
+    case .dockshelf:
+      HStack(spacing: spread ? 10 : 6) {
+        ForEach(["tray.and.arrow.down", "dock.rectangle", "gauge.with.dots.needle.50percent"], id: \.self) { symbol in
+          Image(systemName: symbol).font(.title2).foregroundStyle(tool.gradient[1])
+            .frame(width: 54, height: 46).background(.background, in: RoundedRectangle(cornerRadius: 12))
+        }
+      }.shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
     case .glance: GlanceArtwork(active: spread)
     case .reminders:
       HStack(spacing: 10) {

@@ -8,6 +8,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
   case care = "Mac Care"
   case reminders = "Reminders"
   case converter = "Converter"
+  case dockshelf = "Dock Shelf"
   case glance = "Glance"
   case hyperkey = "Hyper Key"
   case permissions = "Permissions"
@@ -23,6 +24,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .care: return "sparkles"
     case .reminders: return "timer"
     case .converter: return "film"
+    case .dockshelf: return "dock.rectangle"
     case .glance: return "faceid"
     case .hyperkey: return "capslock"
     case .permissions: return "hand.raised"
@@ -38,6 +40,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .care: return .purple
     case .reminders: return .green
     case .converter: return .teal
+    case .dockshelf: return .brown
     case .glance: return .indigo
     case .hyperkey: return .red
     case .permissions: return .green
@@ -52,6 +55,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .notes: return "Write Markdown notes with live math, units and currencies."
     case .reminders: return "Set short timers that are hard to miss."
     case .converter: return "Convert images and compress videos into MP4."
+    case .dockshelf: return "Put files, stats and your own widgets on both sides of the Dock."
     case .hyperkey: return "Turn Caps Lock into one key that holds ⌃⌥⇧⌘."
     case .glance: return "Use camera presence to hide clipboard history when you leave."
     default: return ""
@@ -111,7 +115,7 @@ struct SuiteView: View {
           case .library: library
           case .general: general
           case .permissions: PermissionsView()
-          case .clipboard, .reminders, .care, .glance, .converter, .notes, .screenshot, .hyperkey:
+          case .clipboard, .reminders, .care, .glance, .converter, .notes, .screenshot, .hyperkey, .dockshelf:
             GeometryReader { pane in
               detail(navigation.page)
                 .frame(width: pane.size.width, height: pane.size.height, alignment: .top)
@@ -302,6 +306,7 @@ struct SuiteView: View {
             case .hyperkey: HyperView()
             case .reminders: RemindersPage()
             case .care: CareView(model: care)
+            case .dockshelf: DockShelfSettings()
             default: EmptyView()
             }
           }
@@ -387,6 +392,8 @@ struct SuiteView: View {
                 ? "Camera monitoring is off."
               : tool == .reminders
                 ? "Timers won’t alert you until you turn it on."
+              : tool == .dockshelf
+                ? "The shelves are hidden. Your layout and shelved files are kept."
               : tool == .hyperkey
                 ? "Your keyboard works normally. Turn on Hyper Key to use it again."
                 : "Mac Care won’t scan or check for updates until you turn it on."

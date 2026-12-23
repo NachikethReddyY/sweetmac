@@ -21,6 +21,7 @@ extension SuitePage {
     case .hyperkey: return "Keyboard"
     case .reminders: return "Productivity"
     case .care: return "Maintenance"
+    case .dockshelf: return "Productivity"
     default: return ""
     }
   }
@@ -35,6 +36,7 @@ extension SuitePage {
     case .glance: return "Hide your clipboard when you step away."
     case .hyperkey: return "One extra key for all your shortcuts."
     case .reminders: return "A short reminder in a few seconds."
+    case .dockshelf: return "Make the space beside your Dock useful."
     case .care: return "A calm checkup for storage, duplicates and updates."
     default: return ""
     }
@@ -114,6 +116,15 @@ extension SuitePage {
         .init(symbol: "iphone", title: "On every device",
           detail: "Optionally add timers to Apple Reminders."),
       ]
+    case .dockshelf:
+      return [
+        .init(symbol: "tray.and.arrow.down", title: "Drop and drag",
+          detail: "Park files by the Dock and drag them out later."),
+        .init(symbol: "clock", title: "Recent files",
+          detail: "Screenshots, downloads or any folder you choose."),
+        .init(symbol: "slider.horizontal.3", title: "Make it yours",
+          detail: "Add system stats, life stats or your own command."),
+      ]
     case .glance:
       return [
         .init(
@@ -138,6 +149,7 @@ extension SuitePage {
     case .screenshot: return [.pink, .red]
     case .notes: return [.yellow, .orange]
     case .converter: return [.mint, .teal]
+    case .dockshelf: return [Color(red: 0.72, green: 0.54, blue: 0.4), Color(red: 0.45, green: 0.3, blue: 0.2)]
     case .glance: return [.cyan, .indigo]
     case .hyperkey: return [.orange, .red]
     case .reminders: return [Color(red: 0.36, green: 0.82, blue: 0.4), Color(red: 0.05, green: 0.52, blue: 0.2)]
@@ -156,6 +168,7 @@ extension SuitePage {
     case .screenshot: return "camera.viewfinder"
     case .notes: return "note.text"
     case .converter: return "photo.on.rectangle.angled"
+    case .dockshelf: return "dock.rectangle"
     case .glance: return "faceid"
     case .hyperkey: return "capslock.fill"
     case .reminders: return "timer"

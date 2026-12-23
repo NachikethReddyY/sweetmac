@@ -12,6 +12,8 @@ struct FileDrag: NSViewRepresentable {
   /// For plain files: the selection when the drag starts, and the image under the pointer.
   var currentURLs: (() -> [URL])?
   var picture: (() -> NSImage)?
+  /// A shelf that stays beside the Dock must not hide when something is dragged out of it.
+  var keepsWindow = false
 
   func makeNSView(context: Context) -> Source { Source() }
   func updateNSView(_ view: Source, context: Context) { view.drag = self }
@@ -94,7 +96,7 @@ struct FileDrag: NSViewRepresentable {
     }
 
     func draggingSession(_ session: NSDraggingSession, movedTo point: NSPoint) {
-      guard let window, !hiddenForDrag else { return }
+      guard let window, drag?.keepsWindow != true, !hiddenForDrag else { return }
       let beyondShelf = !window.frame.contains(point)
       // Leave the tab strip available, but expose targets behind the cards on a sustained drag.
       let overTabs = !beyondShelf && point.y >= window.frame.maxY - 64
@@ -118,7 +120,7 @@ struct FileDrag: NSViewRepresentable {
       dismissal?.cancel()
       dismissal = nil
       if hiddenForDrag && operation.isEmpty { window?.makeKeyAndOrderFront(nil) }
-      if !operation.isEmpty, let window, !window.frame.contains(point) { window.orderOut(nil) }
+      if !operation.isEmpty, drag?.keepsWindow != true, let window, !window.frame.contains(point) { window.orderOut(nil) }
       hiddenForDrag = false
       exports.forEach { $0.finish(cancelled: operation.isEmpty) }
       exports.removeAll()

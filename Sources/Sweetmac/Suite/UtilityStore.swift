@@ -28,6 +28,7 @@ final class UtilityStore: ObservableObject {
     case .screenshot: return "screenshot"
     case .notes: return "notes"
     case .converter: return "converter"
+    case .dockshelf: return "dockshelf"
     case .glance: return "glance"
     case .hyperkey: return "hyperkey"
     case .reminders: return "reminders"

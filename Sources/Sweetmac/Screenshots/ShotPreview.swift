@@ -83,7 +83,10 @@ struct ShotPreview: View {
       .overlay(shape.inset(by: -0.5).stroke(.black.opacity(0.18), lineWidth: 0.5))
       .contentShape(shape)
       .onTapGesture { perform(.edit) }
-      .onDrag { provider() }
+      // Without its own preview the drag shows the whole card, buttons and all.
+      .onDrag { provider() } preview: {
+        Image(nsImage: picture).resizable().scaledToFit().frame(maxWidth: 160, maxHeight: 120)
+      }
       .onHover { hover = $0 }
       .animation(reduce ? nil : .easeOut(duration: 0.15), value: hover)
       .accessibilityElement(children: .contain).accessibilityLabel("Screenshot preview")
@@ -162,8 +165,15 @@ struct ShotPreview: View {
   }
 
   private func provider() -> NSItemProvider {
-    if let url = job?.output, let provider = NSItemProvider(contentsOf: url) { return provider }
+    if let url = job?.current, let provider = Self.provider(file: url) { return provider }
     return NSItemProvider(object: image)
+  }
+
+  /// Offers the file's contents and also where it is, which shelves and Finder ask for.
+  static func provider(file url: URL) -> NSItemProvider? {
+    guard let provider = NSItemProvider(contentsOf: url) else { return nil }
+    provider.registerObject(url as NSURL, visibility: .all)
+    return provider
   }
 }
 

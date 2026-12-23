@@ -143,6 +143,11 @@ struct MenuTools: View {
         NotificationCenter.default.post(name: .openPage, object: SuitePage.converter)
       })
     }
+    if store.isEnabled(.dockshelf) {
+      list.append(.init(title: "Dock Shelf", symbol: "dock.rectangle", tool: .dockshelf) {
+        NotificationCenter.default.post(name: .openPage, object: SuitePage.dockshelf)
+      })
+    }
     if store.isEnabled(.care) {
       list.append(.init(title: "Mac Care", symbol: "sparkles", tool: .care) { app.openCare() })
     }
