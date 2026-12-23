@@ -36,14 +36,16 @@ import SwiftUI
         let ready = { Date().timeIntervalSince(shown) > 1 }
         panel.contentView = FirstClickHostingView(
           rootView: FullScreenReminder(
-            reminders: all, done: { if ready() { done() } }, snooze: { if ready() { snooze() } }))
+            reminders: all, snoozeMinutes: controller.snoozeMinutes, done: { if ready() { done() } },
+            snooze: { if ready() { snooze() } }))
         panel.setFrame(screen.frame, display: true)
         panel.orderFrontRegardless()
       }
       panels.first?.makeKey()
     } else {
       let screen = NSScreen.main?.visibleFrame ?? .zero
-      let host = FirstClickHostingView(rootView: ReminderBanner(reminders: all, done: done, snooze: snooze))
+      let host = FirstClickHostingView(rootView: ReminderBanner(
+          reminders: all, snoozeMinutes: controller.snoozeMinutes, done: done, snooze: snooze))
       let size = host.fittingSize
       let frame = NSRect(
         x: screen.maxX - size.width - 12, y: screen.maxY - size.height - 12,
@@ -98,6 +100,7 @@ import SwiftUI
 
 struct FullScreenReminder: View {
   let reminders: [Reminder]
+  var snoozeMinutes = 5
   let done: () -> Void
   let snooze: () -> Void
   @State private var appeared = false
@@ -117,7 +120,7 @@ struct FullScreenReminder: View {
         if reminders.count > 4 { Text("and \(reminders.count - 4) more").font(.title2) }
         Text(subtitle).font(.title3).foregroundStyle(.secondary)
         HStack(spacing: 14) {
-          Button("Snooze 5 min", action: snooze).secondaryAction()
+          Button("Snooze \(snoozeMinutes) min", action: snooze).secondaryAction()
           Button("Done", action: done).primaryAction().keyboardShortcut(.defaultAction)
         }.controlSize(.extraLarge).padding(.top, 16)
         Button("Dismiss", action: done).keyboardShortcut(.cancelAction).opacity(0).frame(height: 0)
@@ -142,6 +145,7 @@ struct FullScreenReminder: View {
 
 struct ReminderBanner: View {
   let reminders: [Reminder]
+  var snoozeMinutes = 5
   let done: () -> Void
   let snooze: () -> Void
 
@@ -152,7 +156,7 @@ struct ReminderBanner: View {
         Text("Reminder").font(.headline)
         Text(reminders.map(\.title).joined(separator: ", ")).lineLimit(2)
       }.frame(width: 170, alignment: .leading)
-      Button("Snooze 5 minutes", systemImage: "zzz", action: snooze)
+      Button("Snooze \(snoozeMinutes) min", systemImage: "zzz", action: snooze)
       Button("Done", systemImage: "checkmark", action: done)
     }
     .labelStyle(.iconOnly).controlSize(.large)

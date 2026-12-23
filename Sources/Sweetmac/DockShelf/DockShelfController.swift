@@ -3,20 +3,36 @@ import Combine
 import SwiftUI
 
 enum DockGeometry {
+  /// The height the shelves' contents are drawn for. Other heights scale them.
+  static let designHeight: CGFloat = 64
+  /// How far the Dock's glass floats above the bottom edge, whatever its size.
+  static let inset: CGFloat = 5
+
+  /// As tall as the Dock: measured when possible, otherwise from the room the screen keeps for
+  /// it, and from its icon size while it is hidden.
+  static func height(dock: CGFloat?, reserved: CGFloat, tileSize: CGFloat) -> CGFloat {
+    let height = dock ?? (reserved > 30 ? reserved - 6 : tileSize + 14)
+    return min(180, max(28, height)).rounded()
+  }
+
+  static func cornerRadius(height: CGFloat) -> CGFloat { (height * 0.34).rounded() }
+
   /// Panels hug the two ends of a bottom Dock, giving way as it grows. `dock` is its left and
   /// right edges; nil means it is on a side, and the panels sit in the bottom corners.
-  static func frames(screen: CGRect, visible: CGRect, dock: ClosedRange<CGFloat>?, gap: CGFloat)
-    -> [DockSide: CGRect]
-  {
-    let dockHeight = visible.minY - screen.minY
-    let height = dockHeight > 30 ? min(90, max(56, dockHeight - 6)) : 64
+  static func frames(
+    screen: CGRect, visible: CGRect, dock: ClosedRange<CGFloat>?, gap: CGFloat, height: CGFloat,
+    wanted: [DockSide: CGFloat] = [:]
+  ) -> [DockSide: CGRect] {
+    let scale = height / designHeight
     let margin: CGFloat = 8
     var frames: [DockSide: CGRect] = [:]
     func add(_ side: DockSide, _ room: CGFloat, _ x: (CGFloat) -> CGFloat) {
-      let width = min(room, dock == nil ? 360 : 640).rounded(.down)
+      // A small Dock leaves plenty of room, so take what the contents ask for.
+      let usual = max(560, 640 * scale, (wanted[side] ?? 0) * scale)
+      let width = min(room, dock == nil ? 360 * scale : usual).rounded(.down)
       // Below this there is nothing worth showing.
-      guard width >= 56 else { return }
-      frames[side] = CGRect(x: x(width).rounded(), y: screen.minY + 4, width: width, height: height)
+      guard width >= 56 * scale else { return }
+      frames[side] = CGRect(x: x(width).rounded(), y: screen.minY + inset, width: width, height: height)
     }
     if let dock {
       add(.left, dock.lowerBound - gap - screen.minX - margin) { dock.lowerBound - gap - $0 }
@@ -42,6 +58,15 @@ enum DockGeometry {
     return pointer.y <= screen.minY + (showing ? shelfHeight + 14 : 2)
   }
 
+  /// How much of the Dock has slid onto the screen, from 0 to 1. `dock` and `screenBottom` count
+  /// down from the top of the primary screen.
+  static func shown(dock: CGRect, screenBottom: CGFloat) -> CGFloat {
+    guard dock.height > 0 else { return 0 }
+    // At rest the Dock stops a few points short of the edge.
+    let share = (screenBottom - dock.minY) / dock.height
+    return share >= 0.98 ? 1 : share <= 0.02 ? 0 : share
+  }
+
   /// Estimate from the Dock's preferences, for when Accessibility access is off.
   static func estimatedWidth(tiles: Int, tileSize: CGFloat) -> CGFloat {
     CGFloat(tiles) * (tileSize + 6) + 40
@@ -59,20 +84,26 @@ private enum DockMetrics {
     return value("autohide") as? Bool ?? false
   }
 
+  static var magnifies: Bool { value("magnification") as? Bool ?? false }
+  static var largeSize: CGFloat { (value("largesize") as? NSNumber)?.doubleValue ?? 128 }
+
+  static var tileSize: CGFloat { (value("tilesize") as? NSNumber)?.doubleValue ?? 64 }
+
   static var atBottom: Bool { (value("orientation") as? String ?? "bottom") == "bottom" }
 
-  /// The Dock's left and right edges, magnification included when Accessibility is allowed.
-  @MainActor static func span(on screen: CGRect) -> ClosedRange<CGFloat> {
-    if let span = measured() { return span }
+  /// The Dock's left and right edges, magnification included when Accessibility is allowed, and
+  /// its frame as measured, which is nil when they are only estimated.
+  @MainActor static func read(on screen: CGRect) -> (span: ClosedRange<CGFloat>, frame: CGRect?) {
+    if let frame = measured() { return (frame.minX...frame.maxX, frame) }
     let width = estimated()
-    return (screen.midX - width / 2)...(screen.midX + width / 2)
+    return ((screen.midX - width / 2)...(screen.midX + width / 2), nil)
   }
 
   /// Kept between readings, which come many times a second while the Dock is magnified.
   @MainActor private static var list: AXUIElement?
 
-  @MainActor private static func measured() -> ClosedRange<CGFloat>? {
-    if let list, let span = span(of: list) { return span }
+  @MainActor private static func measured() -> CGRect? {
+    if let list, let frame = frame(of: list) { return frame }
     list = nil
     guard AXIsProcessTrusted(),
       let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
@@ -84,10 +115,10 @@ private enum DockMetrics {
       let found = (children as? [AXUIElement])?.first
     else { return nil }
     list = found
-    return span(of: found)
+    return frame(of: found)
   }
 
-  private static func span(of list: AXUIElement) -> ClosedRange<CGFloat>? {
+  private static func frame(of list: AXUIElement) -> CGRect? {
     func value(_ name: String) -> AXValue? {
       var value: CFTypeRef?
       guard AXUIElementCopyAttributeValue(list, name as CFString, &value) == .success,
@@ -100,7 +131,7 @@ private enum DockMetrics {
     guard let position = value(kAXPositionAttribute), AXValueGetValue(position, .cgPoint, &origin),
       let extent = value(kAXSizeAttribute), AXValueGetValue(extent, .cgSize, &size), size.width > size.height
     else { return nil }
-    return origin.x...(origin.x + size.width)
+    return CGRect(origin: origin, size: size)
   }
 
   @MainActor private static func estimated() -> CGFloat {
@@ -116,7 +147,7 @@ private enum DockMetrics {
       }
     }
     extra.subtract(ids.union(["com.apple.finder"]))
-    let size = (value("tilesize") as? NSNumber)?.doubleValue ?? 64
+    let size = tileSize
     // Finder and Trash are always there.
     return DockGeometry.estimatedWidth(tiles: pinned.count + others.count + extra.count + 2, tileSize: size)
   }
@@ -172,15 +203,55 @@ private final class DockPanel: NSPanel {
   private var tracking: Timer?
   private var stillTicks = 0
   private var span: ClosedRange<CGFloat>?
+  /// The Dock's height as last measured, and how many readings in a row have failed since.
+  private var measuredHeight: CGFloat?
+  private var misses = 0
+  /// How much of the Dock is on screen, when it can be measured.
+  private var shown: CGFloat?
+  /// Set once the Dock has been measured off the screen, which shows the readings follow it as it
+  /// hides. Until then the pointer alone decides when a hidden shelf comes back.
+  private var tracksDock = false
   private var visible = CGRect.zero
   private var atBottom = true
   private var covered = false
-  private let tones: [DockSide: DockTone] = [.left: DockTone(), .right: DockTone()]
+  /// How dark the glass is shaded, the same for every piece.
+  private var shade = 0.3
+  private let hovers: [DockSide: DockHover] = [.left: DockHover(), .right: DockHover()]
+  /// Where each shelf's glass is. Its window reaches higher, for what is magnified.
+  private var glassFrames: [DockSide: CGRect] = [:]
+  /// What each shelf's glass was last laid out from.
+  private var pieces: [DockSide: (sections: [DockSection], radius: CGFloat)] = [:]
+  private var easing = false
+  private var listening: Task<Void, Never>?
   private var detail: DockPanel?
   private var detailMonitors: [Any] = []
   var openSettings: () -> Void = {}
 
   func observe() {
+    DockMedia.shared.$audible.removeDuplicates().dropFirst().receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        MainActor.assumeIsolated {
+          // The sections ease to their new places as the player arrives or leaves.
+          self?.easing = true
+          self?.place()
+          self?.easing = false
+        }
+      }
+      .store(in: &observers)
+    // Likewise when activities come and go, or the shelf's files change.
+    DockActivities.shared.$items.map(\.count).removeDuplicates().dropFirst()
+      .merge(with: store.$files.map(\.count).removeDuplicates().dropFirst())
+      .merge(with: DesktopController.shared.objectWillChange.receive(on: DispatchQueue.main)
+        .map { _ in Int(DesktopsWidget.width(zoom: 1)) }.removeDuplicates())
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        MainActor.assumeIsolated {
+          self?.easing = true
+          self?.place()
+          self?.easing = false
+        }
+      }
+      .store(in: &observers)
     UtilityStore.shared.$installations
       .map { $0["dockshelf"] == InstallationState.enabled.rawValue }
       .removeDuplicates()
@@ -191,6 +262,11 @@ private final class DockPanel: NSPanel {
   private func setActive(_ on: Bool) {
     timer?.invalidate()
     timer = nil
+    listening?.cancel()
+    listening = nil
+    DesktopController.shared.stop()
+    DesktopShortcuts.shared.update(desktops: false, tiling: false)
+    ShelfAlerts.shared.update(active: false)
     closeDetail()
     stopTracking()
     layout = []
@@ -203,6 +279,36 @@ private final class DockPanel: NSPanel {
     }
     panels = [:]
     guard on else { return }
+    store.arrange()
+    store.addExtras()
+    store.addDesktops()
+    store.dropActions()
+    store.movePlayer()
+    store.swapSides()
+    // The player is hidden until something plays, so it can't be the one to look.
+    // Nor can the activities.
+    listening = Task { [weak self] in
+      var seconds = 0
+      while !Task.isCancelled {
+        if self?.store.config.hasPlayer == true, seconds.isMultiple(of: 2) { DockMedia.shared.refresh() }
+        if seconds.isMultiple(of: 2) { DockHistory.shared.sample() }
+        if self?.store.config.hasActivities == true { DockActivities.shared.refresh() }
+        // Taking the widget off the shelf turns desktops and tiling off.
+        if self?.store.config.hasDesktops == true {
+          DesktopController.shared.tick()
+          WindowTiler.shared.tick()
+          DesktopShortcuts.shared.update(desktops: true, tiling: WindowTiler.shared.on)
+          ShelfAlerts.shared.update(active: DesktopController.shared.store.desktops.contains { $0.alerts == true })
+        } else {
+          DesktopController.shared.stop()
+          DesktopShortcuts.shared.update(desktops: false, tiling: false)
+          ShelfAlerts.shared.update(active: false)
+          if WindowTiler.shared.on { WindowTiler.shared.toggle() }
+        }
+        seconds += 1
+        try? await Task.sleep(for: .seconds(1))
+      }
+    }
     for side in DockSide.allCases {
       let panel = DockPanel(
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -214,24 +320,27 @@ private final class DockPanel: NSPanel {
       panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
       panel.hidesOnDeactivate = false
       panel.isReleasedWhenClosed = false
+      // The shelves slide with the Dock, so they mustn't also fade on their own.
+      panel.animationBehavior = .none
       let host = FirstClickHostingView(
-        rootView: DockShelfView(side: side, store: store, tone: tones[side]!) { [weak self] in self?.openSettings() })
+        rootView: DockShelfView(side: side, store: store, hover: hovers[side]!) {
+          [weak self] in self?.openSettings()
+        })
       host.sizingOptions = []
-      if #available(macOS 26, *) {
-        // AppKit's clear glass is the closest to the Dock's own.
-        let glass = NSGlassEffectView()
-        glass.style = .clear
-        glass.cornerRadius = DockShelfView.cornerRadius
-        glass.contentView = host
-        panel.contentView = glass
-      } else {
-        panel.contentView = host
-      }
+      let content = NSView()
+      host.autoresizingMask = [.width, .height]
+      content.addSubview(host)
+      panel.contentView = content
       panels[side] = panel
     }
     // The Dock has no notification for a change of width or screen, so look again now and then.
     NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
-      .sink { [weak self] _ in MainActor.assumeIsolated { self?.place() } }
+      .sink { [weak self] _ in
+        MainActor.assumeIsolated {
+          self?.tracksDock = false
+          self?.place()
+        }
+      }
       .store(in: &layout)
     timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.place() }
@@ -252,6 +361,13 @@ private final class DockPanel: NSPanel {
       },
     ].compactMap { $0 }
     place()
+  }
+
+  /// The top of the shelf under a point, for something to appear above it.
+  func frame(_ side: DockSide) -> CGRect? { glassFrames[side] }
+
+  func top(at point: CGPoint) -> CGFloat? {
+    glassFrames.values.first { $0.minX...$0.maxX ~= point.x }?.maxY
   }
 
   /// Opens above the shelf where it was clicked, and closes on a click anywhere else.
@@ -278,7 +394,7 @@ private final class DockPanel: NSPanel {
     panel.contentView = host
     let visible = screen.visibleFrame
     let x = min(max(pointer.x - size.width / 2, visible.minX + 8), visible.maxX - size.width - 8)
-    panel.setFrame(NSRect(x: x, y: shelf.frame.maxY + 8, width: size.width, height: size.height), display: true)
+    panel.setFrame(NSRect(x: x, y: shelf.frame.minY + shelfHeight + 8, width: size.width, height: size.height), display: true)
     panel.makeKeyAndOrderFront(nil)
     detail = panel
     let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
@@ -318,14 +434,33 @@ private final class DockPanel: NSPanel {
   }
 
   private func pointerMoved() {
-    if hidden && isRevealed() != revealed { place() }
-    // Magnified icons reach well above the Dock itself.
-    if NSEvent.mouseLocation.y < max(visible.minY, screen.minY + 60) + 40 { startTracking() }
+    updateHovers()
+    if hidden && !tracksDock && isRevealed() != revealed { place() }
+    // Magnified icons reach well above the Dock itself. A drag may be resizing it, which takes
+    // the pointer higher still.
+    if NSEvent.pressedMouseButtons != 0 || NSEvent.mouseLocation.y < max(visible.minY, screen.minY + 60) + 40 {
+      startTracking()
+    }
+  }
+
+  /// Tells each shelf where the pointer is over it, or over what it has magnified.
+  private func updateHovers() {
+    let mouse = NSEvent.mouseLocation
+    for (side, panel) in panels {
+      guard let hover = hovers[side] else { continue }
+      var x: CGFloat?
+      if panel.isVisible, let glass = glassFrames[side], mouse.x >= glass.minX, mouse.x <= glass.maxX,
+        mouse.y >= screen.minY - 1, mouse.y <= glass.maxY + (hover.x == nil ? 0 : hover.headroom)
+      {
+        x = mouse.x - panel.frame.minX
+      }
+      if hover.x != x { hover.x = x }
+    }
   }
 
   private func startTracking() {
     stillTicks = 0
-    guard tracking == nil, atBottom else { return }
+    guard tracking == nil else { return }
     let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.follow() }
     }
@@ -339,17 +474,52 @@ private final class DockPanel: NSPanel {
     tracking = nil
   }
 
-  /// Stops once the pointer has left and the Dock has held one width for half a second.
+  /// Stops once the pointer has left and the Dock has held still for half a second.
   private func follow() {
-    let now = DockMetrics.span(on: screen)
-    if now != span {
-      span = now
+    // Moves over the shelves themselves reach no event monitor.
+    updateHovers()
+    let before = (span, shown, shelfHeight)
+    measure()
+    if (span, shown, shelfHeight) != before {
       stillTicks = 0
+      reveal()
       layoutPanels()
-    } else if NSEvent.mouseLocation.y > max(visible.minY, screen.minY + 60) + 40 {
+    } else if NSEvent.mouseLocation.y > max(visible.minY, screen.minY + 60) + 40,
+      !hovers.values.contains(where: { $0.x != nil })
+    {
       stillTicks += 1
       if stillTicks > 30 { stopTracking() }
     }
+  }
+
+  private func measure() {
+    var height: CGFloat?
+    if atBottom {
+      let dock = DockMetrics.read(on: screen)
+      // The Dock can be too busy to answer while it is resized. Hold still rather than jump to
+      // an estimate.
+      if dock.frame == nil && measuredHeight != nil && misses < 30 {
+        misses += 1
+        return
+      }
+      misses = 0
+      measuredHeight = dock.frame?.height
+      span = dock.span
+      let primary = NSScreen.screens.first?.frame.maxY ?? screen.maxY
+      shown = dock.frame.map { DockGeometry.shown(dock: $0, screenBottom: primary - screen.minY) }
+      if hidden && shown == 0 { tracksDock = true }
+      height = DockGeometry.height(
+        dock: measuredHeight, reserved: visible.minY - screen.minY, tileSize: DockMetrics.tileSize)
+    } else {
+      span = nil
+      shown = nil
+      measuredHeight = nil
+    }
+    shelfHeight = height ?? DockGeometry.designHeight
+  }
+
+  private func reveal() {
+    revealed = hidden && (tracksDock ? (shown ?? 0) > 0 : isRevealed())
   }
 
   /// Looks again at everything that decides where the shelves go and whether they show.
@@ -361,32 +531,108 @@ private final class DockPanel: NSPanel {
     self.screen = screen.frame
     visible = screen.visibleFrame
     atBottom = DockMetrics.atBottom
-    span = atBottom ? DockMetrics.span(on: screen.frame) : nil
+    let wasCovered = covered
     covered = isCovered(screen)
-    let dockHeight = visible.minY - screen.frame.minY
-    shelfHeight = dockHeight > 30 ? min(90, max(56, dockHeight - 6)) : 64
+    if covered != wasCovered { tracksDock = false }
     hidden = DockMetrics.autohides || covered
-    revealed = hidden && isRevealed()
+    let before = (span, shelfHeight)
+    measure()
+    // Resized from System Settings, say: follow it smoothly from here.
+    if (span, shelfHeight) != before { startTracking() }
+    reveal()
     layoutPanels()
 
-    for (side, panel) in panels where panel.isVisible {
-      // A revealed shelf is over someone's window, where white text is the safer guess.
-      let light = hidden ? true : Wallpaper.brightness(under: panel.frame, on: screen)
-        .map { DockTone.needsLightText(brightness: $0) } ?? true
-      if tones[side]?.dark != light { tones[side]?.dark = light }
+    // A revealed shelf is over someone's window, which is taken to be bright.
+    var brightest = hidden ? 0.8 : 0
+    for (side, shelf) in glassFrames where !hidden {
+      for section in pieces[side]?.sections ?? [] {
+        let area = CGRect(x: shelf.minX + section.x, y: shelf.minY, width: section.width, height: shelf.height)
+        brightest = max(brightest, Wallpaper.brightness(under: area, on: screen) ?? 0.5)
+      }
+    }
+    let next = DockTone.shade(brightness: brightest)
+    if next != shade {
+      shade = next
+      DockSide.allCases.forEach { layoutGlass($0, animated: false) }
     }
   }
 
   private func layoutPanels() {
+    let content = DockContent.current(store, height: shelfHeight)
+    let widgets = Dictionary(
+      uniqueKeysWithValues: DockSide.allCases.map {
+        ($0, DockLayout.shown(
+          store.config[$0], playing: DockMedia.shared.audible, active: content.activities > 0))
+      })
+    let compact = shelfHeight < DockLayout.compactHeight
     let frames = DockGeometry.frames(
-      screen: screen, visible: visible, dock: atBottom ? span : nil, gap: store.config.gap)
+      screen: screen, visible: visible, dock: atBottom ? span : nil, gap: store.config.gap,
+      height: shelfHeight,
+      wanted: widgets.mapValues { DockLayout.wanted($0, content: content, compact: compact) })
+    let radius = DockGeometry.cornerRadius(height: shelfHeight)
+    let magnification = DockGeometry.magnification(
+      on: DockMetrics.magnifies, largeSize: DockMetrics.largeSize, height: shelfHeight)
+    let headroom = magnification > 1 ? (shelfHeight * (magnification - 1) + 12).rounded(.up) : 0
     for (side, panel) in panels {
-      guard !hidden || revealed, let frame = frames[side], !store.config[side].isEmpty else {
+      guard !hidden || revealed, var frame = frames[side], !store.config[side].isEmpty else {
         panel.orderOut(nil)
+        glassFrames[side] = nil
+        hovers[side]?.x = nil
         continue
       }
-      if panel.frame != frame { panel.setFrame(frame, display: true) }
+      // Slide in and out with the Dock.
+      if hidden && tracksDock {
+        frame.origin.y -= ((1 - (shown ?? 1)) * (frame.height + DockGeometry.inset)).rounded()
+      }
+      glassFrames[side] = frame
+      if let hover = hovers[side] {
+        if hover.headroom != headroom { hover.headroom = headroom }
+        if hover.width != frame.width { hover.width = frame.width }
+        if hover.magnification != magnification { hover.magnification = magnification }
+      }
+      var window = frame
+      window.size.height += headroom
+      if panel.frame != window { panel.setFrame(window, display: true) }
+      let shown = widgets[side] ?? []
+      let separate = store.config.separate ?? true
+      pieces[side] = (
+        DockLayout.sections(shown, size: frame.size, side: side, separate: separate, content: content),
+        radius)
+      layoutGlass(side, animated: easing)
       if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+  }
+
+  /// AppKit's clear glass is the closest to the Dock's own. A piece lies under each section, below
+  /// the contents, which magnified icons rise out of.
+  private func layoutGlass(_ side: DockSide, animated: Bool) {
+    guard #available(macOS 26, *), let content = panels[side]?.contentView, let layout = pieces[side],
+      let shelf = glassFrames[side]
+    else { return }
+    var views = content.subviews.compactMap { $0 as? NSGlassEffectView }
+    while views.count > layout.sections.count { views.removeLast().removeFromSuperview() }
+    while views.count < layout.sections.count {
+      let glass = NSGlassEffectView()
+      glass.style = .clear
+      content.addSubview(glass, positioned: .below, relativeTo: nil)
+      views.append(glass)
+    }
+    for (glass, section) in zip(views, layout.sections) {
+      let area = CGRect(x: section.x, y: 0, width: section.width, height: shelf.height)
+      if glass.frame != area {
+        if animated {
+          NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.3
+            glass.animator().frame = area
+          }
+        } else {
+          glass.frame = area
+        }
+      }
+      // Clear glass needs a layer under its text to stay readable.
+      let tint = NSColor(white: 0, alpha: shade)
+      if glass.tintColor != tint { glass.tintColor = tint }
+      if glass.cornerRadius != layout.radius { glass.cornerRadius = layout.radius }
     }
   }
 }

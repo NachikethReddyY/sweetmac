@@ -1,0 +1,329 @@
+import ApplicationServices
+import Combine
+import SwiftUI
+
+/// Modifier keys on the right side, which are rarely needed for typing.
+enum WindowTrigger: String, CaseIterable, Identifiable {
+  case rightOption = "Right Option ⌥"
+  case rightCommand = "Right Command ⌘"
+  case rightControl = "Right Control ⌃"
+  case function = "Fn"
+  var id: Self { self }
+  var key: Int64 {
+    switch self {
+    case .rightOption: 61
+    case .rightCommand: 54
+    case .rightControl: 62
+    case .function: 63
+    }
+  }
+  var flag: CGEventFlags {
+    switch self {
+    case .rightOption: .maskAlternate
+    case .rightCommand: .maskCommand
+    case .rightControl: .maskControl
+    case .function: .maskSecondaryFn
+    }
+  }
+}
+
+/// Holding the trigger shows a dial around the pointer; moving or pressing a key picks a place
+/// for the front window, and letting go puts it there.
+@MainActor final class WindowController: ObservableObject {
+  static let shared = WindowController()
+
+  private let defaults: UserDefaults
+  @Published var trigger: WindowTrigger { didSet { defaults.set(trigger.rawValue, forKey: "windowTrigger") } }
+  @Published var gap: Int { didSet { defaults.set(gap, forKey: "windowGap") } }
+  @Published var showDial: Bool { didSet { defaults.set(showDial, forKey: "windowDial") } }
+  @Published var showPreview: Bool { didSet { defaults.set(showPreview, forKey: "windowPreview") } }
+  @Published private(set) var needsAccess = false
+  @Published private(set) var choice: WindowAction?
+
+  private struct Session {
+    let window: AXUIElement
+    let frame: CGRect
+    let origin: CGPoint
+    var screen: NSScreen
+    var step = 0
+  }
+  private var session: Session?
+  /// Where windows were before they were first moved, to put them back.
+  private var originals: [(window: AXUIElement, frame: CGRect)] = []
+  private var port: CFMachPort?
+  private var source: CFRunLoopSource?
+  private var observation: AnyCancellable?
+  private var retry: Timer?
+  private var tracking: Timer?
+  private var dial: Panel?
+  private var preview: Panel?
+  private var enabled = false
+  private var began = Date.distantPast
+  private var swallowed: Set<Int64> = []
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    trigger = defaults.string(forKey: "windowTrigger").flatMap(WindowTrigger.init) ?? .rightOption
+    gap = defaults.object(forKey: "windowGap") as? Int ?? 8
+    showDial = defaults.object(forKey: "windowDial") as? Bool ?? true
+    showPreview = defaults.object(forKey: "windowPreview") as? Bool ?? true
+  }
+
+  func observe() {
+    observation = UtilityStore.shared.$installations
+      .map { $0["windows"] == InstallationState.enabled.rawValue }
+      .removeDuplicates()
+      .sink { [weak self] on in self?.setEnabled(on) }
+  }
+
+  private func setEnabled(_ on: Bool) {
+    guard on != enabled else { return }
+    enabled = on
+    retry?.invalidate()
+    retry = nil
+    guard on else {
+      removeTap()
+      end(apply: false)
+      needsAccess = false
+      return
+    }
+    refresh()
+    // Permission can be given or taken away at any time.
+    retry = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.refresh() }
+    }
+  }
+
+  private func refresh() {
+    let working = AXIsProcessTrusted() && installTap()
+    if !working { removeTap() }
+    if needsAccess == working { needsAccess = !working }
+  }
+
+  func requestAccess() {
+    _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+  }
+
+  // MARK: Events
+
+  private func installTap() -> Bool {
+    guard port == nil else { return true }
+    let mask = [CGEventType.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .leftMouseUp]
+      .reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }
+    guard
+      let port = CGEvent.tapCreate(
+        tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask,
+        callback: { _, type, event, context in
+          let same = Unmanaged.passUnretained(event)
+          guard let context else { return same }
+          let controller = Unmanaged<WindowController>.fromOpaque(context).takeUnretainedValue()
+          return MainActor.assumeIsolated { controller.swallows(type, event) } ? nil : same
+        }, userInfo: Unmanaged.passUnretained(self).toOpaque())
+    else { return false }
+    let source = CFMachPortCreateRunLoopSource(nil, port, 0)
+    CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+    self.port = port
+    self.source = source
+    return true
+  }
+
+  private func removeTap() {
+    if let port {
+      CGEvent.tapEnable(tap: port, enable: false)
+      CFMachPortInvalidate(port)
+    }
+    if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+    port = nil
+    source = nil
+  }
+
+  private func swallows(_ type: CGEventType, _ event: CGEvent) -> Bool {
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+      end(apply: false)
+      if let port { CGEvent.tapEnable(tap: port, enable: true) }
+      return false
+    }
+    let key = event.getIntegerValueField(.keyboardEventKeycode)
+    switch type {
+    case .flagsChanged:
+      if key == trigger.key && event.flags.contains(trigger.flag) {
+        begin()
+      } else if session != nil {
+        // Letting go applies the choice. Another modifier means this was a different shortcut.
+        end(apply: key == trigger.key)
+      }
+      return false
+    case .keyDown:
+      guard session != nil else { return false }
+      if key == 53 {
+        end(apply: false)
+      } else if key == 6 {
+        restore()
+      } else if let action = WindowAction.keys[Int(key)] {
+        choose(action, repeated: true)
+      } else {
+        end(apply: false)
+        return false
+      }
+      swallowed.insert(key)
+      return true
+    case .keyUp: return swallowed.remove(key) != nil
+    case .leftMouseDown:
+      // A click steps through the sizes that have no direction.
+      guard session != nil, choice != nil || Date().timeIntervalSince(began) > 0.15 else { return false }
+      let order: [WindowAction] = [.maximize, .almostMaximize, .center]
+      choose(order[((choice.flatMap(order.firstIndex) ?? -1) + 1) % order.count], repeated: false)
+      swallowed.insert(-1)
+      return true
+    case .leftMouseUp: return swallowed.remove(-1) != nil
+    default: return false
+    }
+  }
+
+  // MARK: Session
+
+  private func begin() {
+    guard session == nil, let window = Self.frontWindow(), let frame = Self.frame(of: window) else { return }
+    let mouse = NSEvent.mouseLocation
+    let screen = NSScreen.screens.first { $0.frame.intersects(frame) && $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) }
+    guard let screen = screen ?? NSScreen.main else { return }
+    session = Session(window: window, frame: frame, origin: mouse, screen: screen)
+    choice = nil
+    began = Date()
+    var last = mouse
+    let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, let session = self.session else { return }
+        // A brief tap of the key shouldn't flash anything.
+        if self.showDial && self.dial == nil && Date().timeIntervalSince(self.began) > 0.15 { self.showDialPanel() }
+        let now = NSEvent.mouseLocation
+        guard now != last else { return }
+        last = now
+        let delta = CGSize(width: now.x - session.origin.x, height: now.y - session.origin.y)
+        if let action = WindowAction.toward(delta), action != self.choice { self.choose(action, repeated: false) }
+      }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    tracking = timer
+  }
+
+  private func choose(_ action: WindowAction, repeated: Bool) {
+    guard var next = session else { return }
+    next.step = repeated && choice == action ? next.step + 1 : 0
+    session = next
+    choice = action
+    if showPreview { showPreviewPanel() }
+    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+  }
+
+  private var target: CGRect? {
+    guard let session, let choice else { return nil }
+    return choice.frame(
+      in: session.screen.visibleFrame, window: session.frame.size, gap: CGFloat(gap), step: session.step)
+  }
+
+  private func restore() {
+    guard let session, let index = originals.firstIndex(where: { CFEqual($0.window, session.window) }) else {
+      return end(apply: false)
+    }
+    Self.set(originals.remove(at: index).frame, of: session.window)
+    end(apply: false)
+  }
+
+  private func end(apply: Bool) {
+    if apply, let session, let target {
+      if !originals.contains(where: { CFEqual($0.window, session.window) }) {
+        originals.append((session.window, session.frame))
+        if originals.count > 50 { originals.removeFirst() }
+      }
+      Self.set(target, of: session.window)
+    }
+    session = nil
+    choice = nil
+    tracking?.invalidate()
+    tracking = nil
+    dial?.orderOut(nil)
+    dial = nil
+    preview?.orderOut(nil)
+    preview = nil
+  }
+
+  // MARK: Panels
+
+  private func showDialPanel() {
+    guard let origin = session?.origin else { return }
+    let side: CGFloat = 140
+    let panel = overlay(CGRect(x: origin.x - side / 2, y: origin.y - side / 2, width: side, height: side))
+    panel.contentView = NSHostingView(rootView: WindowDial(controller: self))
+    panel.orderFrontRegardless()
+    dial = panel
+  }
+
+  private func showPreviewPanel() {
+    guard let target else { return }
+    if preview == nil {
+      let panel = overlay(target)
+      panel.contentView = NSHostingView(rootView: WindowPreview())
+      panel.orderFrontRegardless()
+      preview = panel
+      dial?.orderFrontRegardless()
+    } else {
+      preview?.setFrame(target, display: true, animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    }
+  }
+
+  private func overlay(_ frame: CGRect) -> Panel {
+    let panel = Panel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.hasShadow = false
+    panel.ignoresMouseEvents = true
+    panel.level = .popUpMenu
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    panel.hidesOnDeactivate = false
+    panel.isReleasedWhenClosed = false
+    return panel
+  }
+
+  // MARK: Accessibility
+
+  static func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+    var value: CFTypeRef?
+    return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
+  }
+
+  private static func frontWindow() -> AXUIElement? {
+    guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+    let element = AXUIElementCreateApplication(app.processIdentifier)
+    // An app that has stopped responding must not stall key presses.
+    AXUIElementSetMessagingTimeout(element, 0.25)
+    guard let window = value(element, kAXFocusedWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID()
+    else { return nil }
+    return (window as! AXUIElement)
+  }
+
+  /// Accessibility measures from the top of the main screen; AppKit from its bottom.
+  nonisolated static func flipped(_ rect: CGRect, mainHeight: CGFloat) -> CGRect {
+    CGRect(x: rect.minX, y: mainHeight - rect.maxY, width: rect.width, height: rect.height)
+  }
+
+  static func frame(of window: AXUIElement) -> CGRect? {
+    var origin = CGPoint.zero, size = CGSize.zero
+    guard let position = value(window, kAXPositionAttribute), let extent = value(window, kAXSizeAttribute),
+      AXValueGetValue(position as! AXValue, .cgPoint, &origin), AXValueGetValue(extent as! AXValue, .cgSize, &size),
+      let main = NSScreen.screens.first
+    else { return nil }
+    return flipped(CGRect(origin: origin, size: size), mainHeight: main.frame.height)
+  }
+
+  static func set(_ frame: CGRect, of window: AXUIElement) {
+    guard let main = NSScreen.screens.first else { return }
+    var rect = flipped(frame, mainHeight: main.frame.height)
+    guard let position = AXValueCreate(.cgPoint, &rect.origin), let size = AXValueCreate(.cgSize, &rect.size)
+    else { return }
+    // Size first, so the move isn't limited by the old size; again in case the screen clipped it.
+    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, size)
+    AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
+    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, size)
+  }
+}

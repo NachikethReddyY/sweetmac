@@ -68,11 +68,19 @@ Notes are stored locally in `~/.sweet/notes/notes.sqlite` without app-level encr
 
 ## Reminders
 
-Choose **Discover → Reminders → Get**. Press **⌃⌥R** to bring up the widget, drag the three bars to set the minutes, choose Task or Reminder with the round icon, type and press Return. Click the minutes to type a value up to 999. The widget leaves once the timer is set; turn on **Keep widget on screen** to leave it there, with a countdown ring per timer.
+Choose **Discover → Reminders → Get**. Press **⌃⌥R** to bring up the widget, drag the three bars to set the minutes, choose Task or Reminder with the round icon or the up and down arrows, type and press Return. Click the minutes to type a value up to 999. The widget leaves once the timer is set; turn on **Keep widget on screen** to leave it there, with a countdown ring per timer.
 
 While a timer runs, the menu bar icon becomes a capsule showing the countdown beside the S. Click it for the quick actions panel, and choose **Timers** there to see or add them. Click a timer to delete it. When a timer ends, Sweetmac shows a full-screen alert or a small banner with a sound. Finished and deleted timers appear in History.
 
 Turn on **Sync with Apple Reminders** to get alerts on an iPhone or Apple Watch through iCloud. Timers are saved in `~/.sweet/reminders`. Alerts on this Mac need Sweetmac running; a timer that ended while it was closed or asleep alerts when it returns.
+
+## Focus
+
+Choose **Discover → Focus → Get**. Press **⌃⌥F** to start or pause a session, or use the timer in the quick actions panel. Focus lasts 25 minutes, followed by a 5 minute break, with a 15 minute break after every fourth session. Change these in Focus settings. You can add five minutes, skip a phase or start it over. A running session counts down in the menu bar, ahead of any reminder. When a phase ends, Sweetmac shows a banner or a full-screen alert with a sound. Breaks start on their own unless you turn that off.
+
+Turn on **Blocking** to hide chosen apps and cover chosen websites while a session runs. Websites work in Safari, Chrome, Arc, Brave, Edge, Vivaldi and Opera. macOS asks you to let Sweetmac control each browser so it can read the front tab’s address. This is a nudge rather than a lock: pausing the session lifts it.
+
+**Progress** shows time focused, sessions and your streak for up to a year. History is stored in `~/.sweet/focus`. Sessions need Sweetmac running.
 
 ## Converter
 
@@ -92,16 +100,70 @@ Choose **Discover → Hyper Key → Get** and allow Accessibility. Hold Caps Loc
 
 Sweetmac maps the chosen key to F18 with the macOS keyboard mapping that `hidutil` uses, and keeps mappings made by other tools. The key returns to normal when Sweetmac quits. If Sweetmac is force quit, reopen it or restart the Mac to restore the key. Key presses are changed in memory and never stored. Password fields block it.
 
+## Clean Keyboard
+
+Choose **Discover → Clean Keyboard → Get** and allow Accessibility. Click **Lock Keyboard**, or **Clean Keys** in the quick actions panel. Typing, shortcuts and media keys do nothing until you hold **Hold to Unlock**, or after two minutes (1 to 10 in settings). Sleeping the Mac also unlocks it. Turn on the black screen to wipe the display too. The pointer keeps working, and the power and Touch ID button can’t be locked.
+
+## Notch
+
+Choose **Discover → Notch → Get**. Point at the camera notch to open it, or see a pill at the top of a display without one while something is happening. It shows what Music or Spotify is playing with artwork and controls, the running Focus or reminder countdown, volume changes, and charging or low battery. Swipe sideways with two fingers on the open notch to change tracks. Turn on **Show upcoming events** to see your next two calendar events. **Take over the volume keys** hides the macOS volume pop-up and needs Accessibility access.
+
+macOS asks to let Sweetmac control each player. Spotify artwork is downloaded from the address Spotify gives. Other players and browser video aren’t shown.
+
+## Window Snap
+
+Choose **Discover → Window Snap → Get** and allow Accessibility. Hold **Right Option**, move the pointer toward an edge or corner and let go to place the front window there. Click while holding to maximize or center. With the key held, arrows give halves (press again for two thirds, then one third), **U I J K** quarters, **D F G** thirds, **Return** maximizes, **M** almost maximizes, **C** centers, **Z** puts the window back and **Esc** cancels. Change the trigger key, spacing, dial and preview in its settings. Some apps limit how small or large their windows can be.
+
+## Float
+
+Choose **Discover → Float → Get** and allow Screen Recording. Press **⌃⌥P** to float the front window above everything, and again to close it. **⌃⌥⇧P** lets you drag over just a part. Drag a picture to move it and its edges to resize. Double-click it to go to its window. Pinch or ⌘-scroll to zoom, scroll to move around and press **0** for the whole window. **Space** pauses, **⌫** closes and **D** plays a sound once the window has been still for 10 seconds and again when it changes. Right-click for the frame rate. Turn on click-through to let a picture fade under the pointer.
+
+Pictures are live views and are never saved. Some apps stop drawing while hidden or minimized, which freezes their picture.
+
+## Orbit
+
+Choose **Discover → Orbit → Get**. Press **⌃⌥O**, or shake the pointer while dragging files, and your destinations appear around it. Click one (or press **1–9**) to open it. Drop files on a folder to move them there, holding **⌥** to copy; on an app to open them; on a script or a Shortcut to run it with them; or on AirDrop or the Trash. **⌘-click** a destination to paste the clipboard into it. Moves, copies and pastes into a folder can be undone from the notice that follows, and nothing is ever written over.
+
+Drop files in the middle to hold them, then drag them all out together. The hold keeps references and survives a restart. Pin up to 12 folders, apps, files, scripts and Shortcuts in its settings, where you can also reorder them, choose icons, a matte or glass style, the size and how readily a shake counts. Pasting text or a picture into an app needs Accessibility.
+
+## Video Downloader
+
+Choose **Discover → Video Downloader → Get**. [yt-dlp](https://github.com/yt-dlp/yt-dlp) comes inside the app. Paste a link to see its thumbnail and title, pick **Best**, **1080p**, **720p** or **Audio only** and press **Download**. YouTube and the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) knows work. With a YouTube link copied, **Get Video** in the menu panel starts it at once. Full resolution needs `ffmpeg`, and YouTube needs `deno` or `node`; both can come from Homebrew.
+
+Download only videos that are yours or that you have permission to keep. YouTube’s terms don’t allow downloading without permission.
+
 ## Dock Shelf
 
-Choose **Discover → Dock Shelf → Get**. A shelf appears on each side of the Dock. By default the left one holds files and the right one shows live system stats beside your downloads.
+Choose **Discover → Dock Shelf → Get**. A shelf appears on each side of the Dock. The shelves are as tall as the Dock and resize with it, scaling what is on them. With Dock magnification on, icons you point at on a shelf rise out of the glass the same way. Each widget sits on its own section of glass, with a clock, the system monitor and desktops left of the Dock, and a player and files right of it; right-click a shelf to add or remove one, such as Quick Actions.
 
-Drop files on the shelf and drag them out later, including a new screenshot’s floating preview. A picture that arrives without a file, such as one from a web page, is saved in `~/.sweet/dockshelf`. Click to select, **⌘-click** to select several and double-click to open. Right-click a file to show it in Finder, copy it or remove it. The shelf keeps references, so removing an item never deletes the file. macOS may ask for access to your Desktop and Downloads folders.
+The player shows what macOS itself has as playing, the same as Control Center, so it names the right video from any browser or app and knows when it is paused. Click the artwork or title to go to the app or browser tab it plays in. It appears when something plays, stays for five minutes after it stops, and closes at once with its **×**. For a video, the side buttons move ten seconds back or forward. Spotify and Music are listed beside it, to pick one and press play without opening it. With **Allow JavaScript from Apple Events** switched on in a browser, its other media tabs are listed too.
+
+**Desktops** sit just left of the Dock as icons. Point at one to see its name, apps and shortcut. Click one to switch: the apps showing now are remembered on the desktop you leave, and the ones remembered for the other come back. **+** adds an empty one. To move an app, have it in front, then right-click the desktop it belongs on and choose **Move … to …**, or use **Add App…** to put one there without opening it. The same menu renames a desktop, changes its icon or removes it. These are Sweetmac’s own, not macOS Spaces, and they move whole apps, so all of an app’s windows go together.
+
+Turn on **Show Notifications on the Shelf** for a desktop, say one for chat apps, and their notifications appear in a bubble above the shelf instead of macOS’s corner, with **Open**, **Snooze** and dismiss, and a badge on the desktop’s icon. macOS offers no way to hand notifications over, so Sweetmac reads each banner as it appears and closes it, which also takes it out of Notification Center. The banner may flash briefly first. You can’t reply from the bubble, **Open** brings up the app rather than the exact message, and what is held is forgotten when Sweetmac quits. It needs Accessibility and banners allowed for those apps in macOS.
+
+The button beside the desktops turns **tiling** on. Right-click it to pick a layout: **Main and Stack**, **Scrolling Columns**, where each window keeps its width on a strip that scrolls to the focused one, or **Grid**. Turning it off puts windows back where they were. It needs Accessibility.
+
+| Keys | |
+| --- | --- |
+| ⌃⌥1–6 | Go to a desktop |
+| ⌃⌥⇧1–6 | Move the front app to a desktop |
+| ⌃⌥Tab | Go back to the last desktop |
+| ⌃⌥T | Tiling on or off |
+| ⌃⌥← → | Focus the window to the left or right |
+| ⌃⌥⇧← → | Move the window left or right |
+| ⌃⌥− = | Narrow or widen a column |
+
+**Live Activities** appears only while something is under way: a focus session, a reminder timer, a video download, or a calendar event starting within the hour. Click one to pause or start the focus session, show the timer, open Video Downloader or open Calendar. Events show only if Sweetmac already has calendar access; the shelf never asks.
+
+An empty File Shelf is just its icon, and widens with what you put on it.
+
+Drop files on the shelf and drag them out later, including a new screenshot’s floating preview. A picture that arrives without a file, such as one from a web page, is saved in `~/.sweet/dockshelf`. Click to select, **⌘-click** to select several and double-click to open. Right-click a file for Open With, Quick Look, Get Info, Rename, Duplicate, Compress, Share, Move to Trash and more. The shelf keeps references, so removing an item never deletes the file. macOS may ask for access to your Desktop and Downloads folders.
 
 Choose what each side shows on the Dock Shelf page, or right-click a shelf and choose **Customize Dock Shelf…**. Widgets can be reordered, moved across or removed:
 
 - **File Shelf**, **Screenshots**, **Downloads** or any **Folder**.
-- **System Monitor** in a compact group. One ring shows CPU on top, GPU below and memory inside; another shows battery on top and disk below. Chip temperature, swap when in use and network speed sit beside them. Choose the figures you want. Rings stay white until a figure is high (yellow) or heavy (red), and the battery turns green when plugged in, with the menu bar’s bolt even while macOS is holding the charge. Text is white or black to suit your wallpaper. Click any of them to open a panel with CPU, GPU, Memory, Network, Disk and Battery tabs showing the apps behind each. The readings follow [Stats](https://github.com/exelban/stats); temperature uses an undocumented macOS sensor interface.
+- **System Monitor**, with CPU, GPU, memory, battery, disk, chip temperature and network speed, each named above its value, with a small graph of where it has been. Text keeps the same size on screen however small the Dock is. Choose the figures you want. Bars stay plain until a figure is high (yellow) or heavy (red), and the battery turns green when plugged in. Every piece has light text on the same shaded glass, shaded more over a bright wallpaper so it stays readable. Click a figure to open a panel showing the apps behind it. The readings follow [Stats](https://github.com/exelban/stats); temperature uses an undocumented macOS sensor interface.
 - **Life Stats** for year, month, week and day progress, plus age and life progress if you add your birthday.
 - **Command** to show the first four lines of any zsh command, run on a schedule with your account’s access. A command that takes over 10 seconds is stopped.
 
@@ -110,6 +172,8 @@ Allow Accessibility so Sweetmac can measure the Dock and shrink the shelves as i
 To build a new kind of widget, add a case to `DockWidgetKind` in `Sources/Sweetmac/DockShelf/DockConfig.swift` and draw it in `DockWidgetView` in `DockShelfView.swift`.
 
 ## Mac Care and Glance
+
+**Mac Care → Storage → Map** draws the chosen folder as a treemap, with each file sized by the space it takes, including hidden files. Color it by folder, type or age. Click a tile to see its path, open it, show it in Finder or move it to Trash, and double-click to go into its folder. Files under 256 KB are grouped.
 
 Open Mac Care → Storage → Startup Disk for a read-only summary of logical file sizes. Settings links to the optional Full Disk Access permission, which applies to the entire app. Folder scans provide separate review and Trash actions.
 

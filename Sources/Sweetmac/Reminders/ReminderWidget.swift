@@ -272,8 +272,7 @@ struct ReminderWidget: View {
     return HStack(spacing: 8) {
       HStack(spacing: 7) {
         Button {
-          withAnimation(spring) { model.kind = task ? .reminder : .task }
-          controller.perform(.alignment)
+          switchKind()
           focus = .title
         } label: {
           Image(systemName: model.kind.symbol).font(.system(size: 14))
@@ -299,10 +298,19 @@ struct ReminderWidget: View {
         TextField("", text: $model.title)
           .textFieldStyle(.plain).focused($focus, equals: .title)
           .onSubmit(create).accessibilityLabel(model.kind.rawValue)
+          .onKeyPress(keys: [.upArrow, .downArrow]) { _ in
+            switchKind()
+            return .handled
+          }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
     }
     .padding(.leading, 4).padding(.trailing, 12)
+  }
+
+  private func switchKind() {
+    withAnimation(spring) { model.kind = model.kind == .task ? .reminder : .task }
+    controller.perform(.alignment)
   }
 
   private func create() {

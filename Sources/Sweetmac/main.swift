@@ -29,7 +29,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private var menuObserver: AnyCancellable?
   @MainActor fileprivate(set) lazy var menuPanel = MenuPanel(app: self)
   private var pasteTarget: PasteTarget?
-  var hotKey: EventHotKeyRef?
   var lastChange = NSPasteboard.general.changeCount
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -74,10 +73,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // A shortcut must not leave the quick actions panel open over its result or in a capture.
         MainActor.assumeIsolated { delegate.menuPanel.close() }
         switch key.id {
+        case DesktopShortcuts.ids:
+          let id = key.id
+          MainActor.assumeIsolated { DesktopShortcuts.shared.handle(id) }
         case 1: delegate.toggle()
         case 2: MainActor.assumeIsolated { delegate.toggleNotes() }
         case RemindersController.hotKeyID:
           MainActor.assumeIsolated { RemindersController.shared.toggleWidget() }
+        case FloatController.hotKeyIDs[0]:
+          MainActor.assumeIsolated { FloatController.shared.floatFront() }
+        case FloatController.hotKeyIDs[1]:
+          MainActor.assumeIsolated { FloatController.shared.floatRegion() }
+        case OrbitController.hotKeyID:
+          MainActor.assumeIsolated { OrbitController.shared.toggle() }
+        case FocusController.hotKeyID:
+          MainActor.assumeIsolated { FocusController.shared.toggle() }
         default:
           guard let command = ShotCommand(hotKeyID: key.id) else { return OSStatus(eventNotHandledErr) }
           MainActor.assumeIsolated {
@@ -98,21 +108,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     RemindersController.shared.openPage = { [weak self] in self?.suite.open(.reminders) }
     RemindersController.shared.observe()
     RemindersController.shared.closeMenu = { [weak self] in self?.menuPanel.close() }
-    menuObserver = RemindersController.shared.$menuTitle.sink { [weak self] time in
-      self?.status.button?.image = Brand.menuPill(time: time)
-    }
+    FocusController.shared.observe()
+    NotchController.shared.observe()
+    FloatController.shared.observe()
+    OrbitController.shared.observe()
+    VideoController.shared.observe()
+    WindowController.shared.observe()
+    // A running focus session takes the menu bar; otherwise the next reminder does.
+    menuObserver = FocusController.shared.$menuTitle
+      .combineLatest(RemindersController.shared.$menuTitle)
+      .sink { [weak self] focus, reminder in
+        self?.status.button?.image = Brand.menuPill(time: focus ?? reminder, focusing: focus != nil)
+      }
     CaptureShelf.shared.pastesOnReturn = { [history] in history.pasteOnReturn }
     ScreenshotController.shared.openPage = { [weak self] in self?.suite.open(.screenshot) }
     storeObserver = UtilityStore.shared.clipboardEnabled.sink { [weak self] enabled in
-      self?.configureClipboard(enabled:enabled)
+      MainActor.assumeIsolated { self?.configureClipboard(enabled:enabled) }
     }
     openSuite()
   }
 
-  private func configureClipboard(enabled: Bool) {
+  @MainActor private func configureClipboard(enabled: Bool) {
     captureTimer?.invalidate()
     captureTimer = nil
-    if let hotKey { UnregisterEventHotKey(hotKey); self.hotKey = nil }
+    ClipboardShortcut.shared.setEnabled(false)
     history.setActive(enabled)
     guard enabled else {
       panel.orderOut(nil)
@@ -121,11 +140,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       return
     }
     lastChange = NSPasteboard.general.changeCount
-    let result = RegisterEventHotKey(
-      UInt32(kVK_ANSI_V), UInt32(cmdKey | shiftKey),
-      EventHotKeyID(signature: 0x5357_4D43, id: 1),
-      GetApplicationEventTarget(), 0, &hotKey)
-    status.button?.toolTip = result == noErr ? "Open Sweetmac · Right-click for options" : "Shortcut unavailable · Right-click for Clipboard"
+    let claimed = ClipboardShortcut.shared.setEnabled(true)
+    status.button?.toolTip = claimed ? "Open Sweetmac · Right-click for options" : "Shortcut unavailable · Right-click for Clipboard"
     captureTimer = Timer.scheduledTimer(withTimeInterval:0.45,repeats:true) { [weak self] _ in self?.poll() }
   }
 
@@ -255,6 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     NotesController.shared.terminate()
     ShotOptimizer.shared.clean()
     HyperController.shared.terminate()
+    CleaningController.shared.stop()
   }
 
   @MainActor @objc func shotAction(_ sender: NSMenuItem) {
@@ -292,6 +309,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     panel.orderOut(nil)
     RemindersController.shared.newReminder()
   }
+
+  @MainActor @objc func toggleFocus() { FocusController.shared.toggle() }
 
   @MainActor @objc func openCare() {
     panel.orderOut(nil)
@@ -335,6 +354,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         action("Optimize Images & Videos", 5)
       }
       if store.isEnabled(.reminders) { item("New Reminder", #selector(newReminder)) }
+      if store.isEnabled(.focus) {
+        item(FocusController.shared.store.clock.running ? "Pause Focus" : "Start Focus", #selector(toggleFocus))
+      }
       if store.isEnabled(.notes) { item("Quick Note", #selector(showNotes)) }
       if store.isInstalled(.care) { item("Mac Care",#selector(openCare)) }
       if store.isInstalled(.clipboard) {

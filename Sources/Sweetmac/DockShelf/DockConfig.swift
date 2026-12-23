@@ -4,7 +4,9 @@ import Combine
 /// The kinds of widget a shelf can hold. To add one: add a case here, then draw it in
 /// `DockWidgetView`. Its options, if any, go in `DockWidgetRow` in the settings.
 enum DockWidgetKind: String, Codable, CaseIterable, Identifiable {
-  case files, screenshots, downloads, folder, system, life, command
+  case files, screenshots, downloads, folder, system, life, command, clock, music, actions, activities
+  /// Saved layouts know this one by its first name.
+  case desktops = "modes"
   var id: Self { self }
 
   var title: String {
@@ -16,6 +18,11 @@ enum DockWidgetKind: String, Codable, CaseIterable, Identifiable {
     case .system: "System Monitor"
     case .life: "Life Stats"
     case .command: "Command"
+    case .clock: "Clock"
+    case .music: "Player"
+    case .actions: "Quick Actions"
+    case .activities: "Live Activities"
+    case .desktops: "Desktops & Tiling"
     }
   }
 
@@ -28,6 +35,11 @@ enum DockWidgetKind: String, Codable, CaseIterable, Identifiable {
     case .system: "gauge.with.dots.needle.50percent"
     case .life: "hourglass"
     case .command: "terminal"
+    case .clock: "clock.fill"
+    case .music: "music.note"
+    case .actions: "bolt.circle"
+    case .activities: "waveform.path.ecg"
+    case .desktops: "rectangle.3.group"
     }
   }
 }
@@ -46,12 +58,21 @@ struct DockWidget: Codable, Identifiable, Equatable {
 enum DockSide: String, CaseIterable { case left, right }
 
 struct DockConfig: Codable, Equatable {
-  var left = [DockWidget(kind: .files)]
-  var right = [DockWidget(kind: .system), DockWidget(kind: .downloads)]
+  /// The essentials sit left of the Dock and everything to do with files sits right of it.
+  var left = [
+    DockWidget(kind: .clock), DockWidget(kind: .system), DockWidget(kind: .activities), DockWidget(kind: .desktops),
+  ]
+  var right = [DockWidget(kind: .music), DockWidget(kind: .files), DockWidget(kind: .downloads)]
   var birthday: Date?
   var lifeYears = 80
   /// Extra room beside the Dock, for when its width is estimated too narrow.
   var gap = 8.0
+  /// Each widget on its own piece of glass. Nil, as in older layouts, means yes.
+  var separate: Bool?
+
+  var hasPlayer: Bool { (left + right).contains { $0.kind == .music } }
+  var hasDesktops: Bool { (left + right).contains { $0.kind == .desktops } }
+  var hasActivities: Bool { (left + right).contains { $0.kind == .activities } }
 
   subscript(side: DockSide) -> [DockWidget] {
     get { side == .left ? left : right }
@@ -114,6 +135,89 @@ final class DockShelfStore: ObservableObject {
   func clear() {
     bookmarks = []
     save()
+  }
+
+  /// Moves a layout saved before to files on the right and the essentials on the left, once.
+  func arrange() {
+    let done = "dockShelf.arranged.v2"
+    guard !defaults.bool(forKey: done) else { return }
+    defaults.set(true, forKey: done)
+    let files: Set<DockWidgetKind> = [.files, .screenshots, .downloads, .folder]
+    let all = config.left + config.right
+    var essentials = all.filter { !files.contains($0.kind) }
+    if !essentials.contains(where: { $0.kind == .music }) { essentials.append(DockWidget(kind: .music)) }
+    var next = config
+    next.left = essentials
+    next.right = all.filter { files.contains($0.kind) }
+    config = next
+  }
+
+  /// Adds the clock and Live Activities to a layout saved before they existed, once.
+  func addExtras() {
+    let done = "dockShelf.extras.v1"
+    guard !defaults.bool(forKey: done) else { return }
+    defaults.set(true, forKey: done)
+    let present = Set((config.left + config.right).map(\.kind))
+    var next = config
+    let lead: [DockWidgetKind] = [.clock]
+    next.left.insert(contentsOf: lead.filter { !present.contains($0) }.map { DockWidget(kind: $0) }, at: 0)
+    if !present.contains(.activities) {
+      let index = next.left.firstIndex { $0.kind == .music } ?? next.left.endIndex
+      next.left.insert(DockWidget(kind: .activities), at: index)
+    }
+    config = next
+  }
+
+  /// Puts the desktops beside the Dock on a shelf saved before there were any, once. It goes on the right,
+  /// where the lists of files have room to give.
+  func addDesktops() {
+    let done = "dockShelf.modes.v1"
+    guard !defaults.bool(forKey: done) else { return }
+    defaults.set(true, forKey: done)
+    guard !config.hasDesktops else { return }
+    config.right.insert(DockWidget(kind: .desktops), at: 0)
+  }
+
+  /// Takes off the Quick Actions that were added by default, once. They repeated the menu bar.
+  func dropActions() {
+    let done = "dockShelf.noActions.v1"
+    guard !defaults.bool(forKey: done) else { return }
+    defaults.set(true, forKey: done)
+    var next = config
+    next.left.removeAll { $0.kind == .actions }
+    next.right.removeAll { $0.kind == .actions }
+    config = next
+  }
+
+  /// Moves the player to the right of the Dock, beside the desktops, once.
+  func movePlayer() {
+    let done = "dockShelf.playerRight.v1"
+    guard !defaults.bool(forKey: done) else { return }
+    defaults.set(true, forKey: done)
+    guard let player = config.left.first(where: { $0.kind == .music }) else { return }
+    var next = config
+    next.left.removeAll { $0.kind == .music }
+    let after = next.right.firstIndex { $0.kind == .desktops }.map { $0 + 1 } ?? 0
+    next.right.insert(player, at: after)
+    config = next
+  }
+
+  /// Puts the desktops left of the Dock and the player right of it, once.
+  func swapSides() {
+    let done = "dockShelf.sides.v1"
+    guard !defaults.bool(forKey: done) else { return }
+    defaults.set(true, forKey: done)
+    var next = config
+    if let desktops = (next.left + next.right).first(where: { $0.kind == .desktops }) {
+      next.left.removeAll { $0.kind == .desktops }
+      next.right.removeAll { $0.kind == .desktops }
+      next.left.append(desktops)
+    }
+    if let player = next.left.first(where: { $0.kind == .music }) {
+      next.left.removeAll { $0.kind == .music }
+      next.right.insert(player, at: 0)
+    }
+    config = next
   }
 
   private func save() {

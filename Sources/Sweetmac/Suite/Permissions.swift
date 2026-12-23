@@ -48,8 +48,8 @@ enum Permission: String, CaseIterable, Identifiable {
   /// The utilities that stop working without it.
   var tools: [SuitePage] {
     switch self {
-    case .screen: [.screenshot]
-    case .accessibility: [.hyperkey]
+    case .screen: [.screenshot, .float]
+    case .accessibility: [.hyperkey, .cleaning, .windows]
     case .microphone, .camera, .reminders, .disk: []
     }
   }

@@ -2,9 +2,26 @@ import AppKit
 
 enum Brand {
   /// The menu bar item: the S alone, or in a dark capsule beside the time while a timer runs.
-  static func menuPill(time: String?) -> NSImage {
+  /// A diamond with soft corners, so a running focus session is told apart from a reminder.
+  static func diamond(in rect: NSRect) -> NSBezierPath {
+    let side = min(rect.width, rect.height) * 0.62
+    let path = NSBezierPath(
+      roundedRect: NSRect(x: -side / 2, y: -side / 2, width: side, height: side), xRadius: side * 0.22,
+      yRadius: side * 0.22)
+    var turn = AffineTransform(translationByX: rect.midX, byY: rect.midY)
+    turn.rotate(byDegrees: 45)
+    path.transform(using: turn)
+    return path
+  }
+
+  static func menuPill(time: String?, focusing: Bool = false) -> NSImage {
     guard let time else { return menuIcon() }
     let mark = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
+      if focusing {
+        NSColor.white.setFill()
+        diamond(in: rect).fill()
+        return true
+      }
       menuIcon().draw(in: rect)
       NSColor.white.set()
       rect.fill(using: .sourceAtop)
@@ -23,7 +40,7 @@ enum Brand {
       text.draw(at: NSPoint(x: 32, y: (22 - text.size(withAttributes: font).height) / 2), withAttributes: font)
       return true
     }
-    image.accessibilityDescription = "Sweetmac, next timer in \(time)"
+    image.accessibilityDescription = focusing ? "Sweetmac, focusing, \(time) left" : "Sweetmac, next timer in \(time)"
     return image
   }
 

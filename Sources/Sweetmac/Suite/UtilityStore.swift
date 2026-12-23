@@ -33,6 +33,13 @@ final class UtilityStore: ObservableObject {
     case .hyperkey: return "hyperkey"
     case .reminders: return "reminders"
     case .care: return "care"
+    case .orbit: return "orbit"
+    case .video: return "video"
+    case .float: return "float"
+    case .windows: return "windows"
+    case .notch: return "notch"
+    case .cleaning: return "cleaning"
+    case .focus: return "focus"
     case .general, .library, .permissions: return nil
     }
   }

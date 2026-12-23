@@ -14,6 +14,8 @@ struct FileDrag: NSViewRepresentable {
   var picture: (() -> NSImage)?
   /// A shelf that stays beside the Dock must not hide when something is dragged out of it.
   var keepsWindow = false
+  /// Shown on a right-click, in place of any menu underneath.
+  var menu: (() -> NSMenu)?
 
   func makeNSView(context: Context) -> Source { Source() }
   func updateNSView(_ view: Source, context: Context) { view.drag = self }
@@ -37,8 +39,10 @@ struct FileDrag: NSViewRepresentable {
     private var start: NSPoint?
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-      guard NSApp.currentEvent?.type != .rightMouseDown,
-            NSApp.currentEvent?.modifierFlags.contains(.control) != true else { return nil }
+      if drag?.menu == nil {
+        guard NSApp.currentEvent?.type != .rightMouseDown,
+              NSApp.currentEvent?.modifierFlags.contains(.control) != true else { return nil }
+      }
       return super.hitTest(point)
     }
 
@@ -48,9 +52,12 @@ struct FileDrag: NSViewRepresentable {
     private var outside = false
     private var exports: [ImageExport] = []
 
+    override func menu(for event: NSEvent) -> NSMenu? { drag?.menu?() }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
+      if drag?.menu != nil && event.modifierFlags.contains(.control) { return super.mouseDown(with: event) }
       start = event.locationInWindow
       if event.clickCount == 2 {
         start = nil

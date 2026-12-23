@@ -49,7 +49,7 @@ private struct ReminderComposer: View {
         Text("min").foregroundStyle(.secondary)
       }.textFieldStyle(.roundedBorder).labelsHidden()
       HStack(spacing: 6) {
-        ForEach([5, 15, 25, 60], id: \.self) { value in
+        ForEach([5, 10, 15, 25], id: \.self) { value in
           Button("\(value)") { minutes = String(value) }
             .accessibilityLabel("\(value) minutes")
         }
@@ -197,10 +197,15 @@ private struct ReminderSettings: View {
           ForEach(RemindersController.sounds, id: \.self) { Text($0).tag($0) }
         }.onChange(of: controller.sound) { _, name in NSSound(named: name)?.play() }
         Toggle("Sound and haptics while setting the time", isOn: $controller.feedback)
+        Picker("Snooze for", selection: $controller.snoozeMinutes) {
+          ForEach(RemindersController.snoozeChoices, id: \.self) { Text("\($0) min").tag($0) }
+        }
       }
       Section {
         Toggle("Keep widget on screen", isOn: $controller.showWidget)
-        LabeledContent("New timer on screen") { ReminderShortcutField(controller: controller) }
+        LabeledContent("New timer on screen") {
+          KeyRecorder(label: controller.shortcut.label, register: controller.register)
+        }
         if let problem = controller.shortcutProblem { Text(problem).foregroundStyle(.red) }
         LabeledContent("Position") { Button("Reset") { controller.resetPosition() } }
       } header: {
@@ -222,12 +227,14 @@ private struct ReminderSettings: View {
   }
 }
 
-private struct ReminderShortcutField: View {
-  @ObservedObject var controller: RemindersController
+/// Click, then press the keys to use.
+struct KeyRecorder: View {
+  let label: String
+  let register: (NoteShortcut) -> Void
   @State private var monitor: Any?
 
   var body: some View {
-    Button(monitor == nil ? controller.shortcut.label : "Press shortcut…") {
+    Button(monitor == nil ? label : "Press shortcut…") {
       if monitor == nil { record() } else { stop() }
     }
     .secondaryAction().help("Click, then press a shortcut. Escape cancels.")
@@ -236,13 +243,13 @@ private struct ReminderShortcutField: View {
   }
 
   private func record() {
-    controller.suspendShortcut()
+    ShortcutKeys.suspend()
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
       if event.keyCode == 53 {
         stop()
       } else if let key = NoteShortcut.from(event) {
         stop()
-        controller.register(key)
+        register(key)
       } else {
         NSSound.beep()
       }
@@ -254,6 +261,6 @@ private struct ReminderShortcutField: View {
     guard let monitor else { return }
     NSEvent.removeMonitor(monitor)
     self.monitor = nil
-    controller.resumeShortcut()
+    ShortcutKeys.resume()
   }
 }

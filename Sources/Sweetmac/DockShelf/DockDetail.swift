@@ -4,7 +4,8 @@ import SwiftUI
 struct DockDetail: View {
   @State var tab: DockTab
   let close: () -> Void
-  @State private var readings: [SystemSampler.Reading] = []
+  @ObservedObject private var history = DockHistory.shared
+  private var readings: [SystemSampler.Reading] { history.readings }
   @State private var rows: [ProcessSampler.Row]?
   @State private var battery = ""
 
@@ -14,7 +15,7 @@ struct DockDetail: View {
       Picker("Figure", selection: $tab) {
         ForEach(DockTab.allCases) { Text($0.rawValue).tag($0) }
       }.pickerStyle(.segmented).labelsHidden()
-      Text(headline).font(.title3.weight(.semibold)).monospacedDigit()
+      card
       Text(note).font(.caption).foregroundStyle(.secondary)
       Divider()
       VStack(spacing: 6) {
@@ -43,14 +44,13 @@ struct DockDetail: View {
       }.controlSize(.small)
     }
     .padding(14)
-    .frame(width: 380, height: 340)
+    .frame(width: 380, height: 460)
     .background(.regularMaterial, in: shape)
     .overlay(shape.strokeBorder(.primary.opacity(0.1)))
     .environment(\.controlActiveState, .key)
     .task {
-      var sampler = SystemSampler()
+      if history.readings.isEmpty { history.sample() }
       while !Task.isCancelled {
-        readings = sampler.sample()
         battery = BatteryDetail.summary()
         try? await Task.sleep(for: .seconds(2))
       }
@@ -75,6 +75,46 @@ struct DockDetail: View {
         try? await Task.sleep(for: .seconds(found == nil ? 1 : 2))
       }
     }
+  }
+
+  private func share(_ metric: SystemMetric) -> Double {
+    readings.first { $0.metric == metric }?.fraction ?? 0
+  }
+
+  private func tint(_ metric: SystemMetric) -> Color {
+    readings.first { $0.metric == metric }.map { $0.level == .normal && !$0.pluggedIn ? .blue : $0.tint } ?? .blue
+  }
+
+  /// The figure for the tab, drawn as it is best read: over time, or as how full it is.
+  private var card: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack {
+        Text(tab.rawValue.uppercased()).font(.system(size: 11, weight: .semibold)).foregroundStyle(.blue)
+        Spacer()
+        Text(headline).font(.system(size: 12, weight: .medium)).monospacedDigit()
+      }
+      switch tab {
+      case .cpu, .gpu:
+        HistoryBars(
+          values: history.past[tab == .cpu ? .cpu : .gpu] ?? [], count: DockHistory.length, color: .blue)
+          .frame(height: 70)
+      case .network:
+        HistoryBars(values: history.past[.up] ?? [], count: DockHistory.length, top: nil, color: .pink)
+          .frame(height: 34)
+        HistoryBars(
+          values: history.past[.down] ?? [], count: DockHistory.length, top: nil, color: .blue, hanging: true)
+          .frame(height: 34)
+      case .memory, .disk, .battery:
+        let metric: SystemMetric = tab == .memory ? .memory : tab == .disk ? .disk : .battery
+        HStack {
+          Spacer()
+          RingGauge(value: value(metric), label: tab.rawValue, share: share(metric), color: tint(metric))
+          Spacer()
+        }
+      }
+    }
+    .padding(10)
+    .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
   }
 
   private func value(_ metric: SystemMetric) -> String {

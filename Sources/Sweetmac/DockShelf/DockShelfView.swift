@@ -1,62 +1,147 @@
 import QuickLookThumbnailing
 import SwiftUI
 
-/// Sets text to suit what is behind the glass.
+/// Light text, with a little shadow to lift it off the glass.
 private struct Toned: ViewModifier {
-  @ObservedObject var tone: DockTone
-
   func body(content: Content) -> some View {
-    content
-      .shadow(color: tone.dark ? .black.opacity(0.35) : .white.opacity(0.35), radius: 1.5)
-      .environment(\.colorScheme, tone.dark ? .dark : .light)
+    content.shadow(color: .black.opacity(0.4), radius: 1).environment(\.colorScheme, .dark)
   }
 }
 
 struct DockShelfView: View {
   let side: DockSide
   @ObservedObject var store: DockShelfStore
-  var tone = DockTone()
+  var hover = DockHover()
   let customize: () -> Void
 
-  static let cornerRadius: CGFloat = 22
+  private var separate: Bool { store.config.separate ?? true }
+  @ObservedObject private var utilities = UtilityStore.shared
+  @ObservedObject private var media = DockMedia.shared
+  @ObservedObject private var activities = DockActivities.shared
+  @ObservedObject private var desktops = DesktopController.shared
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: DockShelfView.cornerRadius, style: .continuous) }
-
-  private func monitorWidth(_ widget: DockWidget) -> CGFloat? {
-    guard widget.kind == .system else { return nil }
-    return SystemWidget.width(hidden: Set(widget.hiddenMetrics ?? [])) + 12
+  private func content(_ zoom: CGFloat) -> DockContent {
+    DockContent(
+      actions: DockAction.available(utilities).count, files: store.files.count,
+      activities: activities.items.count, desktops: DesktopsWidget.width(desktops, zoom: zoom), zoom: zoom)
   }
 
   var body: some View {
-    GeometryReader { space in
-      // The monitor shrinks to stay whole when the Dock squeezes its shelf.
-      let needed = store.config[side].compactMap { monitorWidth($0) }.reduce(0, +)
-      let scale = needed > 0 ? min(1, space.size.width / needed) : 1
-      HStack(spacing: 0) {
-        ForEach(store.config[side]) { widget in
-          if widget.id != store.config[side].first?.id { Divider().padding(.vertical, 10) }
-          if let width = monitorWidth(widget) {
-            DockWidgetView(widget: widget, store: store)
-              .padding(.horizontal, 6)
-              .frame(width: width, height: space.size.height)
-              .scaleEffect(scale)
-              .frame(width: width * scale)
+    DockShelfFace(hover: hover) { size in
+      // Everything is drawn for one height and scaled to the Dock's, as its icons are.
+      let zoom = max(0.01, size.height / DockGeometry.designHeight)
+      let widgets = DockLayout.shown(
+        store.config[side], playing: media.audible, active: !activities.items.isEmpty)
+      let compact = size.height < DockLayout.compactHeight
+      let sections = DockLayout.sections(
+        widgets, size: size, side: side, separate: separate, content: content(zoom))
+      ZStack(alignment: .topLeading) {
+        ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+          let shape = RoundedRectangle(
+            cornerRadius: DockGeometry.cornerRadius(height: size.height), style: .continuous)
+          Color.clear.modifier(DockBackground(shape: shape))
+            .contentShape(shape)
+            .contextMenu { shelfMenu }
+            .frame(width: section.width, height: size.height)
+            .offset(x: section.x)
+        }
+        Group {
+          if separate {
+            ZStack(alignment: .topLeading) {
+              ForEach(Array(zip(widgets, sections)), id: \.0.id) { widget, section in
+                slot(widget, width: section.width / zoom, compact: compact, zoom: zoom)
+                  .modifier(Toned())
+                  .contextMenu { shelfMenu(for: widget) }
+                  .offset(x: section.x / zoom)
+              }
+            }
           } else {
-            DockWidgetView(widget: widget, store: store)
-              .padding(.horizontal, 6)
-              .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-              .clipped()
+            joined(widgets, compact: compact, zoom: zoom).modifier(Toned())
           }
         }
+        .frame(width: size.width / zoom, height: DockGeometry.designHeight, alignment: .topLeading)
+        .scaleEffect(zoom, anchor: .topLeading)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .environment(\.dockCompact, compact)
+        .environment(\.dockZoom, zoom)
       }
-      .frame(width: space.size.width, height: space.size.height, alignment: .leading)
-      .clipped()
+      .animation(.spring(duration: 0.32, bounce: 0.12), value: media.audible)
+      .animation(.spring(duration: 0.32, bounce: 0.12), value: activities.items.count)
+      .animation(.spring(duration: 0.32, bounce: 0.12), value: store.files.count)
+      .animation(.spring(duration: 0.32, bounce: 0.12), value: content(1).desktops)
     }
-    .modifier(Toned(tone: tone))
-    .modifier(DockBackground(shape: shape))
-    .contentShape(shape)
-    .contextMenu { Button("Customize Dock Shelf…", action: customize) }
+    .environmentObject(hover)
     .environment(\.controlActiveState, .key)
+  }
+
+  @ViewBuilder private var shelfMenu: some View {
+    Menu("Add Section") {
+      ForEach(DockWidgetKind.allCases) { kind in
+        Button(kind.title, systemImage: kind.symbol) { store.config[side].append(DockWidget(kind: kind)) }
+      }
+    }
+    Button("Customize Dock Shelf…", action: customize)
+  }
+
+  @ViewBuilder private func shelfMenu(for widget: DockWidget) -> some View {
+    shelfMenu
+    Button("Remove \(widget.kind.title)") { store.config[side].removeAll { $0.id == widget.id } }
+  }
+
+  /// One widget in the room it is given. A sized one shrinks to stay whole.
+  @ViewBuilder private func slot(_ widget: DockWidget, width: CGFloat, compact: Bool, zoom: CGFloat) -> some View {
+    if let natural = DockLayout.natural(widget, content: content(zoom), compact: compact) {
+      DockWidgetView(widget: widget, store: store)
+        .padding(.horizontal, 6)
+        .frame(width: natural, height: DockGeometry.designHeight)
+        .scaleEffect(min(1, width / natural))
+        .frame(width: width, height: DockGeometry.designHeight)
+        .contentShape(Rectangle())
+    } else {
+      DockWidgetView(widget: widget, store: store)
+        .padding(.horizontal, 6)
+        .frame(width: width, height: DockGeometry.designHeight)
+        .modifier(SideClip())
+        .contentShape(Rectangle())
+    }
+  }
+
+  private func joined(_ widgets: [DockWidget], compact: Bool, zoom: CGFloat) -> some View {
+    GeometryReader { space in
+      let parts = DockLayout.sections(
+        widgets.map { DockLayout.natural($0, content: content(zoom), compact: compact) }, width: space.size.width, spacing: 1,
+        towardEnd: false)
+      ZStack(alignment: .topLeading) {
+        ForEach(Array(zip(widgets, parts).enumerated()), id: \.element.0.id) { index, pair in
+          if index > 0 {
+            Divider().frame(height: space.size.height - 20).offset(x: pair.1.x - 1, y: 10)
+          }
+          slot(pair.0, width: pair.1.width, compact: compact, zoom: zoom)
+            .contextMenu { shelfMenu(for: pair.0) }
+            .offset(x: pair.1.x)
+        }
+      }
+    }
+  }
+}
+
+/// The shelf sits at the bottom of its window, under the room for magnified items.
+private struct DockShelfFace<Content: View>: View {
+  @ObservedObject var hover: DockHover
+  @ViewBuilder let content: (CGSize) -> Content
+
+  var body: some View {
+    GeometryReader { space in
+      let size = CGSize(width: space.size.width, height: max(1, space.size.height - hover.headroom))
+      content(size).frame(width: space.size.width, height: space.size.height, alignment: .bottom)
+    }
+  }
+}
+
+/// Clips at the sides but lets what is magnified rise out of the top.
+private struct SideClip: ViewModifier {
+  func body(content: Content) -> some View {
+    content.mask(Rectangle().padding(.top, -240))
   }
 }
 
@@ -66,7 +151,7 @@ private struct DockBackground: ViewModifier {
 
   func body(content: Content) -> some View {
     if #available(macOS 26, *) {
-      content.clipShape(shape)
+      content
     } else {
       content.background(.regularMaterial, in: shape).overlay(shape.strokeBorder(.primary.opacity(0.1)))
     }
@@ -77,6 +162,7 @@ private struct DockBackground: ViewModifier {
 struct DockWidgetView: View {
   let widget: DockWidget
   @ObservedObject var store: DockShelfStore
+  @Environment(\.dockCompact) private var compact
 
   var body: some View {
     switch widget.kind {
@@ -94,7 +180,13 @@ struct DockWidgetView: View {
       } else {
         DockHint(symbol: "folder", text: "Choose a folder in settings")
       }
-    case .system: SystemWidget(hidden: Set(widget.hiddenMetrics ?? []))
+    case .system:
+      StatRow(hidden: Set(widget.hiddenMetrics ?? []))
+    case .clock: ClockWidget()
+    case .music: PlayerWidget()
+    case .actions: ActionsWidget()
+    case .activities: ActivitiesWidget()
+    case .desktops: DesktopsWidget()
     case .life: LifeWidget(birthday: store.config.birthday, years: store.config.lifeYears)
     case .command:
       if let command = widget.command, !command.isEmpty {
@@ -125,9 +217,13 @@ private struct ShelvedFiles: View {
   var body: some View {
     Group {
       if store.files.isEmpty {
-        DockHint(symbol: "tray.and.arrow.down", text: "Drop files here")
+        Image(systemName: "tray.and.arrow.down").font(.system(size: 20, weight: .medium))
+          .foregroundStyle(.secondary)
+          .help("Drop files here")
+          .accessibilityLabel("File shelf, empty. Drop files here.")
       } else {
-        FileStrip(urls: store.files, selection: $selection, remove: { store.remove($0) })
+        FileStrip(
+          urls: store.files, selection: $selection, remove: { store.remove($0) }, changed: { store.refresh() })
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -187,6 +283,10 @@ private struct FileStrip: View {
   let urls: [URL]
   @Binding var selection: Set<URL>
   var remove: (([URL]) -> Void)?
+  /// Looks again after a file was renamed, added or thrown away.
+  var changed: () -> Void = {}
+  @Environment(\.dockCompact) private var compact
+  @Environment(\.dockZoom) private var zoom
 
   private func batch(_ url: URL) -> [URL] {
     selection.contains(url) ? urls.filter(selection.contains) : [url]
@@ -194,35 +294,41 @@ private struct FileStrip: View {
 
   var body: some View {
     GeometryReader { space in
-      let size = max(30, space.size.height - 26)
+      let size = max(30, space.size.height - (compact ? 8 : 26))
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 4) {
           ForEach(urls, id: \.self) { url in
+            let drag = FileDrag(
+              urls: batch(url), id: UUID(), dragType: "com.sweetmac.dockshelf",
+              select: {
+                if NSEvent.modifierFlags.contains(.command) {
+                  selection.formSymmetricDifference([url])
+                } else {
+                  selection = [url]
+                }
+              },
+              copy: { NSWorkspace.shared.open(url) },
+              currentURLs: { batch(url) },
+              picture: { NSWorkspace.shared.icon(forFile: url.path) }, keepsWindow: true,
+              menu: {
+                DockFileMenu.make(
+                  batch(url), remove: remove.map { take in { take($0); selection = [] } },
+                  changed: changed)
+              })
             VStack(spacing: 1) {
-              FileThumbnail(url: url).frame(width: size, height: size)
-              Text(url.lastPathComponent).font(.system(size: 9)).lineLimit(1).truncationMode(.middle)
+              // Only the picture grows, as in the Dock; names would run into each other.
+              FileThumbnail(url: url).frame(width: size, height: size).overlay { drag }.magnified()
+              if !compact {
+                Text(url.lastPathComponent).font(.system(size: 10 / max(0.01, zoom))).lineLimit(1).truncationMode(.middle)
+                  .overlay { drag }
+              }
             }
             .frame(width: size + 18)
             .padding(.vertical, 3)
             .background(
               Color.accentColor.opacity(selection.contains(url) ? 0.25 : 0),
               in: RoundedRectangle(cornerRadius: 8))
-            .overlay {
-              FileDrag(
-                urls: batch(url), id: UUID(), dragType: "com.sweetmac.dockshelf",
-                select: {
-                  if NSEvent.modifierFlags.contains(.command) {
-                    selection.formSymmetricDifference([url])
-                  } else {
-                    selection = [url]
-                  }
-                },
-                copy: { NSWorkspace.shared.open(url) },
-                currentURLs: { batch(url) },
-                picture: { NSWorkspace.shared.icon(forFile: url.path) }, keepsWindow: true)
-            }
             .help(url.lastPathComponent)
-            .contextMenu { menu(url) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(url.lastPathComponent)
             .accessibilityAddTraits(.isButton)
@@ -230,21 +336,7 @@ private struct FileStrip: View {
           }
         }.frame(minWidth: space.size.width, minHeight: space.size.height)
       }
-    }
-  }
-
-  @ViewBuilder private func menu(_ url: URL) -> some View {
-    Button("Open") { batch(url).forEach { NSWorkspace.shared.open($0) } }
-    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(batch(url)) }
-    Button("Copy") {
-      NSPasteboard.general.clearContents()
-      NSPasteboard.general.writeObjects(batch(url) as [NSURL])
-    }
-    if let remove {
-      Button("Remove from Shelf") {
-        remove(batch(url))
-        selection = []
-      }
+      .scrollClipDisabled()
     }
   }
 }
@@ -304,16 +396,14 @@ private struct DockGauges: View {
   }
 }
 
-/// One circle for two shares: the top half fills for one, the bottom half for the other.
-/// Both fill from left to right.
 /// Brighter than the system colours, which the glass dims.
-private enum LoadColor {
+enum LoadColor {
   static let green = Color(.sRGB, red: 0.3, green: 1.0, blue: 0.5)
   static let yellow = Color(.sRGB, red: 1.0, green: 0.86, blue: 0.2)
   static let red = Color(.sRGB, red: 1.0, green: 0.36, blue: 0.34)
 }
 
-private extension SystemSampler.Reading {
+extension SystemSampler.Reading {
   var level: LoadLevel { fraction.map { LoadLevel(metric, $0) } ?? .normal }
 
   /// White while all is well, so colour means something. Green is for a battery on mains power.
@@ -328,230 +418,6 @@ private extension SystemSampler.Reading {
 
   /// Figures stay white until there is something to notice.
   var textTint: Color { tint }
-}
-
-/// Text that follows a circle, reading left to right both above and below its centre.
-private struct ArcText: View {
-  let text: String
-  let radius: CGFloat
-  let above: Bool
-  private static let size: CGFloat = 7
-
-  var body: some View {
-    let letters = Array(text)
-    // Every letter of the monospaced font is this wide.
-    let step = Double(Self.size * 0.66 / radius)
-    ZStack {
-      ForEach(letters.indices, id: \.self) { index in
-        let turn = (Double(index) - Double(letters.count - 1) / 2) * step
-        Text(String(letters[index]))
-          .font(.system(size: Self.size, weight: .bold, design: .monospaced))
-          .offset(y: above ? -radius : radius)
-          .rotationEffect(.radians(above ? turn : -turn))
-      }
-    }
-  }
-}
-
-/// The menu bar's battery: filled to the real level, with a bolt cut through it on mains power.
-private struct BatteryGlyph: View {
-  let level: Double
-  let onPower: Bool
-
-  var body: some View {
-    ZStack {
-      HStack(spacing: 1) {
-        let body = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-        Rectangle().opacity(0.4)
-          .overlay(alignment: .leading) { Rectangle().frame(width: 21 * min(1, max(0, level))) }
-          .frame(width: 21, height: 11).clipShape(body)
-        UnevenRoundedRectangle(bottomTrailingRadius: 1.5, topTrailingRadius: 1.5)
-          .frame(width: 1.5, height: 4).opacity(0.4)
-      }
-      if onPower {
-        // A wider bolt erases the gap around the drawn one.
-        ForEach([-1.2, 1.2], id: \.self) { shift in bolt.offset(x: shift).blendMode(.destinationOut) }
-        bolt.scaleEffect(1.15).blendMode(.destinationOut)
-        bolt
-      }
-    }
-    .compositingGroup()
-    .frame(height: 16)
-  }
-
-  private var bolt: some View {
-    Image(systemName: "bolt.fill").font(.system(size: 13, weight: .bold))
-  }
-}
-
-/// A glass dial with two shares: the top half fills for one, the bottom half for the other,
-/// each named along its own arc. Both fill from left to right.
-private struct SplitRing<Center: View>: View {
-  static var diameter: CGFloat { 64 }
-  let top: SystemSampler.Reading?
-  let topName: String
-  let bottom: SystemSampler.Reading?
-  let bottomName: String
-  let help: String
-  @ViewBuilder let center: () -> Center
-
-  var body: some View {
-    GeometryReader { space in
-      let size = min(space.size.width, space.size.height - 4)
-      let radius = size / 2
-      ZStack {
-        // A faint lens with a lit upper edge, like the rest of Liquid Glass.
-        Circle().fill(.primary.opacity(0.07))
-        Circle().strokeBorder(
-          LinearGradient(
-            colors: [.white.opacity(0.45), .white.opacity(0.06), .white.opacity(0.2)],
-            startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
-        // A circle's path starts at three o'clock and runs clockwise.
-        if let top, let share = top.fraction {
-          arc(0.53, 0.97, .primary.opacity(0.22))
-          arc(0.53, 0.53 + 0.44 * clamped(share), top.tint)
-          ArcText(text: "\(topName) \(top.value)", radius: radius - 10, above: true)
-            .foregroundStyle(top.textTint)
-        }
-        if let bottom, let share = bottom.fraction {
-          arc(0.03, 0.47, .primary.opacity(0.22))
-          arc(0.47 - 0.44 * clamped(share), 0.47, bottom.tint)
-          ArcText(text: "\(bottomName) \(bottom.value)", radius: radius - 10, above: false)
-            .foregroundStyle(bottom.textTint)
-        }
-        center()
-      }
-      .frame(width: size, height: size)
-      .frame(width: space.size.width, height: space.size.height)
-    }
-    .frame(width: Self.diameter)
-    .contentShape(Circle())
-    .help(help)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(help)
-  }
-
-  private func clamped(_ value: Double) -> Double { min(1, max(0, value)) }
-
-  private func arc(_ from: Double, _ to: Double, _ color: Color) -> some View {
-    Circle().inset(by: 3).trim(from: from, to: max(from, to))
-      .stroke(color, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-  }
-}
-
-private extension View {
-  func opens(_ tab: DockTab) -> some View {
-    contentShape(Rectangle())
-      .onTapGesture { DockShelfController.shared.showDetail(tab) }
-      .accessibilityAddTraits(.isButton)
-      .accessibilityAction { DockShelfController.shared.showDetail(tab) }
-  }
-}
-
-private struct SystemWidget: View {
-  let hidden: Set<String>
-  @State private var readings: [SystemSampler.Reading] = []
-
-  /// Room for each group that has something switched on.
-  static func width(hidden: Set<String>) -> CGFloat {
-    func shows(_ metrics: SystemMetric...) -> Bool { metrics.contains { !hidden.contains($0.rawValue) } }
-    let rings = [shows(.cpu, .gpu, .memory), shows(.battery, .disk)].filter { $0 }.count
-    let temperature = shows(.temperature, .swap), network = shows(.down, .up)
-    let pill: CGFloat = (temperature ? 36 : 0) + (network ? 62 : 0) + (temperature && network ? 8 : 0)
-    let groups = rings + (pill > 0 ? 1 : 0)
-    return CGFloat(rings) * 64 + (pill > 0 ? pill + 16 : 0) + CGFloat(max(0, groups - 1)) * 6
-  }
-
-  private func reading(_ metric: SystemMetric) -> SystemSampler.Reading? {
-    hidden.contains(metric.rawValue) ? nil : readings.first { $0.metric == metric }
-  }
-
-  private func summary(_ metrics: [SystemMetric]) -> String {
-    metrics.compactMap(reading).map {
-      "\($0.metric.rawValue) \($0.value)" + ($0.detail.isEmpty ? "" : " (\($0.detail))")
-    }.joined(separator: "\n")
-  }
-
-  var body: some View {
-    let cpu = reading(.cpu), gpu = reading(.gpu), memory = reading(.memory)
-    let battery = reading(.battery), disk = reading(.disk)
-    let temperature = reading(.temperature)
-    // Swap only matters once the Mac starts using it.
-    let swap = reading(.swap).flatMap { $0.value == "0 MB" ? nil : $0 }
-    let down = reading(.down), up = reading(.up)
-
-    HStack(spacing: 6) {
-      if cpu != nil || gpu != nil || memory != nil {
-        SplitRing(
-          top: cpu, topName: "CPU", bottom: gpu, bottomName: "GPU", help: summary([.cpu, .gpu, .memory])
-        ) {
-          if let memory {
-            VStack(spacing: -2) {
-              number(memory.value.replacingOccurrences(of: "%", with: ""), size: 14)
-                .foregroundStyle(memory.textTint)
-              Text("RAM").font(.system(size: 6, weight: .bold)).foregroundStyle(.primary.opacity(0.7))
-            }
-          }
-        }
-        .opens(.cpu)
-      }
-      if battery != nil || disk != nil {
-        SplitRing(
-          top: battery, topName: "BAT", bottom: disk, bottomName: "SSD", help: summary([.battery, .disk])
-        ) {
-          if let battery {
-            BatteryGlyph(level: battery.fraction ?? 0, onPower: battery.pluggedIn)
-              .foregroundStyle(battery.textTint)
-          } else {
-            Image(systemName: "internaldrive").font(.system(size: 13))
-          }
-        }
-        .opens(battery == nil ? .disk : .battery)
-      }
-      if temperature != nil || swap != nil || down != nil || up != nil {
-        HStack(spacing: 8) {
-          if temperature != nil || swap != nil {
-            VStack(spacing: 2) {
-              if let temperature {
-                Image(systemName: temperature.level == .heavy ? "thermometer.high" : "thermometer.medium")
-                  .font(.system(size: 14)).foregroundStyle(temperature.tint)
-                number(temperature.value.replacingOccurrences(of: "C", with: ""), size: 13)
-                  .foregroundStyle(temperature.textTint)
-              }
-              if let swap {
-                Text("Swap \(swap.value)").font(.system(size: 7, weight: .medium)).foregroundStyle(.primary.opacity(0.7))
-              }
-            }
-            .frame(width: 36).lineLimit(1).minimumScaleFactor(0.6)
-            .help(summary([.temperature, .swap]))
-            .opens(swap == nil ? .cpu : .memory)
-          }
-          if down != nil || up != nil {
-            VStack(alignment: .leading, spacing: 5) {
-              if let down { number("↓ \(down.value)", size: 10) }
-              if let up { number("↑ \(up.value)", size: 10) }
-            }
-            .frame(width: 62, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
-            .help(summary([.down, .up]))
-            .opens(.network)
-          }
-        }
-        .padding(.horizontal, 8).frame(maxHeight: .infinity)
-      }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .task {
-      var sampler = SystemSampler()
-      while !Task.isCancelled {
-        readings = sampler.sample()
-        try? await Task.sleep(for: .seconds(2))
-      }
-    }
-  }
-
-  private func number(_ text: String, size: CGFloat) -> Text {
-    Text(text).font(.system(size: size, weight: .semibold, design: .rounded)).monospacedDigit()
-  }
 }
 
 private struct LifeWidget: View {

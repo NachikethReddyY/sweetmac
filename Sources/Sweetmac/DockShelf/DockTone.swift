@@ -1,13 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Whether a shelf needs light text. The glass is clear and nothing but the wallpaper is usually
-/// behind a shelf, so the picture itself is read. That needs no Screen Recording access.
-final class DockTone: ObservableObject {
-  @Published var dark = true
-
-  /// Black text only on a really light picture; white reads better on saturated colours.
-  static func needsLightText(brightness: Double) -> Bool { brightness < 0.65 }
+/// Both shelves look alike, as the Dock does: light text on shaded glass. How deep the shade
+/// goes is set once for all of it, by the brightest wallpaper under any piece.
+enum DockTone {
+  static func shade(brightness: Double) -> Double { min(0.5, max(0.2, (brightness - 0.35) * 0.9)) }
 }
 
 @MainActor enum Wallpaper {

@@ -11,7 +11,8 @@ struct NoteShortcut: Codable, Equatable {
 
   static func from(_ event: NSEvent) -> Self? {
     let mods = event.modifierFlags
-    guard mods.contains(.control) || mods.contains(.command) || mods.contains(.option) else {
+    let function = names[Int(event.keyCode)]?.hasPrefix("F") == true
+    guard function || mods.contains(.control) || mods.contains(.command) || mods.contains(.option) else {
       return nil
     }
     var flags: UInt32 = 0
@@ -101,14 +102,24 @@ struct NoteShortcut: Codable, Equatable {
     }
   }
 
+  func suspendShortcut() {
+    if let hotkey { UnregisterEventHotKey(hotkey) }
+    hotkey = nil
+    registered = false
+  }
+
+  func resumeShortcut() {
+    if enabled && hotkey == nil { register(shortcut) }
+  }
+
   func register(_ value: NoteShortcut) {
     guard enabled else { return }
     if value == shortcut && registered {
       conflict = nil
       return
     }
-    guard !(value.key == kVK_ANSI_V && value.flags == UInt32(cmdKey | shiftKey)) else {
-      conflict = "⇧⌘V is reserved for Clipboard."
+    guard value != ClipboardShortcut.shared.key else {
+      conflict = "\(value.label) is used by Clipboard."
       return
     }
     var ref: EventHotKeyRef?
@@ -241,7 +252,10 @@ struct ShortcutRecorder: View {
   @State private var invalid = false
 
   private func stop() {
-    if let monitor { NSEvent.removeMonitor(monitor) }
+    if let monitor {
+      NSEvent.removeMonitor(monitor)
+      ShortcutKeys.resume()
+    }
     monitor = nil
     invalid = false
   }
@@ -255,6 +269,7 @@ struct ShortcutRecorder: View {
         stop()
         return
       }
+      ShortcutKeys.suspend()
       monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
         if event.keyCode == kVK_Escape {
           stop()

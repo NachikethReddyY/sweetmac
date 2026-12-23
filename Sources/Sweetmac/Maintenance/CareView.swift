@@ -50,7 +50,9 @@ struct CareView: View {
   @ObservedObject var model: CareModel
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage("careScanFolder") private var savedFolder = ""
-  @State private var wholeDisk = false
+  private enum Location { case folder, map, disk }
+  @State private var location = Location.folder
+  private var wholeDisk: Bool { location == .disk }
   @State private var confirmTrash = false
   @State private var pending: AvailableUpdate?
   @State private var restore = false
@@ -74,7 +76,7 @@ struct CareView: View {
             Button("Restore \(model.receipts.count) from Trash…") { restore = true }.disabled(
               model.busy)
           }
-          if page != .overview && hasResult && !model.busy && !(page == .storage && wholeDisk) {
+          if page != .overview && hasResult && !model.busy && !(page == .storage && location != .folder) {
             Button("Scan Again") { model.scan(page) }
           }
         }
@@ -92,11 +94,21 @@ struct CareView: View {
         }
         switch page {
         case .storage:
-          Picker("Location", selection: $wholeDisk) {
-            Text("Folder").tag(false)
-            Text("Startup Disk").tag(true)
-          }.pickerStyle(.segmented).labelsHidden().frame(width: 230).disabled(model.busy)
-          if wholeDisk { StartupDiskView(model: model) } else { filePage }
+          Picker("Location", selection: $location) {
+            Text("Folder").tag(Location.folder)
+            Text("Map").tag(Location.map)
+            Text("Startup Disk").tag(Location.disk)
+          }.pickerStyle(.segmented).labelsHidden().frame(width: 300).disabled(model.busy)
+          switch location {
+          case .folder: filePage
+          case .map:
+            HStack {
+              Spacer()
+              Button("Choose Folder…") { chooseDefaultFolder() }.disabled(model.busy)
+            }
+            DiskMapView(folder: model.folder)
+          case .disk: StartupDiskView(model: model)
+          }
         case .cleanup, .duplicates: filePage
         case .updates: updatePage
         case .protection: securityPage

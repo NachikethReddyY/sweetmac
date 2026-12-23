@@ -899,6 +899,8 @@ struct ShotEditor: View {
   @State private var exportFailed = false
   @State private var showsStylePopover = false
   @State private var showsResize = false
+  /// When the image was last copied, while the button still says so.
+  @State private var copied: Date?
   private let onCopy: (NSImage) -> Void
   private let onSave: (NSImage) -> Void
   private let onPin: (NSImage) -> Void
@@ -995,10 +997,31 @@ struct ShotEditor: View {
       Button("Save") { export(onSave) }
         .keyboardShortcut("s")
         .help("Save (⌘S)")
-      Button("Copy") { export(onCopy) }
-        .buttonStyle(.borderedProminent)
-        .keyboardShortcut(shortcut("c"))
-        .help("Copy (⌘C)")
+      Button {
+        export {
+          onCopy($0)
+          copied = Date()
+          NSAccessibility.post(
+            element: NSApp as Any, notification: .announcementRequested,
+            userInfo: [.announcement: "Copied"])
+        }
+      } label: {
+        // Both are laid out, so the button keeps its width as they swap.
+        ZStack {
+          Text("Copy").opacity(copied == nil ? 1 : 0)
+          Label("Copied", systemImage: "checkmark").opacity(copied == nil ? 0 : 1)
+        }
+      }
+      .buttonStyle(.borderedProminent)
+      .tint(copied == nil ? nil : .green)
+      .keyboardShortcut(shortcut("c"))
+      .help("Copy (⌘C)")
+      .animation(.easeOut(duration: 0.15), value: copied == nil)
+      .task(id: copied) {
+        guard copied != nil else { return }
+        try? await Task.sleep(for: .seconds(1.6))
+        if !Task.isCancelled { copied = nil }
+      }
     }
     .disabled(session.source == nil)
     .fixedSize(horizontal: false, vertical: true)

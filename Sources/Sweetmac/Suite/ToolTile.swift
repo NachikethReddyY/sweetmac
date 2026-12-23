@@ -94,6 +94,60 @@ struct ToolArtwork: View {
           Text("25").font(.title2.weight(.bold)).monospacedDigit()
         }.frame(width: 84, height: 84)
       }.shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
+    case .focus:
+      ZStack {
+        Circle().fill(.background)
+        Circle().trim(from: 0, to: spread ? 0.8 : 0.62)
+          .stroke(FocusStyle.tint, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+          .rotationEffect(.degrees(-90)).padding(9)
+        Text("25:00").font(.system(size: 24, weight: .semibold, design: .rounded)).monospacedDigit()
+      }.frame(width: 116, height: 116).shadow(color: .black.opacity(0.15), radius: 8, y: 5)
+        .accessibilityHidden(true)
+    case .cleaning:
+      Image(systemName: "keyboard").font(.system(size: 84)).foregroundStyle(tool.gradient[1])
+        .overlay(alignment: .topTrailing) {
+          Image(systemName: "sparkles").font(.system(size: 28)).foregroundStyle(tool.gradient[0])
+            .offset(x: spread ? 20 : 14, y: spread ? -20 : -14)
+        }.accessibilityHidden(true)
+    case .notch:
+      HStack(spacing: spread ? 74 : 54) {
+        Image(systemName: "music.note")
+        Image(systemName: "waveform")
+      }.font(.title3).foregroundStyle(.white).frame(height: 44).padding(.horizontal, 22)
+        .background(.black, in: Capsule()).shadow(color: .black.opacity(0.2), radius: 8, y: 5)
+        .accessibilityHidden(true)
+    case .windows:
+      HStack(spacing: spread ? 8 : 4) {
+        RoundedRectangle(cornerRadius: 8).fill(tool.gradient[1]).frame(width: 74)
+        VStack(spacing: spread ? 8 : 4) {
+          RoundedRectangle(cornerRadius: 8).fill(tool.gradient[0])
+          RoundedRectangle(cornerRadius: 8).fill(tool.gradient[0].opacity(0.55))
+        }.frame(width: 74)
+      }.frame(height: 100).accessibilityHidden(true)
+    case .float:
+      RoundedRectangle(cornerRadius: 12).fill(.background).frame(width: 164, height: 108)
+        .overlay(alignment: .bottomTrailing) {
+          RoundedRectangle(cornerRadius: 8).fill(tool.gradient[1]).frame(width: 70, height: 46)
+            .overlay(Image(systemName: "play.fill").foregroundStyle(.white))
+            .offset(x: spread ? 16 : -8, y: spread ? 12 : -8)
+        }.shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
+    case .orbit:
+      ZStack {
+        Circle().fill(tool.gradient[1]).frame(width: 44, height: 44)
+        ForEach(0..<6, id: \.self) { index in
+          let angle = Double(index) * .pi / 3
+          RoundedRectangle(cornerRadius: 8).fill(tool.gradient[0].opacity(index.isMultiple(of: 2) ? 1 : 0.6))
+            .frame(width: 30, height: 30)
+            .offset(x: sin(angle) * (spread ? 54 : 42), y: -cos(angle) * (spread ? 54 : 42))
+        }
+      }.frame(height: 132).accessibilityHidden(true)
+    case .video:
+      VStack(spacing: spread ? 12 : 6) {
+        RoundedRectangle(cornerRadius: 12).fill(tool.gradient[1]).frame(width: 124, height: 78)
+          .overlay(Image(systemName: "play.fill").font(.title).foregroundStyle(.white))
+        Capsule().fill(tool.gradient[0].opacity(0.3)).frame(width: 124, height: 8)
+          .overlay(alignment: .leading) { Capsule().fill(tool.gradient[0]).frame(width: spread ? 110 : 52) }
+      }.frame(height: 132).accessibilityHidden(true)
     case .hyperkey: HyperArtwork(active: spread)
     case .library, .general, .permissions: EmptyView()
     }
@@ -150,8 +204,7 @@ struct FeaturedBanner: View {
             .controlSize(.large)
           Button("Details", action: details).secondaryAction().controlSize(.large)
           if action == .openHistory {
-            Text("or press ⇧⌘V").font(.callout).foregroundStyle(.tertiary)
-              .accessibilityLabel("or press Shift Command V")
+            Text("or press \(ClipboardShortcut.shared.key.label)").font(.callout).foregroundStyle(.tertiary)
           }
         }.padding(.top, 20)
       }

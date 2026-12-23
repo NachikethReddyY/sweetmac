@@ -19,6 +19,7 @@ struct DockShelfSettings: View {
           Text(side == .left ? "Left of the Dock" : "Right of the Dock")
         }
       }
+      if store.config.hasDesktops { DesktopSettings() }
       Section("Life Stats") {
         Toggle(
           "Show age and life progress",
@@ -33,6 +34,9 @@ struct DockShelfSettings: View {
         }
       }
       Section {
+        Toggle(
+          "Separate sections",
+          isOn: Binding(get: { store.config.separate ?? true }, set: { store.config.separate = $0 }))
         LabeledContent("Space beside the Dock") {
           Slider(value: $store.config.gap, in: 0...120).frame(width: 200)
         }

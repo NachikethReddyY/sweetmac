@@ -98,6 +98,7 @@ struct MenuTools: View {
   @State var timers = false
   @ObservedObject private var store = UtilityStore.shared
   @ObservedObject private var reminders = RemindersController.shared
+  @ObservedObject private var focus = FocusController.shared
   @ObservedObject private var recorder = ShotRecorder.shared
 
   private struct Action: Identifiable {
@@ -112,7 +113,7 @@ struct MenuTools: View {
   private var actions: [Action] {
     var list: [Action] = []
     if store.isEnabled(.clipboard) {
-      list.append(.init(title: "Clipboard", symbol: "doc.on.clipboard", tool: .clipboard, shortcut: "⇧⌘V") {
+      list.append(.init(title: "Clipboard", symbol: "doc.on.clipboard", tool: .clipboard, shortcut: ClipboardShortcut.shared.key.label) {
         app.toggle()
       })
     }
@@ -137,6 +138,32 @@ struct MenuTools: View {
     if store.isEnabled(.reminders) {
       list.append(.init(title: "New Timer", symbol: "plus.circle", tool: .reminders,
         shortcut: reminders.shortcut.label) { reminders.newReminder() })
+    }
+    if store.isEnabled(.cleaning) {
+      list.append(.init(title: "Clean Keys", symbol: "keyboard", tool: .cleaning) {
+        CleaningController.shared.start()
+        // A refusal is explained on the page.
+        if !CleaningController.shared.locked {
+          NotificationCenter.default.post(name: .openPage, object: SuitePage.cleaning)
+        }
+      })
+    }
+    if store.isEnabled(.float) {
+      list.append(.init(title: "Float Window", symbol: "pip.enter", tool: .float,
+        shortcut: FloatController.shared.shortcuts[0].label) { FloatController.shared.floatFront() })
+    }
+    if store.isEnabled(.orbit) {
+      list.append(.init(title: "Orbit", symbol: "circle.hexagongrid", tool: .orbit,
+        shortcut: OrbitController.shared.shortcut.label) { OrbitController.shared.show() })
+    }
+    if store.isEnabled(.video) {
+      list.append(.init(title: "Get Video", symbol: "arrow.down.circle", tool: .video) {
+        // A copied link starts straight away; the page shows how it is going.
+        if let link = VideoController.copiedLink(), VideoCommand.isYouTube(link) {
+          VideoController.shared.download(link.absoluteString)
+        }
+        NotificationCenter.default.post(name: .openPage, object: SuitePage.video)
+      })
     }
     if store.isEnabled(.converter) {
       list.append(.init(title: "Convert", symbol: "arrow.triangle.2.circlepath", tool: .converter) {
@@ -174,6 +201,10 @@ struct MenuTools: View {
       if actions.isEmpty {
         Text("Turn on a utility in Sweetmac to see its actions here.")
           .font(.callout).foregroundStyle(.secondary)
+      }
+      if store.isEnabled(.focus) {
+        Divider()
+        FocusTimerView(controller: focus, compact: true).padding(.horizontal, 4)
       }
       if store.isEnabled(.reminders) {
         Divider()

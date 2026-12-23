@@ -6,6 +6,18 @@ app=.build/Sweetmac.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Artwork/Sweetmac.icns "$app/Contents/Resources/"
 cp Licenses/libwebp.txt "$app/Contents/Resources/"
+# yt-dlp travels inside the app, fetched once and checked against the release's own checksums.
+tool=.build/vendor/yt-dlp_macos.zip
+if [[ ! -f "$tool" ]]; then
+    mkdir -p .build/vendor
+    release=https://github.com/yt-dlp/yt-dlp/releases/latest/download
+    curl -fsSL "$release/SHA2-256SUMS" -o .build/vendor/SHA2-256SUMS
+    curl -fSL "$release/yt-dlp_macos.zip" -o "$tool.part"
+    [[ "$(shasum -a 256 "$tool.part" | cut -d' ' -f1)" == "$(awk '$2=="yt-dlp_macos.zip"{print $1}' .build/vendor/SHA2-256SUMS)" ]] \
+        || { echo "yt-dlp download was damaged" >&2; rm "$tool.part"; exit 1; }
+    mv "$tool.part" "$tool"
+fi
+cp "$tool" "$app/Contents/Resources/"
 # SwiftPM otherwise records the deployment target as the SDK version, disabling native glass.
 swift build -c release --product Sweetmac \
   -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 \
@@ -27,6 +39,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>NSMicrophoneUsageDescription</key><string>Sweetmac records your voice when you enable the microphone for screen recording.</string>
     <key>NSCameraUsageDescription</key><string>Glance checks for a face while history is visible. Screenshot can include your camera when you enable it for a recording.</string>
     <key>NSRemindersFullAccessUsageDescription</key><string>Sweetmac adds your timers to Apple Reminders when you turn on sync, so your other devices can alert you.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Sweetmac reads the front browser tab to block websites during a focus session, shows and controls what Music or Spotify is playing, and opens Finder’s Get Info for a shelved file.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>Sweetmac shows your next events in the notch when you turn that on.</string>
     <key>NSPasteboardUsageDescription</key><string>Sweetmac reads new copies to show them in your local clipboard history.</string>
 </dict>
 </plist>

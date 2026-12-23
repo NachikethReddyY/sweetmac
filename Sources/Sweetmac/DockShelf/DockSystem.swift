@@ -47,6 +47,8 @@ struct SystemSampler {
     /// Nil for readings that aren't a share of something.
     let fraction: Double?
     var detail = ""
+    /// Bytes a second, for the figures that are rates.
+    var amount: Double?
     var charging = false
     /// On mains power, whether or not macOS is charging the battery right now.
     var pluggedIn = false
@@ -85,7 +87,9 @@ struct SystemSampler {
     if let traffic {
       let seconds = max(0.1, date.timeIntervalSince(traffic.at))
       func rate(_ metric: SystemMetric, _ bytes: UInt32) {
-        list.append(Reading(metric: metric, value: Self.rate(Double(bytes) / seconds), fraction: nil))
+        list.append(
+          Reading(
+            metric: metric, value: Self.rate(Double(bytes) / seconds), fraction: nil, amount: Double(bytes) / seconds))
       }
       rate(.down, network.down &- traffic.down)
       rate(.up, network.up &- traffic.up)

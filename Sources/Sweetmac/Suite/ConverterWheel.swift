@@ -3,6 +3,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct DragGestureTracker {
+  /// How far the pointer travels before turning counts, and how many turns make a shake.
+  var distance: CGFloat = 26
+  var needed = 2
   private var extreme: CGFloat?
   private var direction = 0
   private var turns: [TimeInterval] = []
@@ -17,12 +20,12 @@ struct DragGestureTracker {
       extreme = x
       return false
     }
-    guard abs(delta) >= 26 else { return false }
+    guard abs(delta) >= distance else { return false }
     if direction != 0 { turns.append(time) }
     direction = delta > 0 ? 1 : -1
     extreme = x
-    turns.removeAll { time - $0 > 0.58 }
-    return turns.count >= 2
+    turns.removeAll { time - $0 > 0.29 * Double(needed) }
+    return turns.count >= needed
   }
 }
 

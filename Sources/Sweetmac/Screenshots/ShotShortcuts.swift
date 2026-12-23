@@ -163,11 +163,11 @@ struct ShotShortcutField: View {
     guard let monitor else { return }
     NSEvent.removeMonitor(monitor)
     self.monitor = nil
-    shortcuts.resume()
+    ShortcutKeys.resume()
   }
 
   private func record() {
-    shortcuts.suspend()
+    ShortcutKeys.suspend()
     monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { event in
       // Clicking anywhere else ends this field before another one starts.
       if event.type == .leftMouseDown {

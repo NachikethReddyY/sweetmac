@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ClipboardSettings: View {
   @ObservedObject var history: History
+  @ObservedObject private var shortcut = ClipboardShortcut.shared
   @State private var clearing = false
   @State private var trusted = AXIsProcessTrusted()
 
@@ -26,11 +27,9 @@ struct ClipboardSettings: View {
       }.disabled(history.paused)
       Section("Keyboard") {
         LabeledContent("Show history") {
-          Text("⇧⌘V").font(.body.weight(.medium)).monospaced()
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .accessibilityLabel("Shift Command V")
+          KeyRecorder(label: shortcut.key.label, register: shortcut.register)
         }
+        if let problem = shortcut.problem { Text(problem).foregroundStyle(.red) }
         Toggle(isOn: $history.pasteOnReturn) {
           Text("Paste on Return")
           Text("Return pastes into the app you were using. Otherwise it copies the item.")

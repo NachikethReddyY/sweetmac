@@ -32,20 +32,172 @@ final class DockShelfTests: XCTestCase {
   func testPanelsSitBesideTheDock() throws {
     let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
     let visible = CGRect(x: 0, y: 70, width: 1440, height: 805)
-    let rest = DockGeometry.frames(screen: screen, visible: visible, dock: 320...1120, gap: 8)
+    let rest = DockGeometry.frames(screen: screen, visible: visible, dock: 320...1120, gap: 8, height: 64)
     XCTAssertEqual(rest[.left]?.maxX, 312)
     XCTAssertEqual(rest[.left]?.minX, 8)
     XCTAssertEqual(rest[.right]?.minX, 1128)
     XCTAssertEqual(rest[.right]?.maxX, 1432)
     // A magnified Dock grows unevenly, and each shelf gives way by its own side.
-    let magnified = DockGeometry.frames(screen: screen, visible: visible, dock: 280...1250, gap: 8)
+    let magnified = DockGeometry.frames(screen: screen, visible: visible, dock: 280...1250, gap: 8, height: 64)
     XCTAssertEqual(magnified[.left]?.width, 264)
     XCTAssertEqual(magnified[.right]?.minX, 1258)
     XCTAssertEqual(magnified[.right]?.width, 174)
-    XCTAssertTrue(DockGeometry.frames(screen: screen, visible: visible, dock: 40...1400, gap: 8).isEmpty)
+    XCTAssertTrue(DockGeometry.frames(screen: screen, visible: visible, dock: 40...1400, gap: 8, height: 64).isEmpty)
     let sideDock = DockGeometry.frames(
-      screen: screen, visible: CGRect(x: 70, y: 0, width: 1370, height: 875), dock: nil, gap: 8)
+      screen: screen, visible: CGRect(x: 70, y: 0, width: 1370, height: 875), dock: nil, gap: 8, height: 64)
     XCTAssertEqual(sideDock[.left]?.minX, 78)
+  }
+
+  func testMagnificationFollowsTheDockAndNeverReorders() {
+    XCTAssertEqual(DockGeometry.magnification(on: false, largeSize: 128, height: 48), 1)
+    XCTAssertEqual(DockGeometry.magnification(on: true, largeSize: 51, height: 48), 1.5)
+    XCTAssertEqual(DockGeometry.magnification(on: true, largeSize: 40, height: 86), 1)
+    XCTAssertEqual(DockGeometry.magnify(distance: 0, magnification: 2, height: 64).scale, 2)
+    XCTAssertEqual(DockGeometry.magnify(distance: 500, magnification: 2, height: 64).scale, 1)
+    var last = -CGFloat.infinity
+    for distance in stride(from: CGFloat(-200), through: 200, by: 5) {
+      let place = distance + DockGeometry.magnify(distance: distance, magnification: 2, height: 64).shift
+      XCTAssertGreaterThan(place, last)
+      last = place
+    }
+  }
+
+  func testSavedLayoutIsRearrangedOnce() throws {
+    let name = "arrange-" + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let store = DockShelfStore(defaults: defaults)
+    store.config.left = [DockWidget(kind: .files)]
+    store.config.right = [DockWidget(kind: .system), DockWidget(kind: .downloads)]
+    store.arrange()
+    XCTAssertEqual(store.config.left.map(\.kind), [.system, .music])
+    XCTAssertEqual(store.config.right.map(\.kind), [.files, .downloads])
+    store.config.left = []
+    store.arrange()
+    XCTAssertTrue(store.config.left.isEmpty)
+  }
+
+  func testPlayerReadsSourcesAndOnlyPutsPlainIdsBack() {
+    let line = "12\t34\thttps://www.youtube.com/watch?v=abc\tpaused\ttrue\t(3) A song - YouTube\n9\t1\thttps://vimeo.com/x\t\tfalse\tEmpty"
+    let tabs = MediaScript.tabs(from: line, browser: "com.ardia.browser")
+    XCTAssertEqual(tabs.map(\.title), ["A song"])
+    XCTAssertEqual(tabs.first?.playing, false)
+    XCTAssertEqual(tabs.first?.artwork?.absoluteString, "https://i.ytimg.com/vi/abc/mqdefault.jpg")
+    let odd = MediaSource(place: .tab(browser: "b", window: "1\" & quit", tab: "2"), title: "", detail: "")
+    XCTAssertFalse(MediaScript.control(odd, .play).contains("1\" &"))
+    XCTAssertEqual(MediaScript.player(.spotify, from: "").detail, "Stopped")
+    XCTAssertEqual(MediaScript.player(.spotify, from: "Song\nBand\nplaying\n").playing, true)
+  }
+
+  func testRevealingATabQuotesItsTitle() {
+    let script = MediaScript.reveal("com.ardia.browser", title: "A \"quoted\" show")
+    XCTAssertTrue(script.contains("focus t"))
+    XCTAssertTrue(script.contains("\\\"quoted\\\""))
+  }
+
+  func testSilenceHidesThePlayer() {
+    let widgets = [DockWidget(kind: .system), DockWidget(kind: .music)]
+    XCTAssertEqual(DockLayout.shown(widgets, playing: false).map(\.kind), [.system])
+    XCTAssertEqual(DockLayout.shown(widgets, playing: true).map(\.kind), [.system, .music])
+  }
+
+  func testSectionsGrowWithWhatTheyHold() throws {
+    let files = DockWidget(kind: .files)
+    let empty = try XCTUnwrap(DockLayout.natural(files, content: DockContent()))
+    let two = try XCTUnwrap(DockLayout.natural(files, content: DockContent(files: 2)))
+    XCTAssertEqual(empty, 60)
+    XCTAssertGreaterThan(two, empty)
+    XCTAssertEqual(DockLayout.natural(files, content: DockContent(files: 100)), 340)
+
+    let widgets = [DockWidget(kind: .activities), DockWidget(kind: .clock)]
+    XCTAssertEqual(DockLayout.shown(widgets, playing: false).map(\.kind), [.clock])
+    XCTAssertEqual(DockLayout.shown(widgets, playing: false, active: true).map(\.kind), [.activities, .clock])
+
+    // A shelf takes the room it needs when there is room to take.
+    let screen = CGRect(x: 0, y: 0, width: 1920, height: 1243)
+    let frames = DockGeometry.frames(
+      screen: screen, visible: screen, dock: 771...1149, gap: 8, height: 46, wanted: [.left: 900])
+    XCTAssertEqual(frames[.left]?.width, (900 * 46 / 64.0).rounded(.down))
+    XCTAssertEqual(frames[.right]?.width, 560)
+  }
+
+  func testEventsAreShownShortlyBeforeTheyStart() {
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    XCTAssertTrue(DockActivities.soon(now.addingTimeInterval(1800), now: now))
+    XCTAssertFalse(DockActivities.soon(now.addingTimeInterval(7200), now: now))
+    XCTAssertFalse(DockActivities.soon(now.addingTimeInterval(-600), now: now))
+    XCTAssertEqual(DockActivities.countdown(to: now.addingTimeInterval(90), now: now), "2 min")
+    XCTAssertEqual(DockActivities.countdown(to: now, now: now), "Now")
+  }
+
+  func testExtrasAreAddedToASavedShelfOnce() throws {
+    let name = "extras-" + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let store = DockShelfStore(defaults: defaults)
+    store.config.left = [DockWidget(kind: .system), DockWidget(kind: .music)]
+    store.addExtras()
+    XCTAssertEqual(store.config.left.map(\.kind), [.clock, .system, .activities, .music])
+    store.config.right = [DockWidget(kind: .actions), DockWidget(kind: .files)]
+    store.dropActions()
+    store.config.left = [DockWidget(kind: .music), DockWidget(kind: .clock)]
+    store.config.right = [DockWidget(kind: .desktops), DockWidget(kind: .files)]
+    store.movePlayer()
+    XCTAssertEqual(store.config.left.map(\.kind), [.clock])
+    XCTAssertEqual(store.config.right.map(\.kind), [.desktops, .music, .files])
+    store.config.left = [DockWidget(kind: .music), DockWidget(kind: .clock)]
+    store.config.right = [DockWidget(kind: .desktops), DockWidget(kind: .files)]
+    store.swapSides()
+    XCTAssertEqual(store.config.left.map(\.kind), [.clock, .desktops])
+    XCTAssertEqual(store.config.right.map(\.kind), [.music, .files])
+    store.config.right = [DockWidget(kind: .files)]
+    XCTAssertEqual(store.config.right.map(\.kind), [.files])
+    store.config.left = []
+    store.addExtras()
+    XCTAssertTrue(store.config.left.isEmpty)
+  }
+
+  @MainActor func testWhatMacOSSaysIsPlayingWins() throws {
+    let reply = #"{"app":"b","title":"(2) Show - YouTube","playing":false,"rate":1,"duration":60,"artId":"x","art":null}"#
+    let now = try XCTUnwrap(NowPlaying.parse(reply)).now
+    XCTAssertTrue(now.playing)
+    XCTAssertNil(NowPlaying.parse(""))
+
+    let tab = { (title: String, playing: Bool?) in
+      MediaSource(place: .tab(browser: "b", window: "1", tab: title), title: title, detail: "site", playing: playing)
+    }
+    // A browser that won't say is left out; what macOS names is added, borrowing its tab's details.
+    let merged = DockMedia.merge(players: [], tabs: [tab("Other", nil), tab("Show", nil)], now: now)
+    XCTAssertEqual(merged.map(\.title), ["Show"])
+    XCTAssertEqual(merged.first?.detail, "site")
+    XCTAssertEqual(merged.first?.remote, true)
+    // A tab that already reports itself isn't listed twice.
+    XCTAssertEqual(DockMedia.merge(players: [], tabs: [tab("Show", true)], now: now).count, 1)
+  }
+
+  func testSectionsFillTheShelfWithoutOverlapping() {
+    let filled = DockLayout.sections([nil, 190, 100], width: 640, spacing: 10, towardEnd: true)
+    XCTAssertEqual(filled.map(\.width), [330, 190, 100])
+    XCTAssertEqual(filled.map(\.x), [0, 340, 540])
+    // With nothing to stretch, they gather beside the Dock.
+    XCTAssertEqual(DockLayout.sections([100, 100], width: 640, spacing: 10, towardEnd: true).first?.x, 430)
+    XCTAssertEqual(DockLayout.sections([100, 100], width: 640, spacing: 10, towardEnd: false).first?.x, 0)
+    let tight = DockLayout.sections([300, nil, 200], width: 300, spacing: 10, towardEnd: false)
+    XCTAssertEqual(tight[1].width, DockLayout.narrowest, accuracy: 0.001)
+    XCTAssertEqual(tight[2].x + tight[2].width, 300, accuracy: 0.001)
+  }
+
+  func testShelvesAreAsTallAsTheDock() {
+    XCTAssertEqual(DockGeometry.height(dock: 37, reserved: 90, tileSize: 64), 37)
+    XCTAssertEqual(DockGeometry.height(dock: nil, reserved: 54, tileSize: 64), 48)
+    XCTAssertEqual(DockGeometry.height(dock: nil, reserved: 0, tileSize: 34), 48)
+    let screen = CGRect(x: 0, y: 0, width: 1920, height: 1200)
+    for height: CGFloat in [34, 86, 140] {
+      let frames = DockGeometry.frames(
+        screen: screen, visible: screen, dock: 700...1220, gap: 8, height: height)
+      XCTAssertEqual(frames[.left]?.height, height)
+      XCTAssertEqual(frames[.left]?.minY, DockGeometry.inset)
+    }
   }
 
   func testFullScreenWindowsHideTheShelves() {
@@ -82,8 +234,8 @@ final class DockShelfTests: XCTestCase {
     XCTAssertEqual(LoadLevel(.cpu, 0.9), .heavy)
     XCTAssertEqual(LoadLevel(.battery, 0.9), .normal)
     XCTAssertEqual(LoadLevel(.battery, 0.1), .heavy)
-    XCTAssertTrue(DockTone.needsLightText(brightness: 0.47))
-    XCTAssertFalse(DockTone.needsLightText(brightness: 0.9))
+    XCTAssertEqual(DockTone.shade(brightness: 0.1), 0.2)
+    XCTAssertEqual(DockTone.shade(brightness: 1), 0.5)
   }
 
   func testAppsBehindTheFigures() {
@@ -185,5 +337,12 @@ final class DockShelfTests: XCTestCase {
     }
     try await capture(
       DockShelfSettings(store: store), "settings", CGSize(width: 700, height: 760))
+  }
+
+  func testShelvesFollowTheSlidingDock() {
+    let dock = { (top: CGFloat) in CGRect(x: 300, y: top, width: 600, height: 60) }
+    XCTAssertEqual(DockGeometry.shown(dock: dock(936), screenBottom: 1000), 1)
+    XCTAssertEqual(DockGeometry.shown(dock: dock(970), screenBottom: 1000), 0.5)
+    XCTAssertEqual(DockGeometry.shown(dock: dock(1000), screenBottom: 1000), 0)
   }
 }

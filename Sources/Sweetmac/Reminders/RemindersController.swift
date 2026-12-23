@@ -12,10 +12,13 @@ import SwiftUI
     "Purr", "Sosumi", "Basso", "Tink",
   ]
 
+  static let snoozeChoices = [1, 5, 7, 10, 15, 30]
+
   let store: ReminderStore
   private let defaults: UserDefaults
 
   @Published var fullScreen: Bool { didSet { defaults.set(fullScreen, forKey: "reminderFullScreen") } }
+  @Published var snoozeMinutes: Int { didSet { defaults.set(snoozeMinutes, forKey: "reminderSnooze") } }
   /// Empty means silent.
   @Published var sound: String { didSet { defaults.set(sound, forKey: "reminderSound") } }
   @Published var feedback: Bool { didSet { defaults.set(feedback, forKey: "reminderFeedback") } }
@@ -50,6 +53,7 @@ import SwiftUI
     self.defaults = defaults
     fullScreen = defaults.object(forKey: "reminderFullScreen") as? Bool ?? true
     sound = defaults.string(forKey: "reminderSound") ?? "Glass"
+    snoozeMinutes = defaults.object(forKey: "reminderSnooze") as? Int ?? 5
     feedback = defaults.object(forKey: "reminderFeedback") as? Bool ?? true
     showWidget = defaults.bool(forKey: "reminderWidget")
     sync = defaults.bool(forKey: "reminderSync")
@@ -139,9 +143,9 @@ import SwiftUI
     reminders.compactMap(\.externalID).forEach(AppleReminders.shared.complete)
   }
 
-  func snooze(_ reminders: [Reminder], minutes: Int = 5) {
+  func snooze(_ reminders: [Reminder]) {
     complete(reminders)
-    reminders.forEach { add($0.title, minutes: minutes, kind: $0.kind ?? .reminder) }
+    reminders.forEach { add($0.title, minutes: snoozeMinutes, kind: $0.kind ?? .reminder) }
   }
 
   func setSync(_ on: Bool) {
