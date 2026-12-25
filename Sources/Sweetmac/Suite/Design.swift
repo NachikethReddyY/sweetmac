@@ -30,6 +30,7 @@ extension SuitePage {
     case .switches: return "Productivity"
     case .cleaning: return "Keyboard"
     case .dictation: return "Keyboard"
+    case .skyhigh: return "Productivity"
     case .care: return "Maintenance"
     case .dockshelf: return "Productivity"
     default: return ""
@@ -56,6 +57,7 @@ extension SuitePage {
     case .switches: return "The switches you reach for."
     case .cleaning: return "Wipe the keys without typing a thing."
     case .dictation: return "Say it instead of typing it."
+    case .skyhigh: return "What does this mean? Just ask."
     case .dockshelf: return "Make the space beside your Dock useful."
     case .care: return "A calm checkup for storage, duplicates and updates."
     default: return ""
@@ -223,6 +225,15 @@ extension SuitePage {
         .init(symbol: "lock", title: "On your Mac",
           detail: "Speech is recognized and tidied locally unless you choose a server."),
       ]
+    case .skyhigh:
+      return [
+        .init(symbol: "macwindow", title: "Sees the window",
+          detail: "Press a shortcut in any app and ask about what is in front."),
+        .init(symbol: "eye", title: "Only looks",
+          detail: "It can’t click, type, open files or run commands."),
+        .init(symbol: "person.crop.circle", title: "Your own Claude",
+          detail: "Uses Claude Code on this Mac. Nothing is read until you ask."),
+      ]
     case .dockshelf:
       return [
         .init(symbol: "tray.and.arrow.down", title: "Drop and drag",
@@ -257,6 +268,7 @@ extension SuitePage {
     case .notes: return [.yellow, .orange]
     case .converter: return [.mint, .teal]
     case .dictation: return [Color(red: 0.4, green: 0.6, blue: 1.0), Color(red: 0.2, green: 0.25, blue: 0.85)]
+    case .skyhigh: return [Color(red: 1.0, green: 0.68, blue: 0.55), Color(red: 0.36, green: 0.4, blue: 0.86)]
     case .dockshelf: return [Color(red: 0.72, green: 0.54, blue: 0.4), Color(red: 0.45, green: 0.3, blue: 0.2)]
     case .glance: return [.cyan, .indigo]
     case .hyperkey: return [.orange, .red]
@@ -299,6 +311,7 @@ extension SuitePage {
     case .switches: return "switch.2"
     case .cleaning: return "keyboard.fill"
     case .dictation: return "mic.fill"
+    case .skyhigh: return "text.bubble.fill"
     case .library: return "bag.fill"
     case .permissions: return "hand.raised.fill"
     case .general: return "gearshape.fill"

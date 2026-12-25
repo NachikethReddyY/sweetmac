@@ -11,6 +11,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
   case focus = "Focus"
   case cleaning = "Clean Keyboard"
   case dictation = "Dictation"
+  case skyhigh = "Sky High"
   case notch = "Notch"
   case studio = "Studio"
   case switches = "Switches"
@@ -44,6 +45,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .switches: return "switch.2"
     case .cleaning: return "keyboard"
     case .dictation: return "mic"
+    case .skyhigh: return "text.bubble"
     case .converter: return "film"
     case .dockshelf: return "dock.rectangle"
     case .glance: return "faceid"
@@ -70,6 +72,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .switches: return .blue
     case .cleaning: return .cyan
     case .dictation: return .blue
+    case .skyhigh: return .indigo
     case .converter: return .teal
     case .dockshelf: return .brown
     case .glance: return .indigo
@@ -87,6 +90,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .reminders: return "Set short timers that are hard to miss."
     case .cleaning: return "Lock your keyboard while you wipe it clean."
     case .dictation: return "Hold a key, talk, and clean text is typed where you are."
+    case .skyhigh: return "Ask Claude about the window in front of you."
     case .notch: return "Music, timers and alerts around the camera notch."
     case .studio: return "Arrange the notch, add plugins and build your own."
     case .switches: return "Keep awake, Dark Mode, desktop icons and more."
@@ -156,7 +160,7 @@ struct SuiteView: View {
           case .library: library
           case .general: general
           case .permissions: PermissionsView()
-          case .clipboard, .reminders, .focus, .cleaning, .notch, .studio, .switches, .windows, .float, .orbit, .video, .care, .glance, .converter, .notes, .screenshot, .hyperkey, .dockshelf, .dictation:
+          case .clipboard, .reminders, .focus, .cleaning, .notch, .studio, .switches, .windows, .float, .orbit, .video, .care, .glance, .converter, .notes, .screenshot, .hyperkey, .dockshelf, .dictation, .skyhigh:
             GeometryReader { pane in
               detail(navigation.page)
                 .frame(width: pane.size.width, height: pane.size.height, alignment: .top)
@@ -358,6 +362,7 @@ struct SuiteView: View {
             case .dictation:
               Dictation.shared.page(
                 isOn: { store.isEnabled(.dictation) }, setOn: { store.setEnabled($0, for: .dictation) })
+            case .skyhigh: SkyHighPage()
             case .care: CareView(model: care)
             case .dockshelf: DockShelfSettings()
             default: EmptyView()
@@ -469,6 +474,8 @@ struct SuiteView: View {
                 ? "Your keyboard works normally. Turn on Hyper Key to use it again."
               : tool == .dictation
                 ? "The dictation key does nothing. Your history and dictionary are kept."
+              : tool == .skyhigh
+                ? "The shortcut does nothing and no window is read. Your settings are kept."
                 : "Mac Care won’t scan or check for updates until you turn it on."
       )
       .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 340)
@@ -493,7 +500,10 @@ struct SuiteView: View {
             Color.primary.opacity(0.07)))
         Text(tool.tagline).font(.title3.weight(.semibold))
         featureGrid(tool)
-        Label("Included with Sweetmac. Runs entirely on this Mac.", systemImage: "checkmark.seal")
+        Label(
+          tool == .skyhigh
+            ? "Included with Sweetmac. Needs Claude Code, which sends what you ask about to Anthropic."
+            : "Included with Sweetmac. Runs entirely on this Mac.", systemImage: "checkmark.seal")
           .font(.callout).foregroundStyle(.secondary)
       }.padding(26)
     }

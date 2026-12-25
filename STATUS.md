@@ -1,7 +1,7 @@
 # Status of requested features
 
 Updated 25 Dec 2026. Installed build: 0.5.0 (6), without the rows marked **new**.
-Full test run: 289 XCTests (18 skipped, 0 failures), 142 Swift Testing tests passed.
+Full test run: 310 XCTests (20 skipped, 0 failures), 142 Swift Testing tests passed.
 
 **Live** = used in the installed app. **Render** = drawn off screen by a test and looked at. **Tests** = automated logic tests only.
 
@@ -39,12 +39,16 @@ Full test run: 289 XCTests (18 skipped, 0 failures), 142 Swift Testing tests pas
 | **New:** Audio in Converter | Yes | Tests: real sound in all five formats, sound from a video, cancel; Render | In the live app, a protected file |
 | **New:** Hidden menu bar icons | Yes | Tests of the rules; Render | Everything in a real menu bar, macOS 27 above all |
 | **New:** Next event in the menu bar | Yes | Tests; Render | With a real calendar, Join |
+| **New:** Sky High: ask about the window in front (⌃⌥A) | Yes | Tests: limits, stream, prompt, blocked apps, text limits, passwords, stopping, no process left behind; Render | Everything in the live app: opening it, clicking back to the app, Esc, dragging, follow-ups |
+| **New:** Sky High: answers from Claude Code | Yes | Live test with a made-up picture, Opus and Haiku: right answers, ignored an instruction on the picture, refused to make a file | Sonnet, usage limit, no network |
+| **New:** Sky High: reading a real window | Yes | Tests with made-up windows only | Text, picture and text recognition from real apps, each permission missing |
 
 ## Not possible or not built
 
 - Closed-lid keep awake needs administrator rights.
 - macOS has no way for an app to switch Do Not Disturb, so that button opens Focus settings.
 - OpenCode has no real sandbox.
+- Sky High only looks and answers, and only with Claude Code. Clicking, voice, on-screen hints and other agents are not built.
 - Keep Awake triggers for Wi-Fi and downloads are not built.
 - Not built: Raycast extensions, playing copied videos in the clipboard, per-app volume, Quick Look for folders and ZIPs, searching inside ZIPs, default apps manager, AI upscaling.
 - Not built: notch lyrics, voice-following prompter, WEBP, Reminders sync, Allow/Deny for Claude Code in the notch.

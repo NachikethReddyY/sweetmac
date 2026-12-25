@@ -66,6 +66,16 @@ The editor has arrows, lines, shapes, highlights, spotlight, numbered steps, tex
 
 Original captures stay unencrypted in `~/.sweet/screenshots`, including details you later redact, until you move them to Trash in **History**. Capture History opens as a shelf like Clipboard. Search it by date, type or the words shown in a screenshot. Double-click or press Return to copy, drag captures into any app, press **⌘E** to edit and **⌘⌫** to move them to Trash. Recognized text is kept beside the captures in `.text.json`. Copies may also be saved by Clipboard history if enabled.
 
+## Sky High
+
+Choose **Discover → Sky High → Get**. It needs [Claude Code](https://code.claude.com/docs/en/setup) installed and signed in on this Mac. Press **⌃⌥A** in any app, type a question such as “What does this error mean?” and press Return. Claude answers about the window in front, in a panel that stays while you work. Ask follow-ups in the same panel; the window is read again for each one. **Esc** stops an answer, or closes the panel. Copy an answer, or hand it to another utility with **Send To**. Change the shortcut and the model (Opus, Sonnet or Haiku) on its page. Every question uses your Claude plan.
+
+It only looks. Claude Code runs without tools, connected accounts or your own Claude settings, so it can’t click, type, open files or run commands. Before each conversation Sweetmac checks that Claude Code reports no tools and no servers, and stops it if there are any, before your window is read. Text on the screen is marked as untrusted, but a page could still mislead an answer, so check what matters.
+
+**What is sent.** Nothing is read until you send a question. Then one picture of that window and its text go to Anthropic through your own Claude Code account. Turn off **Send a picture of the window** to send only text. The text comes from Accessibility, never from password fields. If an app shares little text, as many web-based apps do, it is recognized from the picture on this Mac. The picture shows whatever the window shows. Sweetmac doesn’t save windows, questions or answers, and closing the panel forgets the conversation. An answer you copy is kept by Clipboard like any other copy.
+
+Password managers, Passwords and Keychain Access are blocked from the start and never read. Add your own under **Blocked Apps**. The list goes by app, so a password manager’s web page in a browser isn’t covered. Screen Recording is needed for the picture and Accessibility for the text; with one missing, Claude answers from the other. Only a Claude account signed in to Claude Code works, not an API key.
+
 ## Notes
 
 Choose **Discover → Notes → Get**. Press **⇧⌘N** to open a quick note from another app, and press it again to close the note and go back. Click the shortcut in Notes settings to change it. **⌘N** creates a note and **⌘P** opens the searchable library. **⌘K** searches actions and **⌘F** finds text in the current note. Notes floats across apps and Spaces by default. Close with **⌘W**. Resizing manually locks the size until you choose **Enable Window Auto-Sizing** in Actions. Swipe horizontally with two fingers to switch tabs. The first line supplies the title until you rename the note.
@@ -114,7 +124,7 @@ With Converter enabled, drag one video in Finder and hold **⌥ Option** or give
 
 ## Permissions
 
-Open **Permissions** in the sidebar to see and allow everything Sweetmac can use. Screen Recording and Accessibility are needed for Screenshot and Hyper Key. Microphone, Camera and Full Disk Access are optional. Run `./build.sh --install` to sign with your Apple Development certificate and install to `/Applications`, so permissions carry over between builds.
+Open **Permissions** in the sidebar to see and allow everything Sweetmac can use. Screen Recording and Accessibility are needed for Screenshot, Hyper Key and Sky High. Microphone, Camera and Full Disk Access are optional. Run `./build.sh --install` to sign with your Apple Development certificate and install to `/Applications`, so permissions carry over between builds.
 
 ## Hyper Key
 

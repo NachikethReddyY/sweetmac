@@ -94,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
           MainActor.assumeIsolated { DesktopShortcuts.shared.handle(id) }
         case 1: delegate.toggle()
         case GlobalShortcut.findID: MainActor.assumeIsolated { delegate.find.toggle() }
+        case GlobalShortcut.skyHighID: MainActor.assumeIsolated { SkyHigh.shared.toggle() }
         case 2: MainActor.assumeIsolated { delegate.toggleNotes() }
         case RemindersController.hotKeyID:
           MainActor.assumeIsolated { RemindersController.shared.toggleWidget() }
@@ -151,6 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     WatchedFolders.shared.observe()
     MeetingCountdown.shared.observe()
     KeySounds.shared.observe()
+    SkyHigh.shared.observe()
     HiddenIcons.shared.observe(own: status)
     // A running focus session takes the menu bar, then the next reminder, then the next event. An
     // event about to start goes ahead of both.
@@ -326,6 +328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     CleaningController.shared.stop()
     Dictation.shared.shutdown()
     ExtraBrightness.shared.stop()
+    SkyHigh.shared.terminate()
   }
 
   @MainActor @objc func shotAction(_ sender: NSMenuItem) {

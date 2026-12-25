@@ -91,6 +91,20 @@ struct ToolArtwork: View {
       }.foregroundStyle(tool.gradient[1]).padding(.horizontal, 20).frame(height: 56)
         .background(.background, in: Capsule()).shadow(color: .black.opacity(0.15), radius: 8, y: 5)
         .accessibilityHidden(true)
+    case .skyhigh:
+      RoundedRectangle(cornerRadius: 12).fill(.background).frame(width: 156, height: 104)
+        .overlay(alignment: .topLeading) {
+          VStack(alignment: .leading, spacing: 8) {
+            ForEach([84, 112, 62], id: \.self) { width in
+              Capsule().fill(tool.gradient[1].opacity(0.22)).frame(width: width, height: 7)
+            }
+          }.padding(16)
+        }
+        .overlay(alignment: .bottomTrailing) {
+          Image(systemName: "text.bubble.fill").font(.system(size: 46))
+            .foregroundStyle(LinearGradient(colors: tool.gradient, startPoint: .top, endPoint: .bottom))
+            .offset(x: spread ? 18 : 8, y: spread ? 14 : 8)
+        }.shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
     case .reminders:
       HStack(spacing: 10) {
         Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 46, height: 46)

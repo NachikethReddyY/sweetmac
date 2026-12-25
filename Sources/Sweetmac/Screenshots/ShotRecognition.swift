@@ -2,13 +2,16 @@ import AppKit
 import Vision
 
 enum ShotRecognition {
-  static func read(_ pixels: CGImage) throws -> String {
-    let qr = VNDetectBarcodesRequest()
-    qr.symbologies = [.qr]
+  /// With `codes`, a QR code in the picture is read in place of its text.
+  static func read(_ pixels: CGImage, codes: Bool = true) throws -> String {
     let handler = VNImageRequestHandler(cgImage: pixels)
-    try handler.perform([qr])
-    let codes = qr.results?.compactMap(\.payloadStringValue) ?? []
-    if !codes.isEmpty { return codes.joined(separator: "\n") }
+    if codes {
+      let qr = VNDetectBarcodesRequest()
+      qr.symbologies = [.qr]
+      try handler.perform([qr])
+      let found = qr.results?.compactMap(\.payloadStringValue) ?? []
+      if !found.isEmpty { return found.joined(separator: "\n") }
+    }
     let request = VNRecognizeTextRequest()
     request.automaticallyDetectsLanguage = true
     try handler.perform([request])

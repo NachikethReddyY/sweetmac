@@ -8,6 +8,7 @@ import SwiftUI
   static func suspend() {
     GlobalShortcut.clipboard.suspend()
     GlobalShortcut.find.suspend()
+    GlobalShortcut.skyHigh.suspend()
     AppShortcuts.shared.suspend()
     NotesController.shared.suspendShortcut()
     ShotShortcuts.shared.suspend()
@@ -23,6 +24,7 @@ import SwiftUI
   static func resume() {
     GlobalShortcut.clipboard.resume()
     GlobalShortcut.find.resume()
+    GlobalShortcut.skyHigh.resume()
     AppShortcuts.shared.resume()
     NotesController.shared.resumeShortcut()
     ShotShortcuts.shared.resume()
@@ -36,7 +38,7 @@ import SwiftUI
   }
 }
 
-/// Keys that bring up one thing from anywhere: the clipboard history, or Quick Find.
+/// Keys that bring up one thing from anywhere: the clipboard history, Quick Find or Sky High.
 @MainActor final class GlobalShortcut: ObservableObject {
   static let clipboard = GlobalShortcut(
     id: 1, name: "clipboardShortcut",
@@ -45,6 +47,10 @@ import SwiftUI
   static let find = GlobalShortcut(
     id: findID, name: "findShortcut",
     standard: NoteShortcut(key: UInt32(kVK_ANSI_Q), flags: UInt32(controlKey | optionKey), label: "⌃⌥Q"))
+  static let skyHighID: UInt32 = 64
+  static let skyHigh = GlobalShortcut(
+    id: skyHighID, name: "skyHighShortcut",
+    standard: NoteShortcut(key: UInt32(kVK_ANSI_A), flags: UInt32(controlKey | optionKey), label: "⌃⌥A"))
 
   @Published private(set) var key: NoteShortcut
   @Published private(set) var problem: String?

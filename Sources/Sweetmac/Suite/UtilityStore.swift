@@ -43,6 +43,7 @@ final class UtilityStore: ObservableObject {
     case .cleaning: return "cleaning"
     case .focus: return "focus"
     case .dictation: return "dictation"
+    case .skyhigh: return "skyhigh"
     case .general, .library, .permissions: return nil
     }
   }

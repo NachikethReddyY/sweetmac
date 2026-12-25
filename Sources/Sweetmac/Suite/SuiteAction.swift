@@ -17,6 +17,11 @@ import Dictation
         app.toggle()
       })
     }
+    if store.isEnabled(.skyhigh) {
+      list.append(.init(title: "Ask", symbol: "text.bubble", tool: .skyhigh, shortcut: GlobalShortcut.skyHigh.key.label) {
+        SkyHigh.shared.open()
+      })
+    }
     if store.isEnabled(.screenshot) {
       let keys = ShotShortcuts.shared.keys
       let recording = ShotRecorder.shared.isActive
