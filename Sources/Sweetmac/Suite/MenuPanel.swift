@@ -151,6 +151,10 @@ struct MenuTools: View {
     if store.isEnabled(.float) {
       list.append(.init(title: "Float Window", symbol: "pip.enter", tool: .float,
         shortcut: FloatController.shared.shortcuts[0].label) { FloatController.shared.floatFront() })
+      list.append(.init(title: "Float Video", symbol: "play.rectangle", tool: .float,
+        shortcut: FloatController.shared.shortcuts[2].label) { FloatController.shared.floatVideo() })
+      list.append(.init(title: "Float Screen", symbol: "display", tool: .float,
+        shortcut: FloatController.shared.shortcuts[3].label) { FloatController.shared.floatScreen() })
     }
     if store.isEnabled(.orbit) {
       list.append(.init(title: "Orbit", symbol: "circle.hexagongrid", tool: .orbit,
@@ -201,6 +205,10 @@ struct MenuTools: View {
       if actions.isEmpty {
         Text("Turn on a utility in Sweetmac to see its actions here.")
           .font(.callout).foregroundStyle(.secondary)
+      }
+      if store.isEnabled(.switches) {
+        Divider()
+        SwitchGrid()
       }
       if store.isEnabled(.focus) {
         Divider()

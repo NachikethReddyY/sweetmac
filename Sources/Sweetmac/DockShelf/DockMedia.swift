@@ -309,9 +309,16 @@ enum MediaScript {
 
   /// Goes to where it is playing: the app, and in a browser the tab.
   func open(_ source: MediaSource) {
-    NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == source.app }?.activate()
+    bringForward(source.app)
     guard case .tab = source.place, FocusGuard.browsers.contains(source.app) else { return }
     FocusGuard.script(MediaScript.reveal(source.app, title: source.title)) { _, _ in }
+  }
+
+  /// The shelf is never the active app, and macOS ignores `activate()` from one that isn't.
+  /// Asking it to open the app, which is already running, is honoured.
+  private func bringForward(_ app: String) {
+    guard Self.running(app), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) else { return }
+    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
   }
 
   /// True for a video or episode that can be moved through, where there is no next track.
@@ -323,7 +330,7 @@ enum MediaScript {
       // These reach whatever macOS has as playing, which is the source they are shown for.
       guard now?.app == source.app else { return }
       guard AXIsProcessTrusted() else {
-        NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == source.app }?.activate()
+        bringForward(source.app)
         return
       }
       return DockSound.press(command)
@@ -390,9 +397,8 @@ struct PlayerWidget: View {
       if let source = media.current {
         artwork(source)
         VStack(alignment: .leading, spacing: 2) {
-          // With the height for it, a long title takes a second line.
           Text(source.title).font(.system(size: pt(13), weight: .semibold))
-            .lineLimit(compact ? 1 : 2).multilineTextAlignment(.leading)
+            .lineLimit(1).truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture { media.open(source) }

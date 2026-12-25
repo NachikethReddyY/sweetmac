@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Drag over a window to choose the part to float.
 struct FloatSelection: View {
+  var prompt = "Drag over the part to float · esc cancels"
   let cancel: () -> Void
   let done: (CGRect) -> Void
   @State private var rect = CGRect.zero
@@ -13,7 +14,7 @@ struct FloatSelection: View {
         Rectangle().fill(Color.accentColor.opacity(0.2))
           .overlay(Rectangle().strokeBorder(Color.accentColor, lineWidth: 2))
           .frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY)
-        Text("Drag over the part to float · esc cancels")
+        Text(prompt)
           .font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
           .padding(.horizontal, 12).padding(.vertical, 7).background(.black.opacity(0.7), in: Capsule())
           .frame(maxWidth: .infinity).padding(.top, 14)
@@ -50,8 +51,24 @@ struct FloatSettings: View {
       if let problem = controller.problem {
         Section { Text(problem).foregroundStyle(.red) }
       }
+      Section("Two ways to watch") {
+        LabeledContent {
+          Button(controller.seeking ? "Looking…" : "Float", action: controller.floatVideo)
+            .disabled(controller.seeking)
+        } label: {
+          Text("Video")
+          Text("Only the video that is playing in the front window, with play and pause.")
+        }
+        LabeledContent {
+          Button("Float", action: controller.floatScreen)
+        } label: {
+          Text("Screen")
+          Text("A live view of a whole display. With two, the one the pointer isn’t on.")
+        }
+      }
       Section {
-        ForEach(Array(["Float or unfloat the front window", "Float part of it"].enumerated()), id: \.offset) {
+        let titles = ["Float or unfloat the front window", "Float part of it", "Float the video", "Float the screen"]
+        ForEach(Array(titles.enumerated()), id: \.offset) {
           index, title in
           LabeledContent(title) {
             KeyRecorder(label: controller.shortcuts[index].label, register: { controller.register($0, at: index) })
@@ -76,7 +93,7 @@ struct FloatSettings: View {
         LabeledContent("Zoom", value: "Pinch, ⌘-scroll or = −")
         LabeledContent("Move around", value: "Scroll or ⌘-drag")
         LabeledContent("Whole window", value: "0")
-        LabeledContent("Pause · Close", value: "Space · ⌫")
+        LabeledContent("Pause the picture, or the video · Close", value: "Space · ⌫")
         LabeledContent("Say when it stops changing", value: "D")
         LabeledContent("Frame rate and more", value: "Right-click")
       }

@@ -15,6 +15,7 @@ import SwiftUI
     OrbitController.shared.suspendShortcut()
     DesktopShortcuts.shared.suspend()
     WindowShortcuts.shared.suspend()
+    DictationShortcuts.shared.suspend()
   }
 
   static func resume() {
@@ -27,6 +28,7 @@ import SwiftUI
     OrbitController.shared.resumeShortcut()
     DesktopShortcuts.shared.resume()
     WindowShortcuts.shared.resume()
+    DictationShortcuts.shared.resume()
   }
 }
 

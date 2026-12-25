@@ -5,11 +5,13 @@ import SwiftUI
 
 @MainActor final class FloatController: ObservableObject {
   static let shared = FloatController()
-  /// The window shortcut, then the region one.
-  static let hotKeyIDs: [UInt32] = [5, 6]
+  /// The window shortcut, then the region, video and screen ones.
+  static let hotKeyIDs: [UInt32] = [5, 6, 8, 9]
   static let standardShortcuts = [
     NoteShortcut(key: UInt32(kVK_ANSI_P), flags: UInt32(controlKey | optionKey), label: "⌃⌥P"),
     NoteShortcut(key: UInt32(kVK_ANSI_P), flags: UInt32(controlKey | optionKey | shiftKey), label: "⌃⌥⇧P"),
+    NoteShortcut(key: UInt32(kVK_ANSI_V), flags: UInt32(controlKey | optionKey), label: "⌃⌥V"),
+    NoteShortcut(key: UInt32(kVK_ANSI_S), flags: UInt32(controlKey | optionKey), label: "⌃⌥S"),
   ]
 
   private let defaults: UserDefaults
@@ -21,12 +23,13 @@ import SwiftUI
   @Published var rate: Int { didSet { defaults.set(rate, forKey: "floatRate") } }
 
   private var windows: [FloatWindow] = []
-  private var hotKeys: [EventHotKeyRef?] = [nil, nil]
+  private var hotKeys: [EventHotKeyRef?] = Array(repeating: nil, count: standardShortcuts.count)
   private var observation: AnyCancellable?
   private var timer: Timer?
   private var ticks = 0
   private var selection: Panel?
   private var enabled = false
+  @Published private(set) var seeking = false
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
@@ -93,14 +96,19 @@ import SwiftUI
 
   // MARK: Floating
 
-  /// The front window of the app in use.
-  private func frontWindow() -> (id: CGWindowID, frame: CGRect)? {
-    guard let app = NSWorkspace.shared.frontmostApplication,
+  /// The front window of the app in use, or of the one behind when Sweetmac is in front.
+  private func frontWindow(of bundle: String? = nil) -> (id: CGWindowID, frame: CGRect)? {
+    let own = ProcessInfo.processInfo.processIdentifier
+    let app = bundle.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first }
+      ?? NSWorkspace.shared.frontmostApplication
+    guard let app,
       let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         as? [[String: Any]]
     else { return nil }
-    for window in list where window[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier {
-      guard window[kCGWindowLayer as String] as? Int == 0, let id = window[kCGWindowNumber as String] as? CGWindowID,
+    for window in list {
+      guard let owner = window[kCGWindowOwnerPID as String] as? pid_t, owner != own,
+        app.processIdentifier == own || owner == app.processIdentifier,
+        window[kCGWindowLayer as String] as? Int == 0, let id = window[kCGWindowNumber as String] as? CGWindowID,
         let bounds = window[kCGWindowBounds as String] as? NSDictionary,
         let frame = CGRect(dictionaryRepresentation: bounds), frame.width > 80, frame.height > 60
       else { continue }
@@ -120,12 +128,70 @@ import SwiftUI
   /// Floats the front window, or puts it back if it is already floating.
   func floatFront() {
     guard enabled, allowed(), let front = frontWindow() else { return }
-    if let existing = windows.first(where: { $0.id == front.id }) { return existing.close() }
+    if let existing = windows.first(where: { $0.target == .window(front.id) && !$0.isVideo }) {
+      return existing.close()
+    }
     open(front.id, crop: FloatCrop.whole)
   }
 
+  /// Floats only the video in the front window, or in the app that is playing. When nothing is
+  /// found moving, you can drag over it instead.
+  func floatVideo() {
+    guard enabled, allowed(), !seeking, selection == nil else { return }
+    // A second press puts it away, wherever you have got to since.
+    let showing = windows.filter(\.isVideo)
+    if !showing.isEmpty { return showing.forEach { $0.close() } }
+    let front = frontWindow()
+    seeking = true
+    problem = nil
+    Task {
+      defer { seeking = false }
+      do {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        var candidates = [front?.id]
+        if let playing = DockMedia.shared.current?.app { candidates.append(frontWindow(of: playing)?.id) }
+        var looked: Set<CGWindowID> = []
+        for id in candidates.compactMap({ $0 }) where looked.insert(id).inserted {
+          guard let window = content.windows.first(where: { $0.windowID == id }),
+            let crop = try await FloatVideo.look(window)
+          else { continue }
+          guard enabled else { return }
+          return open(id, crop: crop, video: true)
+        }
+        floatRegion(video: true)
+      } catch {
+        problem = "Couldn’t look for a video. \(error.localizedDescription)"
+      }
+    }
+  }
+
+  /// Floats a whole display, or closes that picture. With more than one, it is the display the
+  /// pointer is not on, which is the one worth keeping an eye on.
+  func floatScreen() {
+    guard enabled, allowed() else { return }
+    let showing = windows.filter(\.isScreen)
+    if !showing.isEmpty { return showing.forEach { $0.close() } }
+    let mouse = NSEvent.mouseLocation
+    let screen = NSScreen.screens.first { !$0.frame.contains(mouse) } ?? NSScreen.screens.first
+    guard let id = screen?.displayID else { return }
+    Task {
+      do {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        guard enabled, let display = content.displays.first(where: { $0.displayID == id }),
+          !windows.contains(where: { $0.target == .screen(id) })
+        else { return }
+        // Sweetmac is left out, so a picture never shows itself over and over.
+        let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        try await add(FloatSource(display: display, excluding: own, name: screen?.localizedName ?? "Screen"),
+          crop: FloatCrop.whole, width: 440)
+      } catch {
+        problem = "Couldn’t float the screen. \(error.localizedDescription)"
+      }
+    }
+  }
+
   /// Lets you drag over part of the front window and floats just that.
-  func floatRegion() {
+  func floatRegion(video: Bool = false) {
     guard enabled, allowed(), selection == nil, let front = frontWindow(), let main = NSScreen.screens.first
     else { return }
     // Window bounds count down from the top of the main screen.
@@ -141,11 +207,12 @@ import SwiftUI
     panel.isReleasedWhenClosed = false
     panel.contentView = FirstClickHostingView(
       rootView: FloatSelection(
+        prompt: video ? "No moving video found. Drag over it · esc cancels" : "Drag over the part to float · esc cancels",
         cancel: { [weak self] in self?.endSelection() },
         done: { [weak self] crop in
           self?.endSelection()
-          self?.windows.first { $0.id == front.id }?.close()
-          self?.open(front.id, crop: crop)
+          self?.windows.first { $0.target == .window(front.id) && $0.isVideo == video }?.close()
+          self?.open(front.id, crop: crop, video: video)
         }))
     panel.setFrame(frame, display: true)
     panel.makeKeyAndOrderFront(nil)
@@ -157,41 +224,45 @@ import SwiftUI
     selection = nil
   }
 
-  private func open(_ id: CGWindowID, crop: CGRect) {
+  private func open(_ id: CGWindowID, crop: CGRect, video: Bool = false) {
     Task {
       do {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        guard enabled, let source = content.windows.first(where: { $0.windowID == id }),
-          !windows.contains(where: { $0.id == id })
+        guard enabled, let window = content.windows.first(where: { $0.windowID == id }),
+          !windows.contains(where: { $0.target == .window(id) && $0.isVideo == video })
         else { return }
-        let screen =
-          NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.visibleFrame
-          ?? NSScreen.main?.visibleFrame ?? .zero
-        let shown = CGSize(width: source.frame.width * crop.width, height: source.frame.height * crop.height)
-        let scale = min(1, 360 / shown.width, screen.height * 0.6 / shown.height)
-        let size = CGSize(width: max(120, shown.width * scale), height: max(60, shown.height * scale))
-        // Stack upwards from the bottom right corner.
-        let above = windows.reduce(CGFloat(0)) { $0 + $1.panel.frame.height + 10 }
-        let y = screen.minY + 16 + above
-        let window = FloatWindow(
-          source, crop: crop,
-          rate: defaults.object(forKey: "floatRate." + (source.owningApplication?.bundleIdentifier ?? "")) as? Int ?? rate,
-          frame: CGRect(
-            x: screen.maxX - size.width - 16, y: min(y, screen.maxY - size.height - 16),
-            width: size.width, height: size.height),
-          controller: self)
-        windows.append(window)
-        count = windows.count
-        startTimer()
-        do { try await window.start() } catch {
-          window.close()
-          throw error
-        }
-        problem = nil
+        try await add(FloatSource(window: window, video: video), crop: crop, width: video ? 480 : 360)
       } catch {
         problem = "Couldn’t float that window. \(error.localizedDescription)"
       }
     }
+  }
+
+  private func add(_ source: FloatSource, crop: CGRect, width: CGFloat) async throws {
+    let screen =
+      NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.visibleFrame
+      ?? NSScreen.main?.visibleFrame ?? .zero
+    let shown = CGSize(width: source.size.width * crop.width, height: source.size.height * crop.height)
+    let scale = min(1, width / shown.width, screen.height * 0.6 / shown.height)
+    let size = CGSize(width: max(120, shown.width * scale), height: max(60, shown.height * scale))
+    // Stack upwards from the bottom right corner.
+    let above = windows.reduce(CGFloat(0)) { $0 + $1.panel.frame.height + 10 }
+    let y = screen.minY + 16 + above
+    let window = FloatWindow(
+      source, crop: crop,
+      rate: defaults.object(forKey: "floatRate." + source.appID) as? Int ?? rate,
+      frame: CGRect(
+        x: screen.maxX - size.width - 16, y: min(y, screen.maxY - size.height - 16),
+        width: size.width, height: size.height),
+      controller: self)
+    windows.append(window)
+    count = windows.count
+    startTimer()
+    do { try await window.start() } catch {
+      window.close()
+      throw error
+    }
+    problem = nil
   }
 
   func remember(rate: Int, for app: String) { defaults.set(rate, forKey: "floatRate." + app) }
@@ -230,10 +301,15 @@ import SwiftUI
     ticks += 1
     guard ticks.isMultiple(of: 10) else { return }
     for window in windows {
-      let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, window.id) as? [[String: Any]]
-      let bounds = (info?.first?[kCGWindowBounds as String] as? NSDictionary)
-        .flatMap { CGRect(dictionaryRepresentation: $0) }
-      window.tick(sizeNow: bounds?.size)
+      switch window.target {
+      case .window(let id):
+        let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]]
+        let bounds = (info?.first?[kCGWindowBounds as String] as? NSDictionary)
+          .flatMap { CGRect(dictionaryRepresentation: $0) }
+        window.tick(sizeNow: bounds?.size)
+      case .screen(let id):
+        window.tick(sizeNow: NSScreen.screens.first { $0.displayID == id }?.frame.size)
+      }
     }
   }
 }

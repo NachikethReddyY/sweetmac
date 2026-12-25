@@ -5,7 +5,7 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 app=.build/Sweetmac.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Artwork/Sweetmac.icns "$app/Contents/Resources/"
-cp Licenses/libwebp.txt "$app/Contents/Resources/"
+cp Licenses/libwebp.txt Licenses/dictation.txt Licenses/agent-logos.txt "$app/Contents/Resources/"
 # yt-dlp travels inside the app, fetched once and checked against the release's own checksums.
 tool=.build/vendor/yt-dlp_macos.zip
 if [[ ! -f "$tool" ]]; then
@@ -23,6 +23,10 @@ swift build -c release --product Sweetmac \
   -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 \
   -Xlinker "$(xcrun --sdk macosx --show-sdk-version)"
 cp .build/release/Sweetmac "$app/Contents/MacOS/Sweetmac"
+# llama.cpp, which runs Dictation's cleanup model, is a dynamic framework and travels inside the app.
+mkdir -p "$app/Contents/Frameworks"
+ditto .build/release/llama.framework "$app/Contents/Frameworks/llama.framework"
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$app/Contents/MacOS/Sweetmac" 2>/dev/null || true
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
@@ -32,12 +36,14 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key><string>Sweetmac</string>
     <key>CFBundleExecutable</key><string>Sweetmac</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.3.0</string>
-    <key>CFBundleVersion</key><string>3</string>
+    <key>CFBundleShortVersionString</key><string>0.5.0</string>
+    <key>CFBundleVersion</key><string>6</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-    <key>NSMicrophoneUsageDescription</key><string>Sweetmac records your voice when you enable the microphone for screen recording.</string>
-    <key>NSCameraUsageDescription</key><string>Glance checks for a face while history is visible. Screenshot can include your camera when you enable it for a recording.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Sweetmac records your voice for dictation, and for screen recordings when you enable the microphone.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>Sweetmac turns your speech into text on this Mac when you choose Apple speech for dictation.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>Sweetmac connects your paired headphones when you ask it to in Switches.</string>
+    <key>NSCameraUsageDescription</key><string>Glance checks for a face while history is visible. Screenshot can include your camera when you enable it for a recording, and the notch mirror shows it when you click it.</string>
     <key>NSRemindersFullAccessUsageDescription</key><string>Sweetmac adds your timers to Apple Reminders when you turn on sync, so your other devices can alert you.</string>
     <key>NSAppleEventsUsageDescription</key><string>Sweetmac reads the front browser tab to block websites during a focus session, shows and controls what Music or Spotify is playing, and opens Finder’s Get Info for a shelved file.</string>
     <key>NSCalendarsFullAccessUsageDescription</key><string>Sweetmac shows your next events in the notch when you turn that on.</string>
@@ -51,6 +57,7 @@ if [[ "${1:-}" == "--install" ]]; then
     identity=$(security find-identity -v -p codesigning | awk '/Apple Development/ { print $2; exit }')
     [[ -n "$identity" ]] || { echo "No Apple Development certificate found" >&2; exit 1; }
 fi
+codesign --force --sign "$identity" "$app/Contents/Frameworks/llama.framework"
 codesign --force --sign "$identity" "$app"
 echo "Built $app"
 if [[ "${1:-}" == "--site" ]]; then

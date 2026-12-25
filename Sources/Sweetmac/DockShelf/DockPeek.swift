@@ -89,7 +89,7 @@ import SwiftUI
     }
     if pointed?.url != item.url { pointed = (item.url, Date()) }
     // At once when moving along from an open one, after a moment otherwise.
-    guard item.url != shown?.url, let pointed, Date().timeIntervalSince(pointed.since) > (panel == nil ? 0.45 : 0.15) else { return }
+    guard item.url != shown?.url, let pointed, Date().timeIntervalSince(pointed.since) > (panel == nil ? 0.3 : 0.06) else { return }
     show(item)
   }
 
@@ -128,9 +128,20 @@ import SwiftUI
     guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.standardizedFileURL.path == path })
     else { return close() }
     let model = PeekModel(app: app)
-    guard !model.windows.isEmpty else { return close() }
-    place(WindowPeek(model: model), for: item)
-    model.capture()
+    if !model.windows.isEmpty {
+      place(WindowPeek(model: model), for: item)
+      model.capture()
+      return
+    }
+    // Accessibility only lists this desktop's windows; ask the window server about the others.
+    close()
+    shown = nil
+    Task {
+      await model.findElsewhere()
+      guard pointed?.url == item.url, !model.windows.isEmpty else { return }
+      place(WindowPeek(model: model), for: item)
+      model.capture()
+    }
   }
 
   private func place(_ view: some View, for item: Item) {
@@ -142,7 +153,10 @@ import SwiftUI
     guard let screen else { return }
     let area = screen.frame.insetBy(dx: 6, dy: 6)
     // Above an icon in a Dock along the bottom, beside one in a Dock down a side.
-    var origin = CGPoint(x: item.frame.midX - size.width / 2, y: item.frame.maxY + 34)
+    let dock = UserDefaults(suiteName: "com.apple.dock")
+    let magnified = dock?.bool(forKey: "magnification") == true ? CGFloat(dock?.double(forKey: "largesize") ?? 0) : 0
+    let clear = max(item.frame.maxY, screen.frame.minY + magnified + 14)
+    var origin = CGPoint(x: item.frame.midX - size.width / 2, y: clear + 6)
     if item.frame.midY > screen.frame.minY + 160 {
       origin = CGPoint(
         x: item.frame.midX < screen.frame.midX ? item.frame.maxX + 12 : item.frame.minX - size.width - 12,
@@ -169,7 +183,8 @@ import SwiftUI
 @MainActor private final class PeekModel: ObservableObject {
   struct Entry: Identifiable {
     let id = UUID()
-    let window: AXUIElement
+    /// Nil for a window on another desktop, which Accessibility doesn't hand over.
+    let window: AXUIElement?
     let title: String
     let frame: CGRect
     let minimized: Bool
@@ -195,6 +210,17 @@ import SwiftUI
     }
   }
 
+  /// Needs Screen Recording for the titles that tell real windows from an app's hidden helpers.
+  func findElsewhere() async {
+    guard CGPreflightScreenCaptureAccess(),
+      let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+    else { return }
+    windows = content.windows.filter {
+      $0.owningApplication?.processID == app.processIdentifier && $0.windowLayer == 0 && $0.frame.width >= 200
+        && $0.frame.height >= 150 && !($0.title ?? "").isEmpty
+    }.prefix(6).map { Entry(window: nil, title: $0.title ?? "", frame: $0.frame, minimized: false) }
+  }
+
   /// Pictures arrive after the panel, and only with Screen Recording already allowed.
   func capture() {
     guard CGPreflightScreenCaptureAccess() else { return }
@@ -210,7 +236,7 @@ import SwiftUI
         else { continue }
         let window = spare.remove(at: at)
         let setup = SCStreamConfiguration()
-        let scale = min(440 / max(1, window.frame.width), 280 / max(1, window.frame.height))
+        let scale = min(600 / max(1, window.frame.width), 320 / max(1, window.frame.height))
         setup.width = max(1, Int(window.frame.width * scale))
         setup.height = max(1, Int(window.frame.height * scale))
         setup.showsCursor = false
@@ -222,75 +248,130 @@ import SwiftUI
   }
 
   func show(_ entry: Entry) {
-    AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-    AXUIElementSetAttributeValue(entry.window, kAXMainAttribute as CFString, kCFBooleanTrue)
-    AXUIElementPerformAction(entry.window, kAXRaiseAction as CFString)
-    app.unhide()
-    app.activate()
     DockPeek.shared.close()
+    app.unhide()
+    guard let window = entry.window else {
+      // Opening the app is what moves to its desktop; `activate()` is ignored from here.
+      if let url = app.bundleURL { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
+      return
+    }
+    AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+    AXUIElementSetAttributeValue(
+      AXUIElementCreateApplication(app.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    AXUIElementPerformAction(window, kAXRaiseAction as CFString)
   }
 
   func minimize(_ entry: Entry) {
-    AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+    guard let window = entry.window else { return }
+    AXUIElementSetAttributeValue(
+      window, kAXMinimizedAttribute as CFString, entry.minimized ? kCFBooleanFalse : kCFBooleanTrue)
     DockPeek.shared.close()
+  }
+
+  func fullScreen(_ entry: Entry) {
+    show(entry)
+    if let window = entry.window {
+      AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, kCFBooleanTrue)
+    }
   }
 
   /// The window's own close button, so an app can still ask about unsaved work.
   func shut(_ entry: Entry) {
-    if let button = WindowController.value(entry.window, kAXCloseButtonAttribute),
+    if let window = entry.window, let button = WindowController.value(window, kAXCloseButtonAttribute),
       CFGetTypeID(button) == AXUIElementGetTypeID()
     {
       AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
     }
     DockPeek.shared.close()
   }
+
+  func quit() {
+    app.terminate()
+    DockPeek.shared.close()
+  }
 }
 
 private struct WindowPeek: View {
   @ObservedObject var model: PeekModel
+  @State private var over: UUID?
+
+  private static let tall: CGFloat = 150
+
+  private func width(_ entry: PeekModel.Entry) -> CGFloat {
+    min(max(Self.tall * entry.frame.width / max(entry.frame.height, 1), 170), 300)
+  }
 
   var body: some View {
-    let across = min(model.windows.count, 5)
-    ScrollView(.horizontal) {
-      HStack(spacing: 8) { ForEach(model.windows) { card($0) } }.padding(10)
+    let total = model.windows.map { width($0) + 16 }.reduce(0, +) + 8 * CGFloat(max(model.windows.count - 1, 0))
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 7) {
+        if let icon = model.app.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
+        Text(model.app.localizedName ?? "").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+        if model.windows.count > 1 {
+          Text("\(model.windows.count)").font(.system(size: 10, weight: .bold)).monospacedDigit()
+            .padding(.horizontal, 6).padding(.vertical, 1).background(.primary.opacity(0.12), in: Capsule())
+        }
+        Spacer(minLength: 8)
+        Button { model.quit() } label: { Image(systemName: "power") }
+          .buttonStyle(.plain).foregroundStyle(.secondary).help("Quit \(model.app.localizedName ?? "app")")
+          .accessibilityLabel("Quit")
+      }.padding(.horizontal, 8)
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(alignment: .top, spacing: 8) { ForEach(model.windows) { card($0) } }
+      }
     }
-    .frame(width: CGFloat(across) * 228 + 12)
+    .padding(10)
+    .frame(width: min(total, 1100) + 20)
     .fixedSize(horizontal: false, vertical: true)
-    .widgetGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    .widgetGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))
   }
 
   private func card(_ entry: PeekModel.Entry) -> some View {
-    HoverRow {
-      model.show(entry)
-    } content: {
-      VStack(alignment: .leading, spacing: 6) {
-        ZStack {
-          if let image = entry.image {
-            Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit)
-          } else if let icon = model.app.icon {
-            Image(nsImage: icon).resizable().frame(width: 48, height: 48)
-          }
+    let hovered = over == entry.id
+    let width = width(entry)
+    return VStack(spacing: 6) {
+      ZStack {
+        if let image = entry.image {
+          Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+        } else if let icon = model.app.icon {
+          Image(nsImage: icon).resizable().frame(width: 56, height: 56)
         }
-        .frame(width: 204, height: 126)
-        .opacity(entry.minimized ? 0.6 : 1)
-        Text(entry.minimized ? "\(entry.title) (minimized)" : entry.title).font(.system(size: 12)).lineLimit(1)
       }
-      .frame(width: 204)
+      .frame(width: width, height: Self.tall)
+      .opacity(entry.minimized ? 0.55 : 1)
+      Text(entry.title).font(.system(size: 11, weight: .medium)).lineLimit(1).frame(width: width)
+      if entry.minimized || entry.window == nil {
+        Label(entry.minimized ? "Minimised" : "Another desktop", systemImage: entry.minimized ? "minus.circle" : "macwindow.on.rectangle")
+          .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+      }
     }
+    .padding(8)
+    .background(.primary.opacity(hovered ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     .overlay(alignment: .topLeading) {
-      HStack(spacing: 6) {
-        dot("xmark", .red, "Close window") { model.shut(entry) }
-        if !entry.minimized { dot("minus", .orange, "Minimize window") { model.minimize(entry) } }
+      // Like a window's own buttons, they show up when you're on it.
+      if hovered && entry.window != nil {
+        HStack(spacing: 6) {
+          dot("xmark", .red, "Close window") { model.shut(entry) }
+          dot("minus", .yellow, entry.minimized ? "Restore window" : "Minimize window") { model.minimize(entry) }
+          dot("arrow.up.left.and.arrow.down.right", .green, "Full screen") { model.fullScreen(entry) }
+        }
+        .padding(8)
       }
-      .padding(6)
     }
-    .frame(width: 220)
+    .contentShape(Rectangle())
+    .onTapGesture { model.show(entry) }
+    .onHover { over = $0 ? entry.id : over == entry.id ? nil : over }
+    .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+    .accessibilityAction { model.show(entry) }
   }
 
   private func dot(_ symbol: String, _ color: Color, _ label: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Image(systemName: symbol).font(.system(size: 8, weight: .black)).foregroundStyle(.black.opacity(0.7))
-        .frame(width: 15, height: 15).background(color, in: Circle())
+        .frame(width: 16, height: 16).background(color, in: Circle())
     }
     .buttonStyle(.plain).help(label).accessibilityLabel(label)
   }

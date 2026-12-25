@@ -82,6 +82,15 @@ struct ToolArtwork: View {
         }
       }.shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
     case .glance: GlanceArtwork(active: spread)
+    case .dictation:
+      HStack(spacing: spread ? 7 : 5) {
+        Image(systemName: "mic.fill").font(.title2)
+        ForEach([10, 24, 34, 18, 28, 12], id: \.self) { height in
+          Capsule().frame(width: 4, height: CGFloat(spread ? height : height / 2 + 4))
+        }
+      }.foregroundStyle(tool.gradient[1]).padding(.horizontal, 20).frame(height: 56)
+        .background(.background, in: Capsule()).shadow(color: .black.opacity(0.15), radius: 8, y: 5)
+        .accessibilityHidden(true)
     case .reminders:
       HStack(spacing: 10) {
         Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 46, height: 46)
@@ -109,6 +118,12 @@ struct ToolArtwork: View {
           Image(systemName: "sparkles").font(.system(size: 28)).foregroundStyle(tool.gradient[0])
             .offset(x: spread ? 20 : 14, y: spread ? -20 : -14)
         }.accessibilityHidden(true)
+    case .switches:
+      Image(systemName: "switch.2").font(.system(size: spread ? 88 : 80)).foregroundStyle(tool.gradient[1])
+        .accessibilityHidden(true)
+    case .studio:
+      Image(systemName: "wand.and.stars").font(.system(size: spread ? 88 : 80)).foregroundStyle(tool.gradient[1])
+        .accessibilityHidden(true)
     case .notch:
       HStack(spacing: spread ? 74 : 54) {
         Image(systemName: "music.note")

@@ -62,6 +62,7 @@ struct WindowSettings: View {
       } footer: {
         Text("Move the pointer toward an edge or corner, then let go. Click while holding to maximize or center.")
       }
+      SwitcherSettings()
       Section {
         Toggle("Drag a window to an edge or corner", isOn: $controller.dragToSnap)
         Toggle("Two-finger swipe on a title bar", isOn: $controller.swipeToSnap)
@@ -115,5 +116,27 @@ struct WindowSettings: View {
         LabeledContent("Put back · Cancel", value: "Z  esc")
       }
     }.formStyle(.grouped)
+  }
+}
+
+private struct SwitcherSettings: View {
+  @ObservedObject private var switcher = Switcher.shared
+
+  var body: some View {
+    Section {
+      Toggle("Switch windows with ⌥Tab", isOn: $switcher.on)
+      Toggle("Take over ⌘Tab too", isOn: $switcher.commandTab).disabled(!switcher.on)
+      Picker("Show windows as", selection: $switcher.style) {
+        ForEach(SwitcherStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+      }.pickerStyle(.segmented).disabled(!switcher.on)
+      Text("⌥` switches between the front app’s windows. While it’s open: W closes, M minimises, H hides, Q quits and / searches.")
+        .font(.caption).foregroundStyle(.secondary)
+    } header: {
+      Text("Window Switcher")
+    } footer: {
+      Text(
+        "Every window on every desktop, most recent app first. Choosing one on another desktop takes you there and leaves this one as it was. Tab or the arrows move, letting go chooses, Escape cancels."
+      )
+    }
   }
 }

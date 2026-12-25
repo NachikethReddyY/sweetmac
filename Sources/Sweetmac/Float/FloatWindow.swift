@@ -25,14 +25,55 @@ private final class FloatOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
   func stream(_ stream: SCStream, didStopWithError error: Error) { stopped?() }
 }
 
-/// One floating picture of a window.
+/// What a picture can be of.
+enum FloatTarget: Equatable {
+  case window(CGWindowID)
+  case screen(CGDirectDisplayID)
+}
+
+struct FloatSource {
+  let target: FloatTarget
+  let filter: SCContentFilter
+  let size: CGSize
+  let title: String
+  /// Empty for a screen.
+  let appID: String
+  let window: SCWindow?
+  /// The picture is of the video in a window, and can play and pause it.
+  let video: Bool
+
+  init(window: SCWindow, video: Bool) {
+    target = .window(window.windowID)
+    filter = SCContentFilter(desktopIndependentWindow: window)
+    size = window.frame.size
+    title = [window.owningApplication?.applicationName, window.title].compactMap { $0 }.filter { !$0.isEmpty }
+      .joined(separator: " — ")
+    appID = window.owningApplication?.bundleIdentifier ?? ""
+    self.window = window
+    self.video = video
+  }
+
+  init(display: SCDisplay, excluding apps: [SCRunningApplication], name: String) {
+    target = .screen(display.displayID)
+    filter = SCContentFilter(display: display, excludingApplications: apps, exceptingWindows: [])
+    size = display.frame.size
+    title = name
+    appID = ""
+    window = nil
+    video = false
+  }
+}
+
+/// One floating picture of a window, its video or a screen.
 @MainActor final class FloatWindow: NSObject, NSWindowDelegate {
   static let rates = [1, 5, 15, 30, 60]
   /// How long a window stays still before Sweetmac says so.
   static let quiet: TimeInterval = 10
 
-  let id: CGWindowID
-  private let source: SCWindow
+  private let source: FloatSource
+  var target: FloatTarget { source.target }
+  var isVideo: Bool { source.video }
+  var isScreen: Bool { if case .screen = target { true } else { false } }
   private unowned let controller: FloatController
   private let output = FloatOutput()
   private var stream: SCStream?
@@ -47,13 +88,12 @@ private final class FloatOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
   let panel: Panel
   private let view = FloatView()
 
-  init(_ source: SCWindow, crop: CGRect, rate: Int, frame: CGRect, controller: FloatController) {
-    id = source.windowID
+  init(_ source: FloatSource, crop: CGRect, rate: Int, frame: CGRect, controller: FloatController) {
     self.source = source
     self.controller = controller
     self.crop = crop
     self.rate = rate
-    size = source.frame.size
+    size = source.size
     panel = Panel(
       contentRect: frame, styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered,
       defer: false)
@@ -69,15 +109,13 @@ private final class FloatOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     panel.contentAspectRatio = frame.size
     panel.delegate = self
     view.owner = self
+    view.playsVideo = source.video
     panel.contentView = view
     view.show(crop: crop)
   }
 
-  var title: String {
-    [source.owningApplication?.applicationName, source.title].compactMap { $0 }.filter { !$0.isEmpty }
-      .joined(separator: " — ")
-  }
-  var appID: String { source.owningApplication?.bundleIdentifier ?? "" }
+  var title: String { source.title }
+  var appID: String { source.appID }
 
   private var configuration: SCStreamConfiguration {
     let configuration = SCStreamConfiguration()
@@ -85,7 +123,8 @@ private final class FloatOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     configuration.width = Int(size.width * scale)
     configuration.height = Int(size.height * scale)
     configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(rate))
-    configuration.showsCursor = false
+    // A mirrored screen is hard to follow without the pointer.
+    configuration.showsCursor = isScreen
     configuration.ignoreShadowsSingleWindow = true
     configuration.queueDepth = 5
     return configuration
@@ -100,7 +139,7 @@ private final class FloatOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
       DispatchQueue.main.async { MainActor.assumeIsolated { self?.close() } }
     }
     let stream = SCStream(
-      filter: SCContentFilter(desktopIndependentWindow: source), configuration: configuration, delegate: output)
+      filter: source.filter, configuration: configuration, delegate: output)
     try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: .global(qos: .userInitiated))
     try await stream.startCapture()
     // It may have been closed while starting.
@@ -180,9 +219,15 @@ private final class FloatOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     }
   }
 
+  /// Plays or pauses with the keyboard's own key, which reaches whatever macOS has as playing.
+  func playPause() {
+    guard AXIsProcessTrusted() else { return reveal() }
+    DockSound.press(.play)
+  }
+
   /// Brings the real window forward.
   func reveal() {
-    guard let process = source.owningApplication?.processID else { return }
+    guard let real = source.window, let process = real.owningApplication?.processID else { return }
     if AXIsProcessTrusted() {
       var value: CFTypeRef?
       let app = AXUIElementCreateApplication(process)
@@ -193,12 +238,15 @@ private final class FloatOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
         let match = windows.first { window in
           var title: CFTypeRef?
           AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title)
-          return title as? String == source.title
+          return title as? String == real.title
         }
         if let match { AXUIElementPerformAction(match, kAXRaiseAction as CFString) }
       }
     }
-    NSRunningApplication(processIdentifier: process)?.activate()
+    // A panel never makes Sweetmac active, and macOS ignores `activate()` from an app that isn't.
+    if let url = NSRunningApplication(processIdentifier: process)?.bundleURL {
+      NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
   }
 
   func close() {
@@ -217,6 +265,8 @@ final class FloatView: NSView {
   private let picture = CALayer()
   private let label = NSTextField(labelWithString: "")
   private let closeButton = NSButton()
+  private let playButton = NSButton()
+  var playsVideo = false
   private var area: NSTrackingArea?
 
   var badge: String? {
@@ -252,6 +302,14 @@ final class FloatView: NSView {
     closeButton.action = #selector(dismiss)
     closeButton.isHidden = true
     addSubview(closeButton)
+    playButton.image = NSImage(systemSymbolName: "playpause.circle.fill", accessibilityDescription: "Play or pause")?
+      .withSymbolConfiguration(.init(pointSize: 34, weight: .medium).applying(.init(paletteColors: [.white, .black.withAlphaComponent(0.65)])))
+    playButton.isBordered = false
+    playButton.target = self
+    playButton.action = #selector(playPause)
+    playButton.toolTip = "Play or pause"
+    playButton.isHidden = true
+    addSubview(playButton)
   }
 
   required init?(coder: NSCoder) { nil }
@@ -278,6 +336,7 @@ final class FloatView: NSView {
     picture.frame = bounds
     CATransaction.commit()
     closeButton.frame = CGRect(x: 5, y: bounds.maxY - 27, width: 22, height: 22)
+    playButton.frame = CGRect(x: bounds.midX - 22, y: bounds.midY - 22, width: 44, height: 44)
     label.setFrameOrigin(CGPoint(x: bounds.maxX - label.frame.width - 6, y: bounds.maxY - label.frame.height - 6))
   }
 
@@ -288,8 +347,16 @@ final class FloatView: NSView {
     addTrackingArea(area)
     self.area = area
   }
-  override func mouseEntered(with event: NSEvent) { closeButton.isHidden = false }
-  override func mouseExited(with event: NSEvent) { closeButton.isHidden = true }
+  override func mouseEntered(with event: NSEvent) {
+    closeButton.isHidden = false
+    playButton.isHidden = !playsVideo
+  }
+  override func mouseExited(with event: NSEvent) {
+    closeButton.isHidden = true
+    playButton.isHidden = true
+  }
+
+  @objc private func playPause() { owner?.playPause() }
 
   @objc private func dismiss() { owner?.close() }
 
@@ -340,7 +407,7 @@ final class FloatView: NSView {
   override func keyDown(with event: NSEvent) {
     let middle = CGPoint(x: 0.5, y: 0.5)
     switch event.charactersIgnoringModifiers {
-    case " ": owner?.togglePause()
+    case " ": if playsVideo { owner?.playPause() } else { owner?.togglePause() }
     case "=", "+": zoom(1.25, at: middle)
     case "-": zoom(0.8, at: middle)
     case "0": owner?.set(crop: FloatCrop.whole)
@@ -359,7 +426,8 @@ final class FloatView: NSView {
       item.state = on ? .on : .off
       item.tag = tag
     }
-    item("Show Window", #selector(showSource), into: menu)
+    if playsVideo { item("Play or Pause Video", #selector(playPause), into: menu) }
+    if !owner.isScreen { item("Show Window", #selector(showSource), into: menu) }
     item(owner.paused ? "Resume" : "Pause", #selector(pause), into: menu)
     item("Tell Me When It Stops Changing", #selector(watch), on: owner.watching, into: menu)
     let rates = NSMenu()
@@ -367,7 +435,7 @@ final class FloatView: NSView {
       item("\(rate) fps", #selector(pickRate(_:)), on: owner.rate == rate, tag: rate, into: rates)
     }
     menu.addItem(withTitle: "Frame Rate", action: nil, keyEquivalent: "").submenu = rates
-    item("Show Whole Window", #selector(reset), into: menu)
+    item(owner.isScreen ? "Show Whole Screen" : "Show Whole Window", #selector(reset), into: menu)
     menu.addItem(.separator())
     item("Close", #selector(dismiss), into: menu)
     return menu

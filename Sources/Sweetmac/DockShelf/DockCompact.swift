@@ -102,10 +102,14 @@ struct StatRow: View {
   private func figure(_ reading: SystemSampler.Reading) -> some View {
     // Temperature has no share of its own; a hundred degrees fills the bar.
     let share = reading.fraction ?? Double(reading.value.prefix { $0.isNumber }).map { $0 / 100 } ?? 0
+    // A battery running out is said in the words and the number, not only the bar.
+    let low = reading.metric == .battery && reading.tint == LoadColor.red
     return VStack(spacing: pt(2)) {
-      Text(Self.name(reading)).font(.system(size: pt(10), weight: .medium)).opacity(0.8)
+      Text(Self.name(reading)).font(.system(size: pt(9), weight: .medium)).opacity(low ? 1 : 0.8)
+        .foregroundStyle(low ? LoadColor.red : .primary)
       Text(reading.value.replacingOccurrences(of: "C", with: ""))
-        .font(.system(size: pt(13), weight: .semibold)).monospacedDigit()
+        .font(.system(size: pt(11), weight: .semibold)).monospacedDigit()
+        .foregroundStyle(low ? LoadColor.red : .primary)
       // What moves by the second shows where it has been; what barely moves, how full it is.
       if reading.metric == .battery || reading.metric == .disk {
         Capsule().fill(.primary.opacity(0.22))

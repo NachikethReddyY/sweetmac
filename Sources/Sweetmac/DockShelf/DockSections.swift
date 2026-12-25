@@ -101,6 +101,7 @@ struct DockAction: Identifiable {
     }
     if store.isEnabled(.float) {
       list.append(.init(id: "Float Window", symbol: "pip.enter") { FloatController.shared.floatFront() })
+      list.append(.init(id: "Float Video", symbol: "play.rectangle") { FloatController.shared.floatVideo() })
     }
     if store.isEnabled(.focus) {
       list.append(.init(id: "Focus", symbol: "rhombus") { FocusController.shared.toggle() })

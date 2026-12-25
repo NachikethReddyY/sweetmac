@@ -38,8 +38,11 @@ final class UtilityStore: ObservableObject {
     case .float: return "float"
     case .windows: return "windows"
     case .notch: return "notch"
+    case .studio: return "studio"
+    case .switches: return "switches"
     case .cleaning: return "cleaning"
     case .focus: return "focus"
+    case .dictation: return "dictation"
     case .general, .library, .permissions: return nil
     }
   }

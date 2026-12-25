@@ -16,6 +16,16 @@ struct FileDrag: NSViewRepresentable {
   var keepsWindow = false
   /// Shown on a right-click, in place of any menu underneath.
   var menu: (() -> NSMenu)?
+  /// The drag is over, wherever it went.
+  var ended: (() -> Void)?
+
+  /// Where the picture being dragged goes, given the pointer. A file's picture sits under it;
+  /// the large card of a clip hangs to one side, so what is beneath stays visible.
+  static func frame(at point: NSPoint, size: NSSize, centred: Bool) -> NSRect {
+    NSRect(
+      x: point.x - (centred ? size.width / 2 : 95), y: point.y - (centred ? size.height / 2 : size.height - 13),
+      width: size.width, height: size.height)
+  }
 
   func makeNSView(context: Context) -> Source { Source() }
   func updateNSView(_ view: Source, context: Context) { view.drag = self }
@@ -93,8 +103,7 @@ struct FileDrag: NSViewRepresentable {
         }
         let item = NSDraggingItem(pasteboardWriter: writer)
         let visual = index == 0 ? image : NSImage(size: NSSize(width: 1, height: 1))
-        item.setDraggingFrame(NSRect(x: point.x - 95, y: point.y - visual.size.height + 13,
-          width: visual.size.width, height: visual.size.height), contents: visual)
+        item.setDraggingFrame(FileDrag.frame(at: point, size: visual.size, centred: drag.picture != nil), contents: visual)
         return item
       }
       let session = beginDraggingSession(with: items, event: event, source: self)
@@ -131,6 +140,7 @@ struct FileDrag: NSViewRepresentable {
       hiddenForDrag = false
       exports.forEach { $0.finish(cancelled: operation.isEmpty) }
       exports.removeAll()
+      drag?.ended?()
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)

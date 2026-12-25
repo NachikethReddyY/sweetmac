@@ -94,6 +94,7 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
     retry?.invalidate()
     retry = nil
     WindowShortcuts.shared.setEnabled(on)
+    Switcher.shared.setAvailable(on)
     guard on else {
       stopPointer()
       removeTap()

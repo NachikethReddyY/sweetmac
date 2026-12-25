@@ -1,3 +1,4 @@
+import Dictation
 import Combine
 import Carbon.HIToolbox
 import SwiftUI
@@ -26,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
     backing: .buffered, defer: false)
   let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+  private var awake: AnyCancellable?
   private var menuObserver: AnyCancellable?
   @MainActor fileprivate(set) lazy var menuPanel = MenuPanel(app: self)
   private var pasteTarget: PasteTarget?
@@ -35,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     installMainMenu()
     NotificationCenter.default.addObserver(self, selector: #selector(copySaved), name: .copySaved, object: nil)
     NotificationCenter.default.addObserver(self, selector: #selector(toggle), name: .openClipboard, object: nil)
+    NotificationCenter.default.addObserver(forName: .openSuitePage, object: nil, queue: .main) { [weak self] note in
+      let page = note.object as? SuitePage
+      MainActor.assumeIsolated { self?.suite.open(page) }
+    }
     NotificationCenter.default.addObserver(self, selector: #selector(enablePaste), name: .enablePaste, object: nil)
     pauseObserver = history.$paused.sink { [weak self] paused in
       self?.lastChange = NSPasteboard.general.changeCount
@@ -73,6 +79,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // A shortcut must not leave the quick actions panel open over its result or in a capture.
         MainActor.assumeIsolated { delegate.menuPanel.close() }
         switch key.id {
+        case DictationShortcuts.ids:
+          let id = key.id
+          MainActor.assumeIsolated { DictationShortcuts.shared.handle(id) }
         case WindowShortcuts.ids:
           let id = key.id
           MainActor.assumeIsolated { WindowShortcuts.shared.handle(id) }
@@ -87,6 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
           MainActor.assumeIsolated { FloatController.shared.floatFront() }
         case FloatController.hotKeyIDs[1]:
           MainActor.assumeIsolated { FloatController.shared.floatRegion() }
+        case FloatController.hotKeyIDs[2]:
+          MainActor.assumeIsolated { FloatController.shared.floatVideo() }
+        case FloatController.hotKeyIDs[3]:
+          MainActor.assumeIsolated { FloatController.shared.floatScreen() }
         case OrbitController.hotKeyID:
           MainActor.assumeIsolated { OrbitController.shared.toggle() }
         case FocusController.hotKeyID:
@@ -103,6 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     NotesController.shared.observe()
     ScreenshotController.shared.observe()
     HyperController.shared.observe()
+    awake = UtilityStore.shared.$installations.map { $0["switches"] == InstallationState.enabled.rawValue }
+      .removeDuplicates().sink { KeepAwake.shared.setEnabled($0) }
     DockShelfController.shared.openSettings = { [weak self] in self?.suite.open(.dockshelf) }
     DockShelfController.shared.observe()
     NotificationCenter.default.addObserver(forName: .openPage, object: nil, queue: .main) { [weak self] note in
@@ -117,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     OrbitController.shared.observe()
     VideoController.shared.observe()
     WindowController.shared.observe()
+    DictationShortcuts.shared.observe()
     // A running focus session takes the menu bar; otherwise the next reminder does.
     menuObserver = FocusController.shared.$menuTitle
       .combineLatest(RemindersController.shared.$menuTitle)
@@ -275,6 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     ShotOptimizer.shared.clean()
     HyperController.shared.terminate()
     CleaningController.shared.stop()
+    Dictation.shared.shutdown()
   }
 
   @MainActor @objc func shotAction(_ sender: NSMenuItem) {

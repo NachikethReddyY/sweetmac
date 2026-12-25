@@ -1,3 +1,4 @@
+import Dictation
 import SwiftUI
 
 enum SuitePage: String, CaseIterable, Identifiable {
@@ -9,7 +10,10 @@ enum SuitePage: String, CaseIterable, Identifiable {
   case reminders = "Reminders"
   case focus = "Focus"
   case cleaning = "Clean Keyboard"
+  case dictation = "Dictation"
   case notch = "Notch"
+  case studio = "Studio"
+  case switches = "Switches"
   case windows = "Window Snap"
   case float = "Float"
   case orbit = "Orbit"
@@ -36,7 +40,10 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .video: return "arrow.down.circle"
     case .windows: return "rectangle.split.2x1"
     case .notch: return "macbook"
+    case .studio: return "wand.and.stars"
+    case .switches: return "switch.2"
     case .cleaning: return "keyboard"
+    case .dictation: return "mic"
     case .converter: return "film"
     case .dockshelf: return "dock.rectangle"
     case .glance: return "faceid"
@@ -59,7 +66,10 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .video: return .red
     case .windows: return .indigo
     case .notch: return .gray
+    case .studio: return .purple
+    case .switches: return .blue
     case .cleaning: return .cyan
+    case .dictation: return .blue
     case .converter: return .teal
     case .dockshelf: return .brown
     case .glance: return .indigo
@@ -76,7 +86,10 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .notes: return "Write Markdown notes with live math, units and currencies."
     case .reminders: return "Set short timers that are hard to miss."
     case .cleaning: return "Lock your keyboard while you wipe it clean."
+    case .dictation: return "Hold a key, talk, and clean text is typed where you are."
     case .notch: return "Music, timers and alerts around the camera notch."
+    case .studio: return "Arrange the notch, add plugins and build your own."
+    case .switches: return "Keep awake, Dark Mode, desktop icons and more."
     case .windows: return "Arrange windows by holding one key."
     case .float: return "Keep any window in view as a floating picture."
     case .orbit: return "Open and drop onto favorites around your pointer."
@@ -143,7 +156,7 @@ struct SuiteView: View {
           case .library: library
           case .general: general
           case .permissions: PermissionsView()
-          case .clipboard, .reminders, .focus, .cleaning, .notch, .windows, .float, .orbit, .video, .care, .glance, .converter, .notes, .screenshot, .hyperkey, .dockshelf:
+          case .clipboard, .reminders, .focus, .cleaning, .notch, .studio, .switches, .windows, .float, .orbit, .video, .care, .glance, .converter, .notes, .screenshot, .hyperkey, .dockshelf, .dictation:
             GeometryReader { pane in
               detail(navigation.page)
                 .frame(width: pane.size.width, height: pane.size.height, alignment: .top)
@@ -339,7 +352,12 @@ struct SuiteView: View {
             case .video: VideoPage()
             case .windows: WindowSettings()
             case .notch: NotchSettings()
+            case .studio: StudioView()
+            case .switches: SwitchesView()
             case .cleaning: CleaningPage()
+            case .dictation:
+              Dictation.shared.page(
+                isOn: { store.isEnabled(.dictation) }, setOn: { store.setEnabled($0, for: .dictation) })
             case .care: CareView(model: care)
             case .dockshelf: DockShelfSettings()
             default: EmptyView()
@@ -435,6 +453,10 @@ struct SuiteView: View {
                 ? "The shortcut and the shake do nothing. Your destinations are kept."
               : tool == .windows
                 ? "Windows stay where you put them. Your settings are kept."
+              : tool == .switches
+                ? "Keep Awake is off and nothing is changed."
+              : tool == .studio
+                ? "Plugins are stopped. Your plugins and layout are kept."
               : tool == .notch
                 ? "The notch is just a notch again. Your settings are kept."
               : tool == .cleaning
@@ -445,6 +467,8 @@ struct SuiteView: View {
                 ? "The shelves are hidden. Your layout and shelved files are kept."
               : tool == .hyperkey
                 ? "Your keyboard works normally. Turn on Hyper Key to use it again."
+              : tool == .dictation
+                ? "The dictation key does nothing. Your history and dictionary are kept."
                 : "Mac Care won’t scan or check for updates until you turn it on."
       )
       .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 340)

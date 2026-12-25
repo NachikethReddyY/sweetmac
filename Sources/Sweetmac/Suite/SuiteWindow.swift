@@ -4,6 +4,8 @@ extension Notification.Name {
   static let openPage = Notification.Name("Sweetmac.OpenPage")
   static let copySaved = Notification.Name("Sweetmac.CopySaved")
   static let openClipboard = Notification.Name("Sweetmac.OpenClipboard")
+  /// The object is the `SuitePage` to show.
+  static let openSuitePage = Notification.Name("Sweetmac.OpenSuitePage")
   static let enablePaste = Notification.Name("Sweetmac.EnablePaste")
 }
 

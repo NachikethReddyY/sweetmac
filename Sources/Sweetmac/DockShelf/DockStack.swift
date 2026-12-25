@@ -14,7 +14,7 @@ enum StackCard: String, CaseIterable, Identifiable, Codable {
     case .player: "Now Playing"
     case .messages: "Notifications"
     case .download: "Video Download"
-    case .attention: "Battery and Disk Warnings"
+    case .attention: "Disk Warnings"
     }
   }
 
@@ -79,13 +79,8 @@ enum StackRules {
     Self.kind(card).flatMap { kind in DockActivities.shared.items.first { $0.kind == kind } }
   }
 
-  /// Battery running out or a disk nearly full, as a line to show. Nil while all is well.
+  /// A disk nearly full, as a line to show. Nil while all is well. The battery already has its own figure.
   static func warning(_ readings: [SystemSampler.Reading]) -> (title: String, detail: String, symbol: String)? {
-    if let battery = readings.first(where: { $0.metric == .battery }), !battery.pluggedIn,
-      let share = battery.fraction, share <= 0.2
-    {
-      return ("Battery \(battery.value)", "Plug in soon", "battery.25percent")
-    }
     if let disk = readings.first(where: { $0.metric == .disk }), let share = disk.fraction, share >= 0.92 {
       return ("Disk \(disk.value) full", "Free some space", "internaldrive")
     }
@@ -100,12 +95,7 @@ enum StackRules {
     if let left = activity(.timer)?.value, left.hasPrefix("0:") { urgent.insert(.timer) }
     if DockMedia.shared.audible { present.insert(.player) }
     if !ShelfAlerts.shared.waiting.isEmpty { present.insert(.messages) }
-    if Self.warning(DockHistory.shared.readings) != nil {
-      present.insert(.attention)
-      if DockHistory.shared.readings.contains(where: { $0.metric == .battery && !$0.pluggedIn && ($0.fraction ?? 1) <= 0.1 }) {
-        urgent.insert(.attention)
-      }
-    }
+    if Self.warning(DockHistory.shared.readings) != nil { present.insert(.attention) }
     return (present, urgent)
   }
 
@@ -304,7 +294,7 @@ struct StackSettings: View {
       Text("Smart Card, most important first")
     } footer: {
       Text(
-        "A card appears only while there is something to show. Swipe with two fingers on it to see the others. An event within ten minutes, a timer in its last minute and a nearly empty battery go to the front."
+        "A card appears only while there is something to show. Swipe with two fingers on it to see the others. An event within ten minutes, and a timer in its last minute go to the front."
       )
     }
   }

@@ -291,6 +291,7 @@ private struct FileStrip: View {
   var changed: () -> Void = {}
   @Environment(\.dockCompact) private var compact
   @Environment(\.dockZoom) private var zoom
+  @EnvironmentObject private var hover: DockHover
 
   private func batch(_ url: URL) -> [URL] {
     selection.contains(url) ? urls.filter(selection.contains) : [url]
@@ -313,12 +314,13 @@ private struct FileStrip: View {
               },
               copy: { NSWorkspace.shared.open(url) },
               currentURLs: { batch(url) },
-              picture: { NSWorkspace.shared.icon(forFile: url.path) }, keepsWindow: true,
+              picture: { FileThumbnail.dragPicture(url) }, keepsWindow: true,
               menu: {
                 DockFileMenu.make(
                   batch(url), remove: remove.map { take in { take($0); selection = [] } },
                   changed: changed)
-              })
+              },
+              ended: { selection = [] })
             VStack(spacing: 1) {
               // Only the picture grows, as in the Dock; names would run into each other.
               FileThumbnail(url: url).frame(width: size, height: size).overlay { drag }.magnified()
@@ -341,11 +343,24 @@ private struct FileStrip: View {
         }.frame(minWidth: space.size.width, minHeight: space.size.height)
       }
       .scrollClipDisabled()
+      // A selection is for what is about to be done here, as in the Dock, and not kept.
+      .onChange(of: hover.x == nil) { _, left in if left { selection = [] } }
     }
   }
 }
 
 private struct FileThumbnail: View {
+  @MainActor private static let seen = NSCache<NSURL, NSImage>()
+
+  /// The picture of a file at a size that can be seen under the pointer.
+  @MainActor static func dragPicture(_ url: URL) -> NSImage {
+    let source = seen.object(forKey: url as NSURL) ?? NSWorkspace.shared.icon(forFile: url.path)
+    let scale = 64 / max(1, max(source.size.width, source.size.height))
+    let copy = source.copy() as? NSImage ?? source
+    copy.size = NSSize(width: source.size.width * scale, height: source.size.height * scale)
+    return copy
+  }
+
   let url: URL
   @State private var image: NSImage?
 
@@ -356,6 +371,7 @@ private struct FileThumbnail: View {
         let request = QLThumbnailGenerator.Request(
           fileAt: url, size: CGSize(width: 64, height: 64), scale: 2, representationTypes: .thumbnail)
         image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage
+        if let image { Self.seen.setObject(image, forKey: url as NSURL) }
       }
   }
 }

@@ -26,7 +26,10 @@ extension SuitePage {
     case .video: return "Images & Video"
     case .windows: return "Productivity"
     case .notch: return "Productivity"
+    case .studio: return "Productivity"
+    case .switches: return "Productivity"
     case .cleaning: return "Keyboard"
+    case .dictation: return "Keyboard"
     case .care: return "Maintenance"
     case .dockshelf: return "Productivity"
     default: return ""
@@ -44,12 +47,15 @@ extension SuitePage {
     case .hyperkey: return "One extra key for all your shortcuts."
     case .reminders: return "A short reminder in a few seconds."
     case .focus: return "One session at a time."
-    case .float: return "Picture in picture for any window."
+    case .float: return "Picture in picture for windows, videos and screens."
     case .orbit: return "Everything you reach for, around your pointer."
     case .video: return "Paste a link. Keep the video."
     case .windows: return "Every window in its place."
     case .notch: return "Put the notch to work."
+    case .studio: return "Make it yours."
+    case .switches: return "The switches you reach for."
     case .cleaning: return "Wipe the keys without typing a thing."
+    case .dictation: return "Say it instead of typing it."
     case .dockshelf: return "Make the space beside your Dock useful."
     case .care: return "A calm checkup for storage, duplicates and updates."
     default: return ""
@@ -148,6 +154,21 @@ extension SuitePage {
         .init(symbol: "display", title: "Screen too",
           detail: "Turn the display black to find smudges."),
       ]
+    case .switches:
+      return [
+        .init(symbol: "cup.and.saucer", title: "Keep awake", detail: "For a while, always, or when a trigger holds."),
+        .init(symbol: "switch.2", title: "One click", detail: "Dark Mode, desktop icons, Night Shift and more."),
+        .init(symbol: "headphones", title: "Headphones", detail: "Connect paired ones without opening Settings."),
+      ]
+    case .studio:
+      return [
+        .init(symbol: "square.on.square.dashed", title: "Arrange",
+          detail: "Drag the notch’s pages and blocks where you want them."),
+        .init(symbol: "puzzlepiece.extension", title: "Plugins",
+          detail: "Small scripts you read before they run."),
+        .init(symbol: "wand.and.stars", title: "Build",
+          detail: "Describe one to Claude Code, Codex or OpenCode."),
+      ]
     case .notch:
       return [
         .init(symbol: "music.note", title: "Now playing",
@@ -170,8 +191,8 @@ extension SuitePage {
       return [
         .init(symbol: "pip", title: "Any window",
           detail: "Or just a part of it, live and on top."),
-        .init(symbol: "plus.magnifyingglass", title: "Zoom in",
-          detail: "Pinch and scroll to the detail you need."),
+        .init(symbol: "play.rectangle", title: "Video or screen",
+          detail: "Only the video that is playing, or a whole display."),
         .init(symbol: "bell", title: "Keep watch",
           detail: "Hear when a build or a download stops changing."),
       ]
@@ -192,6 +213,15 @@ extension SuitePage {
           detail: "Best, 1080p, 720p or just the sound."),
         .init(symbol: "folder", title: "On your Mac",
           detail: "Saved where you choose, ready to play."),
+      ]
+    case .dictation:
+      return [
+        .init(symbol: "mic", title: "Hold and talk",
+          detail: "Hold fn, speak and let go. Press twice to go hands-free."),
+        .init(symbol: "wand.and.stars", title: "Cleaned up",
+          detail: "Fillers go, punctuation and lists appear, styled for the app."),
+        .init(symbol: "lock", title: "On your Mac",
+          detail: "Speech is recognized and tidied locally unless you choose a server."),
       ]
     case .dockshelf:
       return [
@@ -226,6 +256,7 @@ extension SuitePage {
     case .screenshot: return [.pink, .red]
     case .notes: return [.yellow, .orange]
     case .converter: return [.mint, .teal]
+    case .dictation: return [Color(red: 0.4, green: 0.6, blue: 1.0), Color(red: 0.2, green: 0.25, blue: 0.85)]
     case .dockshelf: return [Color(red: 0.72, green: 0.54, blue: 0.4), Color(red: 0.45, green: 0.3, blue: 0.2)]
     case .glance: return [.cyan, .indigo]
     case .hyperkey: return [.orange, .red]
@@ -233,6 +264,8 @@ extension SuitePage {
     case .focus: return [Color(red: 0.93, green: 0.66, blue: 0.42), Color(red: 0.6, green: 0.33, blue: 0.18)]
     case .cleaning: return [Color(red: 0.4, green: 0.8, blue: 0.9), Color(red: 0.05, green: 0.5, blue: 0.65)]
     case .notch: return [Color(white: 0.3), Color(white: 0.08)]
+    case .switches: return [Color(red: 0.36, green: 0.66, blue: 1), Color(red: 0.06, green: 0.36, blue: 0.85)]
+    case .studio: return [Color(red: 0.72, green: 0.5, blue: 0.98), Color(red: 0.42, green: 0.2, blue: 0.82)]
     case .windows: return [Color(red: 0.55, green: 0.55, blue: 0.98), Color(red: 0.25, green: 0.22, blue: 0.72)]
     case .float: return [Color(red: 0.35, green: 0.85, blue: 0.68), Color(red: 0.05, green: 0.55, blue: 0.45)]
     case .orbit: return [Color(red: 1.0, green: 0.45, blue: 0.62), Color(red: 0.55, green: 0.16, blue: 0.55)]
@@ -262,7 +295,10 @@ extension SuitePage {
     case .video: return "arrow.down.circle.fill"
     case .windows: return "rectangle.split.2x1.fill"
     case .notch: return "macbook"
+    case .studio: return "wand.and.stars"
+    case .switches: return "switch.2"
     case .cleaning: return "keyboard.fill"
+    case .dictation: return "mic.fill"
     case .library: return "bag.fill"
     case .permissions: return "hand.raised.fill"
     case .general: return "gearshape.fill"

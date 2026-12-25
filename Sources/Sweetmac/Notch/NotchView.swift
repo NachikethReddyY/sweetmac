@@ -3,27 +3,35 @@ import SwiftUI
 /// Square at the top, flaring out to meet the screen edge, and rounded underneath.
 struct NotchShape: Shape {
   var radius: CGFloat
-  var animatableData: CGFloat {
-    get { radius }
-    set { radius = newValue }
+  var flare: CGFloat = 6
+  var animatableData: AnimatablePair<CGFloat, CGFloat> {
+    get { AnimatablePair(radius, flare) }
+    set { (radius, flare) = (newValue.first, newValue.second) }
   }
 
   func path(in rect: CGRect) -> Path {
-    let flare: CGFloat = 6
+    // Curves that ease into the straight edges, rather than quarter circles bolted onto them.
+    let drop = min(flare * 1.2, rect.height / 2)
+    let corner = max(0, min(radius * 1.3, rect.height - drop, rect.width / 2 - flare))
+    let left = rect.minX + flare
+    let right = rect.maxX - flare
     var path = Path()
     path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-    path.addQuadCurve(
-      to: CGPoint(x: rect.minX + flare, y: rect.minY + flare), control: CGPoint(x: rect.minX + flare, y: rect.minY))
-    path.addLine(to: CGPoint(x: rect.minX + flare, y: rect.maxY - radius))
-    path.addQuadCurve(
-      to: CGPoint(x: rect.minX + flare + radius, y: rect.maxY),
-      control: CGPoint(x: rect.minX + flare, y: rect.maxY))
-    path.addLine(to: CGPoint(x: rect.maxX - flare - radius, y: rect.maxY))
-    path.addQuadCurve(
-      to: CGPoint(x: rect.maxX - flare, y: rect.maxY - radius),
-      control: CGPoint(x: rect.maxX - flare, y: rect.maxY))
-    path.addLine(to: CGPoint(x: rect.maxX - flare, y: rect.minY + flare))
-    path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: rect.maxX - flare, y: rect.minY))
+    path.addCurve(
+      to: CGPoint(x: left, y: rect.minY + drop), control1: CGPoint(x: rect.minX + flare * 0.62, y: rect.minY),
+      control2: CGPoint(x: left, y: rect.minY + drop * 0.38))
+    path.addLine(to: CGPoint(x: left, y: rect.maxY - corner))
+    path.addCurve(
+      to: CGPoint(x: left + corner, y: rect.maxY), control1: CGPoint(x: left, y: rect.maxY - corner * 0.36),
+      control2: CGPoint(x: left + corner * 0.36, y: rect.maxY))
+    path.addLine(to: CGPoint(x: right - corner, y: rect.maxY))
+    path.addCurve(
+      to: CGPoint(x: right, y: rect.maxY - corner), control1: CGPoint(x: right - corner * 0.36, y: rect.maxY),
+      control2: CGPoint(x: right, y: rect.maxY - corner * 0.36))
+    path.addLine(to: CGPoint(x: right, y: rect.minY + drop))
+    path.addCurve(
+      to: CGPoint(x: rect.maxX, y: rect.minY), control1: CGPoint(x: right, y: rect.minY + drop * 0.38),
+      control2: CGPoint(x: rect.maxX - flare * 0.62, y: rect.minY))
     path.closeSubpath()
     return path
   }
@@ -32,34 +40,142 @@ struct NotchShape: Shape {
 struct NotchView: View {
   @ObservedObject var controller: NotchController
   @ObservedObject var media: NotchMedia
+  @ObservedObject var agents: AgentMonitor
+  @ObservedObject var shelf: NotchShelf
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private var spring: Animation? { reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.2) }
+  /// Opening pours out with a little give; closing goes straight home.
+  private var spring: Animation? {
+    reduceMotion
+      ? nil : .spring(duration: controller.expanded ? 0.46 : 0.32, bounce: controller.expanded ? 0.22 : 0)
+  }
+
+  /// What is inside comes out of the camera housing with the shape, and is gone before it closes.
+  private var reveal: AnyTransition { emerge(scale: 0.6, rise: 0, delay: 0.05) }
+  /// The bar of pages drips out from under the panel.
+  private var drip: AnyTransition { emerge(scale: 0.5, rise: 36, delay: 0.12) }
+
+  private func emerge(scale: CGFloat, rise: CGFloat, delay: Double) -> AnyTransition {
+    if reduceMotion { return .opacity }
+    let arriving = AnyTransition.modifier(
+      active: Emerge(amount: 1, scale: scale, rise: rise), identity: Emerge(amount: 0, scale: scale, rise: rise))
+    return .asymmetric(
+      insertion: arriving.animation(.spring(duration: 0.42, bounce: 0.2).delay(delay)),
+      removal: arriving.animation(.easeIn(duration: 0.14)))
+  }
 
   var body: some View {
     let size = controller.size
-    let shape = NotchShape(radius: controller.expanded ? 26 : 10)
-    VStack(spacing: 0) {
-      if controller.expanded {
-        open.padding(.top, controller.metrics.height)
-      } else {
-        closed.frame(height: controller.metrics.height)
+    let open = controller.expanded
+    let banner = controller.banner
+    let shape = NotchShape(radius: open ? 38 : banner != nil ? 28 : 16, flare: open ? 20 : banner != nil ? 15 : 10)
+    let scale = controller.arrangement.scale
+    VStack(spacing: 8) {
+      HStack(alignment: .top, spacing: 8) {
+      if open && controller.sides > 0 { side(left: true).transition(drip) }
+      ZStack(alignment: .top) {
+        if open {
+          page.padding(.horizontal, 36).padding(.top, (controller.metrics.height + 2) / scale).padding(.bottom, 16)
+            .frame(width: size.width / scale, height: size.height / scale, alignment: .top)
+            .scaleEffect(scale, anchor: .top)
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .transition(reveal)
+        } else if let banner {
+          AgentBanner(session: banner).padding(.top, controller.metrics.height)
+        } else {
+          closed.padding(.horizontal, 6).frame(height: controller.metrics.height)
+        }
       }
+      .frame(width: size.width, height: size.height, alignment: .top)
+      .clipShape(shape)
+      .background {
+        NotchGlass(
+          shape: shape, open: open || banner != nil, top: controller.metrics.height,
+          glassy: controller.arrangement.glass, glassClosed: controller.arrangement.glassClosed)
+      }
+      .contentShape(shape)
+      .onTapGesture { controller.setExpanded(true) }
+      if open && controller.sides > 0 { side(left: false).transition(drip) }
+      }
+      if open { tabs.transition(drip) }
     }
-    .frame(width: size.width, height: size.height, alignment: .top)
-    .background(.black, in: shape)
-    .clipShape(shape)
-    .contentShape(shape)
+    // The gap above the bar still counts as being on the notch.
+    .contentShape(Rectangle())
     .onHover { controller.hovering($0) }
-    .onTapGesture { controller.setExpanded(true) }
+    .onDrop(of: DockDrop.types, isTargeted: Binding(get: { controller.dropping }, set: { controller.drop($0) })) {
+      providers in
+      Task {
+        var urls: [URL] = []
+        for provider in providers {
+          if let url = await DockDrop.file(from: provider) { urls.append(url) }
+        }
+        shelf.add(files: urls)
+      }
+      return true
+    }
     .foregroundStyle(.white)
     .environment(\.colorScheme, .dark)
     .environment(\.controlActiveState, .key)
     .animation(spring, value: size)
+    .animation(spring, value: controller.expanded)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .ignoresSafeArea()
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Notch")
+  }
+
+  @ViewBuilder private var page: some View {
+    switch controller.page {
+    case .nook: NookPage(controller: controller, shelf: shelf)
+    case .music: MusicPage()
+    case .flow: FlowPage(controller: controller)
+    case .calendar: CalendarPage(controller: controller)
+    case .tray: TrayPage(controller: controller, shelf: shelf)
+    case .prompter: PrompterPage(controller: controller, shelf: shelf)
+    case .agents: AgentsView(monitor: agents, picked: $controller.agentPicked)
+    case .plugins: PluginsPage()
+    }
+  }
+
+  private func side(left: Bool) -> some View {
+    VStack(spacing: 8) {
+      ForEach(controller.actions(left: left), id: \.self) { action in
+        Button { controller.perform(action) } label: {
+          Image(systemName: action.symbol).font(.system(size: 15, weight: .semibold))
+            .frame(width: 40, height: 40).modifier(GlassCapsule()).contentShape(Circle())
+        }
+        .buttonStyle(.plain).help(action.rawValue).accessibilityLabel(action.rawValue)
+      }
+    }
+    .frame(width: 44).padding(.top, controller.metrics.height + 6)
+  }
+
+  /// The bar of pages floating under the panel. Only the chosen one is named.
+  private var tabs: some View {
+    HStack(spacing: 2) {
+      ForEach(controller.pages, id: \.self) { tab in
+        let chosen = controller.page == tab
+        Button { controller.show(tab) } label: {
+          HStack(spacing: 6) {
+            Image(systemName: tab.symbol)
+            if chosen { Text(tab.rawValue) }
+            if tab == .tray && !shelf.files.isEmpty {
+              Text("\(shelf.files.count)").font(.system(size: 9, weight: .bold)).monospacedDigit()
+                .padding(.horizontal, 4).frame(minWidth: 14, minHeight: 14).background(.blue, in: Capsule())
+            }
+          }
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(chosen ? Color.white : .white.opacity(0.55))
+          .padding(.horizontal, 12).frame(height: 30)
+          .background(.white.opacity(chosen ? 0.15 : 0), in: Capsule())
+          .contentShape(Capsule())
+        }
+        .buttonStyle(.plain).help(tab.rawValue).accessibilityLabel(tab.rawValue)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+      }
+    }
+    .padding(4).modifier(GlassCapsule())
+    .fixedSize()
   }
 
   /// The two sides of the camera housing.
@@ -79,11 +195,21 @@ struct NotchView: View {
     case .power(let state):
       Text(state.pluggedIn ? "Charging" : state.percent <= 20 ? "Low Battery" : "On Battery")
         .foregroundStyle(!state.pluggedIn && state.percent <= 20 ? .red : .white)
-    case nil:
-      if media.track?.playing == true {
-        artwork(20)
+    default:
+      if let agent = agents.working.first {
+        AgentLogo(mark: AgentStyle.mark(agent.kind), side: 17)
+          .foregroundStyle(AgentStyle.tint(agent.kind))
+          .accessibilityLabel("\(agent.kind.rawValue) is working")
+      } else if media.track?.playing == true {
+        Group {
+          if let image = media.artwork {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+          } else {
+            Image(systemName: "music.note")
+          }
+        }.frame(width: 22, height: 22).clipShape(RoundedRectangle(cornerRadius: 5))
       } else if controller.timerText != nil {
-        Image(systemName: "timer").foregroundStyle(FocusStyle.tint)
+        Image(systemName: "timer").foregroundStyle(NotchStyle.orange)
       }
     }
   }
@@ -102,89 +228,102 @@ struct NotchView: View {
         Image(systemName: state.pluggedIn ? "battery.100percent.bolt" : "battery.25percent")
           .foregroundStyle(state.pluggedIn ? .green : state.percent <= 20 ? .red : .white)
       }
-    case nil:
+    default:
       if let timer = controller.timerText {
-        Text(timer).monospacedDigit().foregroundStyle(FocusStyle.tint)
+        Text(timer).monospacedDigit().foregroundStyle(NotchStyle.orange)
+      } else if !agents.working.isEmpty {
+        ProgressView().controlSize(.mini)
       } else if media.track?.playing == true {
-        SoundBars(moving: !reduceMotion)
+        SoundBars().scaleEffect(0.85)
       }
     }
-  }
-
-  private var open: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 12) {
-        if let track = media.track {
-          artwork(56)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(track.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-            Text(track.artist).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-          }
-          Spacer(minLength: 0)
-          control("Previous", "backward.fill", media.previous)
-          control(track.playing ? "Pause" : "Play", track.playing ? "pause.fill" : "play.fill", media.playPause)
-          control("Next", "forward.fill", media.next)
-        } else {
-          TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .leading, spacing: 2) {
-              Text(context.date, format: .dateTime.hour().minute()).font(.system(size: 26, weight: .semibold))
-              Text(context.date, format: .dateTime.weekday(.wide).month().day())
-                .font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-          }
-          Spacer(minLength: 0)
-        }
-        if let timer = controller.timerText {
-          Label(timer, systemImage: "timer").monospacedDigit().font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(FocusStyle.tint).fixedSize()
-        }
-      }.frame(height: 58)
-      ForEach(controller.events) { event in
-        HStack(spacing: 8) {
-          Image(systemName: "calendar").foregroundStyle(.red)
-          Text(event.title).lineLimit(1)
-          Spacer()
-          Text(event.start, style: .time).foregroundStyle(.secondary)
-        }.font(.system(size: 12)).frame(height: 10)
-      }
-    }
-    .padding(.horizontal, 24).padding(.top, 14)
-  }
-
-  private func artwork(_ side: CGFloat) -> some View {
-    Group {
-      if let image = media.artwork {
-        Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-      } else {
-        ZStack {
-          Color.white.opacity(0.14)
-          Image(systemName: "music.note").font(.system(size: side * 0.45))
-        }
-      }
-    }
-    .frame(width: side, height: side)
-    .clipShape(RoundedRectangle(cornerRadius: side * 0.24, style: .continuous))
-    .accessibilityHidden(true)
-  }
-
-  private func control(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Image(systemName: symbol).font(.system(size: 17)).frame(width: 30, height: 36).contentShape(Rectangle())
-    }.buttonStyle(.plain).accessibilityLabel(title)
   }
 }
 
-private struct SoundBars: View {
-  let moving: Bool
+/// Black where it meets the camera, so the notch seems to grow, and Liquid Glass below.
+private struct NotchGlass: View {
+  let shape: NotchShape
+  let open: Bool
+  /// How far down the camera housing reaches.
+  let top: CGFloat
+  let glassy: Bool
+  let glassClosed: Bool
+  @Environment(\.accessibilityReduceTransparency) private var opaque
+
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1 / 15, paused: !moving)) { context in
-      let time = context.date.timeIntervalSinceReferenceDate
-      HStack(spacing: 2) {
-        ForEach(0..<4, id: \.self) { index in
-          Capsule().frame(width: 2.5, height: 5 + 10 * abs(sin(time * (3 + Double(index)) + Double(index))))
-        }
-      }.frame(height: 16)
-    }.accessibilityLabel("Playing")
+    GeometryReader { proxy in
+      let edge = min(top / max(proxy.size.height, 1), 1)
+      // Always here, so it grows with the shape instead of appearing at full size.
+      ZStack {
+        glass
+        shape.fill(
+          LinearGradient(
+            stops: [
+              .init(color: .black, location: 0), .init(color: .black, location: edge),
+              .init(color: .black.opacity(0.94), location: min(edge + 0.3, 1)),
+              .init(color: .black.opacity(0.84), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+        ).opacity(open ? 1 : 0)
+        shape.fill(.black).opacity(lit ? 0 : 1)
+      }
+    }
+  }
+
+  /// Whether anything shows through.
+  private var lit: Bool { !opaque && (open ? glassy : glassClosed) }
+
+  @ViewBuilder private var glass: some View {
+    if #available(macOS 26, *) {
+      Color.clear.glassEffect(lit ? .regular.tint(.black.opacity(0.35)) : .identity, in: shape)
+    } else {
+      shape.fill(.ultraThinMaterial).opacity(lit ? 1 : 0)
+    }
+  }
+}
+
+private struct GlassCapsule: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *) {
+      // A dark backing, or the names of the pages wash out over a white window.
+      content.background(.black.opacity(0.7), in: Capsule()).glassEffect(.regular.interactive(), in: .capsule)
+    } else {
+      content.background(.ultraThinMaterial, in: Capsule()).background(.black.opacity(0.5), in: Capsule())
+    }
+  }
+}
+
+/// Small, soft and tucked up under the notch at 1; itself at 0.
+private struct Emerge: ViewModifier {
+  let amount: CGFloat
+  let scale: CGFloat
+  let rise: CGFloat
+
+  func body(content: Content) -> some View {
+    content
+      .scaleEffect(1 - (1 - scale) * amount, anchor: .top)
+      .offset(y: -rise * amount)
+      .blur(radius: 9 * amount)
+      .opacity(Double(1 - amount))
+  }
+}
+
+/// Drops down when an agent finishes.
+private struct AgentBanner: View {
+  let session: AgentSession
+
+  var body: some View {
+    HStack(spacing: 12) {
+      AgentLogo(mark: AgentStyle.mark(session.kind), side: 20)
+        .frame(width: 34, height: 34)
+        .background(AgentStyle.tint(session.kind), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+      VStack(alignment: .leading, spacing: 1) {
+        Text("\(session.kind.rawValue) finished").font(.system(size: 13, weight: .bold))
+        Text(session.name).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+      }
+      Spacer()
+      Image(systemName: "checkmark.circle").font(.system(size: 24, weight: .semibold)).foregroundStyle(.green)
+    }
+    .padding(.horizontal, 28).frame(height: 56)
   }
 }
 
@@ -193,7 +332,23 @@ struct NotchSettings: View {
 
   @MainActor init() { controller = .shared }
 
+  private enum Part: String, CaseIterable { case layout = "Layout", widgets = "Widgets", behavior = "Behavior" }
+  @AppStorage("notchSettingsPart") private var part = Part.layout.rawValue
+
   var body: some View {
+    VStack(spacing: 8) {
+      Picker("Notch settings", selection: $part) {
+        ForEach(Part.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
+      }.pickerStyle(.segmented).labelsHidden().fixedSize()
+      switch Part(rawValue: part) ?? .layout {
+      case .layout: NotchLayoutEditor()
+      case .widgets: NotchWidgets()
+      case .behavior: behavior
+      }
+    }
+  }
+
+  private var behavior: some View {
     Form {
       Section {
         Toggle("Show volume changes", isOn: $controller.showVolume)
@@ -209,14 +364,21 @@ struct NotchSettings: View {
       }
       Section {
         Toggle(
-          "Show upcoming events",
+          "Show your calendar",
           isOn: Binding(get: { controller.showCalendar }, set: { controller.setCalendar($0) }))
         if let problem = controller.calendarProblem { Text(problem).foregroundStyle(.red) }
       } header: {
         Text("Calendar")
       }
       Section {
-        Text("Point at the notch to open it. Swipe sideways with two fingers to change tracks. Music and Spotify appear here, and macOS asks once to let Sweetmac control each.")
+        Toggle("Show what Claude Code and Codex are doing", isOn: $controller.showAgents)
+      } header: {
+        Text("Agents")
+      } footer: {
+        Text("Sweetmac reads their session logs on this Mac and changes nothing. It can’t approve or stop them.")
+      }
+      Section {
+        Text("Point at the notch to open it, and choose a page from the bar beneath. Drag files onto the notch to keep them in the Tray. Swipe sideways with two fingers on Nook or Music to change tracks.")
           .foregroundStyle(.secondary)
       }
     }.formStyle(.grouped)

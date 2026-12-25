@@ -213,6 +213,10 @@ struct NotchEvent: Identifiable, Equatable {
   let id: String
   let title: String
   let start: Date
+  var end = Date.distantPast
+  var color = NSColor.systemBlue
+  /// Where to join, for a meeting.
+  var link: URL?
 }
 
 /// The next things on the calendar, read only when the notch opens.
@@ -222,13 +226,37 @@ struct NotchEvent: Identifiable, Equatable {
 
   func requestAccess() async -> Bool { (try? await store.requestFullAccessToEvents()) ?? false }
 
+  /// The coming week's events.
   func upcoming(now: Date = Date()) -> [NotchEvent] {
     guard allowed else { return [] }
-    let range = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(86_400), calendars: nil)
+    let range = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(7 * 86_400), calendars: nil)
     return store.events(matching: range)
       .filter { !$0.isAllDay && $0.endDate > now }
       .sorted { $0.startDate < $1.startDate }
-      .prefix(2)
-      .map { NotchEvent(id: $0.calendarItemIdentifier + "\($0.startDate!)", title: $0.title ?? "Event", start: $0.startDate) }
+      .prefix(8)
+      .map {
+        NotchEvent(
+          id: $0.calendarItemIdentifier + "\($0.startDate!)", title: $0.title ?? "Event", start: $0.startDate,
+          end: $0.endDate, color: $0.calendar.color ?? .systemBlue,
+          link: Self.meeting([$0.url?.absoluteString, $0.location, $0.notes]))
+      }
+  }
+
+  /// The days of this month that have something on them.
+  func busyDays(now: Date = Date()) -> Set<Date> {
+    guard allowed, let month = Calendar.current.dateInterval(of: .month, for: now) else { return [] }
+    let range = store.predicateForEvents(withStart: month.start, end: month.end, calendars: nil)
+    return Set(store.events(matching: range).map { Calendar.current.startOfDay(for: $0.startDate) })
+  }
+
+  /// The first link to a known meeting service.
+  nonisolated static func meeting(_ texts: [String?]) -> URL? {
+    let pattern = #"https://([a-z0-9-]+\.)*(zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com)/[^\s<>"]+"#
+    for text in texts.compactMap({ $0 }) {
+      if let range = text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) {
+        return URL(string: String(text[range]))
+      }
+    }
+    return nil
   }
 }

@@ -106,9 +106,26 @@ Choose **Discover → Clean Keyboard → Get** and allow Accessibility. Click **
 
 ## Notch
 
-Choose **Discover → Notch → Get**. Point at the camera notch to open it, or see a pill at the top of a display without one while something is happening. It shows what Music or Spotify is playing with artwork and controls, the running Focus or reminder countdown, volume changes, and charging or low battery. Swipe sideways with two fingers on the open notch to change tracks. Turn on **Show upcoming events** to see your next two calendar events. **Take over the volume keys** hides the macOS volume pop-up and needs Accessibility access.
+Choose **Discover → Notch → Get**. Closed, the notch shows the artwork of what Music or Spotify is playing, the running Focus or reminder countdown, volume changes, charging or low battery, and the mark of a working agent. A display without a notch gets a pill at the top while something is happening. Swipe sideways with two fingers on the open Nook or Music page to change tracks. Turn on **Show your calendar** for events. **Take over the volume keys** hides the macOS volume pop-up and needs Accessibility access.
 
-macOS asks to let Sweetmac control each player. Spotify artwork is downloaded from the address Spotify gives. Other players and browser video aren’t shown.
+macOS asks to let Sweetmac control each player. Artwork for Spotify and YouTube is downloaded from the address each gives.
+
+Point at the notch to open it. A bar beneath it chooses the page:
+
+- **Nook:** what’s playing with its controls, CPU and battery graphs, the Focus timer on a ruler you can drag, flick or slide with two fingers, with a trackpad tick for each minute, and your to-dos.
+- **Music:** the current track from Spotify, Music or a browser tab, with shuffle for the two apps.
+- **Calendar:** the coming week, **Join** for Zoom, Meet, Teams and Webex links, and the month.
+- **Tray:** drag files onto the notch to park them, drag them out later, or click a picture to save a JPEG, PNG, TIFF or PDF copy beside it. Removing a file from the tray leaves the file where it is.
+- **Prompter:** paste or write a script and read it as it scrolls below the camera, with a countdown, speed and text size. The lock keeps the notch open.
+- **Agents:** what Claude Code and Codex are doing: the latest steps, the command running now or what the agent last said. While one works, its mark sits beside the notch, and a banner appears when it finishes. Sweetmac only reads the logs those tools keep in `~/.claude/projects` and `~/.codex/sessions`; it changes nothing in either, sends nothing anywhere, and cannot approve or stop an agent.
+
+## Dictation
+
+Choose **Discover → Dictation → Get**. Hold **fn/🌐**, speak and let go, or press it twice to talk hands-free. Set **Press 🌐 key to → Do Nothing** in Keyboard settings. Speech is recognized on your Mac (Parakeet, or Apple speech on macOS 26), tidied by S1-mini and Apple Intelligence when they are there, styled for the app in front and typed where you are. ⌃⌥⇧E edits the selected text by voice, ⌃⌥⇧Z pastes the last dictation and ⌃⌥⇧M changes microphone. The first use needs Microphone and Accessibility access and downloads the speech model (about 470 MB).
+
+The cleanup model’s version is refused, and basic rules used instead, if it invents or drops text, changes a number, or adds or loses a “not”. Transcription happens while you record, in the pauses, including with steady background noise.
+
+Dictation came from Ultra Mac, the author’s other app. The first time it is switched on it copies Ultra Mac’s dictation settings and downloaded cleanup model, if they are there. Don’t run both on the same key.
 
 ## Window Snap
 
@@ -131,9 +148,18 @@ Every action also has a shortcut, which you can change in its settings. These fo
 
 You can also set extra space at the screen edges and add sizes of your own, each with its shortcut. While desktop tiling is on, the arrows and −/= belong to it.
 
+**Window switcher.** Hold **⌥** and press **Tab** to see every window on every desktop, most recent app first. Choosing a window on another desktop takes you to that desktop and leaves the one you were on as it was. Tab, ⇧Tab and the arrows move, letting go chooses and Escape cancels. It can take over ⌘Tab too, from the Window Snap page. It needs Accessibility; pictures need Screen Recording.
+
 ## Float
 
 Choose **Discover → Float → Get** and allow Screen Recording. Press **⌃⌥P** to float the front window above everything, and again to close it. **⌃⌥⇧P** lets you drag over just a part. Drag a picture to move it and its edges to resize. Double-click it to go to its window. Pinch or ⌘-scroll to zoom, scroll to move around and press **0** for the whole window. **Space** pauses, **⌫** closes and **D** plays a sound once the window has been still for 10 seconds and again when it changes. Right-click for the frame rate. Turn on click-through to let a picture fade under the pointer.
+
+There are two ways to watch besides a window:
+
+- **Video** (**⌃⌥V**) floats only the video in the front window, or in the app that is playing. Sweetmac finds it by what moves, so it has to be playing; if nothing is found you can drag over it. Point at the picture for play and pause, or press **Space**.
+- **Screen** (**⌃⌥S**) floats a live view of a whole display, pointer included. With two displays it is the one the pointer isn’t on. Sweetmac’s own windows are left out so the picture never shows itself.
+
+A video picture is a view of part of its window: switching tabs, or resizing the window, changes what it shows. Press the shortcut to close it, and again to find the video afresh.
 
 Pictures are live views and are never saved. Some apps stop drawing while hidden or minimized, which freezes their picture.
 
@@ -148,6 +174,10 @@ Drop files in the middle to hold them, then drag them all out together. The hold
 Choose **Discover → Video Downloader → Get**. [yt-dlp](https://github.com/yt-dlp/yt-dlp) comes inside the app. Paste a link to see its thumbnail and title, pick **Best**, **1080p**, **720p** or **Audio only** and press **Download**. YouTube and the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) knows work. With a YouTube link copied, **Get Video** in the menu panel starts it at once. Full resolution needs `ffmpeg`, and YouTube needs `deno` or `node`; both can come from Homebrew.
 
 Download only videos that are yours or that you have permission to keep. YouTube’s terms don’t allow downloading without permission.
+
+## Switches
+
+Keep Awake, Dark Mode, Hide Desktop Icons, Show Hidden Files, Night Shift, Mute, Screen Saver, Clean Keyboard and Focus settings, in the menu bar panel and on the Switches page. Keep Awake runs for 15 minutes to 5 hours or until turned off, and can turn itself on while plugged in, with an external display, or while an app you pick is open. It can let the display sleep and stops below 20% battery. It cannot keep a Mac awake with the lid closed, and macOS lets no app turn on Do Not Disturb.
 
 ## Dock Shelf
 
@@ -171,7 +201,7 @@ The button beside the desktops turns **tiling** on. Right-click it to pick a lay
 | ⌃⌥⇧← → | Move the window left or right |
 | ⌃⌥− = | Narrow or widen a column |
 
-**Smart Card** gathers what is going on into one section: an upcoming event, a reminder timer, a focus session, what is playing, notifications, a video download, and a low battery or nearly full disk. It appears only while there is something to show. Swipe on it with two fingers, or click its dots, to see the others. On the Dock Shelf page, rank the cards by importance and switch off those you don’t want; right-click the card to put one first or hide it. An event within ten minutes, a timer in its last minute and a nearly empty battery go to the front by themselves. Events show only if Sweetmac already has calendar access; the shelf never asks.
+**Smart Card** gathers what is going on into one section: an upcoming event, a reminder timer, a focus session, what is playing, notifications, a video download, and a nearly full disk. It appears only while there is something to show. Swipe on it with two fingers, or click its dots, to see the others. On the Dock Shelf page, rank the cards by importance and switch off those you don’t want; right-click the card to put one first or hide it. An event within ten minutes, a timer in its last minute go to the front by themselves. Events show only if Sweetmac already has calendar access; the shelf never asks.
 
 **Point at the Dock.** Rest on an app’s icon to see its windows, then click one to bring it forward, or close or minimize it from its corner. Rest on a folder to see what is in it, open a file or drag it into another app. Turn either off on the Dock Shelf page. Pictures of windows need Screen Recording.
 
