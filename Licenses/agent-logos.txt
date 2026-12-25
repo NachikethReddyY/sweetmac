@@ -12,3 +12,9 @@ Software.
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
 
 The Claude, Codex and OpenCode names and marks belong to their owners and are used only to identify those tools.
+
+The pixel characters in Sources/Sweetmac/Notch/AgentCharacter.swift were drawn by hand for Sweetmac, as small grids in
+code; no image files were copied. They are likenesses of the creature in Claude Code's terminal welcome, which belongs
+to Anthropic, and of "Codex", the original companion among the pets built into OpenAI's Codex, which belongs to OpenAI.
+The OpenCode one is its mark in square pixels. The characters and their names are not covered by the license above or by
+Sweetmac's own, and are used only to show which tool is working.

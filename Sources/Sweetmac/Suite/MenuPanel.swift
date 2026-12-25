@@ -100,7 +100,7 @@ struct MenuTools: View {
   @ObservedObject private var reminders = RemindersController.shared
   @ObservedObject private var focus = FocusController.shared
   @ObservedObject private var recorder = ShotRecorder.shared
-  @ObservedObject private var meeting = MeetingCountdown.shared
+  @ObservedObject private var calendar = CalendarController.shared
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -125,9 +125,12 @@ struct MenuTools: View {
         Text("Turn on a utility in Sweetmac to see its actions here.")
           .font(.callout).foregroundStyle(.secondary)
       }
-      if let event = meeting.next, let title = meeting.title {
+      if calendar.shows(.menuBar), let event = calendar.soon {
         Divider()
-        MeetingRow(event: event, title: title, close: close)
+        EventRow(event: event, day: event.start, now: calendar.now, clock: calendar.clock) {
+          close()
+          calendar.join($0)
+        }.padding(.horizontal, 4)
       }
       if store.isEnabled(.switches) {
         Divider()

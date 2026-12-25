@@ -27,11 +27,11 @@ final class NotchPageTests: XCTestCase {
 
   func testOnlyMeetingLinksAreOfferedToJoin() {
     XCTAssertEqual(
-      NotchCalendar.meeting([nil, "Room 4", "Join: https://us02web.zoom.us/j/123?pwd=a <end>"])?.absoluteString,
+      MeetingLink.first(in: [nil, "Room 4", "Join: https://us02web.zoom.us/j/123?pwd=a <end>"])?.absoluteString,
       "https://us02web.zoom.us/j/123?pwd=a")
     XCTAssertEqual(
-      NotchCalendar.meeting(["https://meet.google.com/abc-defg"])?.absoluteString, "https://meet.google.com/abc-defg")
-    XCTAssertNil(NotchCalendar.meeting(["https://example.com/zoom.us/x", "https://zoom.us.evil.example/j/1"]))
+      MeetingLink.first(in: ["https://meet.google.com/abc-defg"])?.absoluteString, "https://meet.google.com/abc-defg")
+    XCTAssertNil(MeetingLink.first(in: ["https://example.com/zoom.us/x", "https://zoom.us.evil.example/j/1"]))
   }
 
   @MainActor func testTodosAndTrayAreKept() throws {

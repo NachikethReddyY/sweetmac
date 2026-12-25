@@ -138,15 +138,16 @@ Choose **Discover → Clean Keyboard → Get** and allow Accessibility. Click **
 
 ## Notch
 
-Choose **Discover → Notch → Get**. Closed, the notch shows the artwork of what Music or Spotify is playing, the running Focus or reminder countdown, volume changes, charging or low battery, and the mark of a working agent. A display without a notch gets a pill at the top while something is happening. Swipe sideways with two fingers on the open Nook or Music page to change tracks. Turn on **Show your calendar** for events. **Take over the volume keys** hides the macOS volume pop-up and needs Accessibility access.
+Choose **Discover → Notch → Get**. Closed, the notch shows the artwork of what Music or Spotify is playing, the running Focus or reminder countdown, volume and brightness changes, charging or low battery, and the mark of a working agent. A display without a notch gets a pill at the top while something is happening. Swipe sideways with two fingers on the open Nook or Music page to change tracks. Turn on **Show your calendar** for events. **Replace the macOS volume and brightness pop-ups** is on from the start and needs Accessibility access. On a screen without a notch, the level shows on Liquid Glass at the top instead.
 
 macOS asks to let Sweetmac control each player. Artwork for Spotify and YouTube is downloaded from the address each gives.
 
 Point at the notch to open it. A bar beneath it chooses the page:
 
 - **Nook:** what’s playing with its controls, CPU and battery graphs, the Focus timer on a ruler you can drag, flick or slide with two fingers, with a trackpad tick for each minute, and your to-dos.
-- **Music:** the current track from Spotify, Music or a browser tab, with shuffle for the two apps.
+- **Music:** the current track from Spotify, Music or a browser tab, with a scrubber, favorites for Music, and a list of speakers and other players. Right-click for shuffle, the playlist’s next songs and full screen with lyrics.
 - **Calendar:** the coming week, **Join** for Zoom, Meet, Teams and Webex links, and the month.
+- **Stats:** processor, memory and network with their last half minute, and graphics, chip temperature, disk and battery. Figures turn orange when high and red when heavy. Anything your Mac doesn’t have is left out.
 - **Tray:** drag files onto the notch to park them, drag them out later, or click a picture to save a JPEG, PNG, TIFF or PDF copy beside it. Removing a file from the tray leaves the file where it is.
 - **Prompter:** paste or write a script and read it as it scrolls below the camera, with a countdown, speed and text size. The lock keeps the notch open.
 - **Agents:** what Claude Code and Codex are doing: the latest steps, the command running now or what the agent last said. While one works, its mark sits beside the notch, and a banner appears when it finishes. Sweetmac only reads the logs those tools keep in `~/.claude/projects` and `~/.codex/sessions`; it changes nothing in either, sends nothing anywhere, and cannot approve or stop an agent.
@@ -203,6 +204,12 @@ Choose **Discover → Orbit → Get**. Press **⌃⌥O**, or shake the pointer w
 
 Drop files in the middle to hold them, then drag them all out together. The hold keeps references and survives a restart. Pin up to 12 folders, apps, files, scripts and Shortcuts in its settings, where you can also reorder them, choose icons, a matte or glass style, the size and how readily a shake counts. Pasting text or a picture into an app needs Accessibility.
 
+## App Ring
+
+Choose **Discover → App Ring → Get**. Press **⌃⌥W** and your open apps appear in a ring around the pointer. Point toward one and let go to switch to it; the pointer doesn’t have to reach it. A quick tap leaves the ring open, so you can click an app, use the arrow keys, or type: a letter leaves only the apps that start with it, and when one is left it opens. The middle or Escape cancels.
+
+In its settings you can also open it with a mouse button, which needs Accessibility and keeps that button’s clicks from other apps, and choose whether to hold or press, a ring or a list, the size, the animation and its speed. Apps go by how often you switch to them, or by name. Set an app to **Always** to keep it first and open it from the ring, or to **Never** to leave it out. With more than 16 apps a second ring appears around the first.
+
 ## Video Downloader
 
 Choose **Discover → Video Downloader → Get**. [yt-dlp](https://github.com/yt-dlp/yt-dlp) comes inside the app. Paste a link to see its thumbnail and title, pick **Best**, **1080p**, **720p** or **Audio only** and press **Download**. YouTube and the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) knows work. With a YouTube link copied, **Get Video** in the menu panel starts it at once. Full resolution needs `ffmpeg`, and YouTube needs `deno` or `node`; both can come from Homebrew.
@@ -219,9 +226,11 @@ Keep Awake, Dark Mode, Hide Desktop Icons, Show Hidden Files, Night Shift, Mute,
 
 ## Dock Shelf
 
-Choose **Discover → Dock Shelf → Get**. A shelf appears on each side of the Dock. The shelves are as tall as the Dock and resize with it, scaling what is on them. With Dock magnification on, icons you point at on a shelf rise out of the glass the same way. Each widget sits on its own section of glass, with a clock, the system monitor and desktops left of the Dock, and the Smart Card, which holds the player, and files right of it; right-click a shelf to add or remove one, such as Quick Actions.
+Choose **Discover → Dock Shelf → Get**. A shelf appears on each side of the Dock. The shelves are as tall as the Dock and resize with it, scaling what is on them. With Dock magnification on, icons you point at on a shelf rise out of the glass the same way. Each widget sits on its own section of glass, with a clock, the system monitor and desktops left of the Dock, and the Smart Card and files right of it; right-click a shelf to add or remove one, such as Quick Actions.
 
-The player shows what macOS itself has as playing, the same as Control Center, so it names the right video from any browser or app and knows when it is paused. Click the artwork or title to go to the app or browser tab it plays in. It appears when something plays, stays for five minutes after it stops, and closes at once with its **×**. The outer buttons change track, and for a video two more move ten seconds back or forward. The app’s icon opens a panel to switch source, where choosing one while something plays hands over to it, to open Spotify or Music, and to choose the speaker or headphones. With **Allow JavaScript from Apple Events** switched on in a browser, its other media tabs are listed too.
+**Player.** While something plays, a slim player stands on the Dock’s top edge with the artwork, title, artist and moving bars. Rest the pointer on it and it grows into a card with a scrubber, playback buttons and a glow in the artwork’s colour. It shows what macOS itself has as playing, the same as Control Center, so it works with Music, Spotify, YouTube and most other apps and tabs. Click the title to go to where it plays, or the artwork for a full-screen view with lyrics (Escape closes it). The button on the right lists speakers, which you drag across to set the volume, and anything else that can play. The player stays for five minutes after the sound stops and goes down with a Dock that hides. Right-click it to hide it, or turn it off on the Dock Shelf page. If you had the player on the shelf, it moves to the Dock by itself. With **Allow JavaScript from Apple Events** switched on in a browser, its other media tabs are listed too.
+
+What the player can offer depends on the source. The list button shows **the next songs in the playlist Music is playing**; Music doesn’t share its own Playing Next, and Spotify and browsers share no queue, so the button is hidden there, and while shuffling. Favorites work in Music. Lyrics come from the copy saved with a song in Music, and follow the song if they carry times. **Find lyrics online** is off; turned on, it sends the title, artist and length of each song you view to [LRCLIB](https://lrclib.net). The bars and glow are drawn, not measured from the sound. The player isn’t shown on the lock screen; [why](docs/lock-screen-player.md).
 
 **Desktops** sit just left of the Dock as icons. Point at one to see its name, apps and shortcut. Click one to switch: the apps showing now are remembered on the desktop you leave, and the ones remembered for the other come back. **+** adds an empty one. To move an app, have it in front, then right-click the desktop it belongs on and choose **Move … to …**, or use **Add App…** to put one there without opening it. The same menu renames a desktop, changes its icon or deletes it, including the one you are on; its apps move to the desktop beside it. Choosing an app that lives on another desktop, with ⌘Tab or the Dock, takes you to that desktop. These are Sweetmac’s own, not macOS Spaces, and they move whole apps, so all of an app’s windows go together.
 
@@ -239,7 +248,7 @@ The button beside the desktops turns **tiling** on. Right-click it to pick a lay
 | ⌃⌥⇧← → | Move the window left or right |
 | ⌃⌥− = | Narrow or widen a column |
 
-**Smart Card** gathers what is going on into one section: an upcoming event, a reminder timer, a focus session, what is playing, notifications, a video download, and a nearly full disk. It appears only while there is something to show. Swipe on it with two fingers, or click its dots, to see the others. On the Dock Shelf page, rank the cards by importance and switch off those you don’t want; right-click the card to put one first or hide it. An event within ten minutes, a timer in its last minute go to the front by themselves. Events show only if Sweetmac already has calendar access; the shelf never asks.
+**Smart Card** gathers what is going on into one section: an upcoming event, a reminder timer, a focus session, notifications, a video download, and a nearly full disk. It appears only while there is something to show. Swipe on it with two fingers, or click its dots, to see the others. On the Dock Shelf page, rank the cards by importance and switch off those you don’t want, or switch on Now Playing; right-click the card to put one first or hide it. An event within ten minutes, a timer in its last minute go to the front by themselves. Events show only if Sweetmac already has calendar access; the shelf never asks.
 
 **Point at the Dock.** Rest on an app’s icon to see its windows, then click one to bring it forward, or close or minimize it from its corner. Rest on a folder to see what is in it, open a file or drag it into another app. Turn either off on the Dock Shelf page. Pictures of windows need Screen Recording. Turn on **Click the front app’s icon to hide it** there to put an app away with the same click that brought it up.
 

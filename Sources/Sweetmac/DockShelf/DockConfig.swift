@@ -4,10 +4,13 @@ import Combine
 /// The kinds of widget a shelf can hold. To add one: add a case here, then draw it in
 /// `DockWidgetView`. Its options, if any, go in `DockWidgetRow` in the settings.
 enum DockWidgetKind: String, Codable, CaseIterable, Identifiable {
-  case files, screenshots, downloads, folder, system, life, command, clock, music, actions, activities, stack
+  case files, screenshots, downloads, folder, system, life, command, clock, music, actions, activities, stack, calendar
   /// Saved layouts know this one by its first name.
   case desktops = "modes"
   var id: Self { self }
+
+  /// Those that can be added. The player stands on the Dock instead, and only older layouts name it.
+  static let offered = allCases.filter { $0 != .music }
 
   var title: String {
     switch self {
@@ -23,6 +26,7 @@ enum DockWidgetKind: String, Codable, CaseIterable, Identifiable {
     case .actions: "Quick Actions"
     case .activities: "Live Activities"
     case .stack: "Smart Card"
+    case .calendar: "Calendar"
     case .desktops: "Desktops & Tiling"
     }
   }
@@ -41,6 +45,7 @@ enum DockWidgetKind: String, Codable, CaseIterable, Identifiable {
     case .actions: "bolt.circle"
     case .activities: "waveform.path.ecg"
     case .stack: "square.stack.fill"
+    case .calendar: "calendar"
     case .desktops: "rectangle.3.group"
     }
   }
@@ -69,6 +74,9 @@ struct DockConfig: Codable, Equatable {
   var lifeYears = 80
   /// Extra room beside the Dock, for when its width is estimated too narrow.
   var gap = 8.0
+  /// The player standing on the Dock. Nil, as in older layouts, means yes.
+  var dockPlayer: Bool?
+  var showsDockPlayer: Bool { dockPlayer ?? true }
   /// Each widget on its own piece of glass. Nil, as in older layouts, means yes.
   var separate: Bool?
 
@@ -83,6 +91,7 @@ struct DockConfig: Codable, Equatable {
   var hasPlayer: Bool {
     (left + right).contains { $0.kind == .music } || (hasStack && !off.contains(.player))
   }
+  var hasCalendar: Bool { (left + right).contains { $0.kind == .calendar } }
   var hasDesktops: Bool { (left + right).contains { $0.kind == .desktops } }
   var hasActivities: Bool { hasStack || (left + right).contains { $0.kind == .activities } }
 
@@ -261,6 +270,21 @@ final class DockShelfStore: ObservableObject {
     next.left.removeAll { gathered.contains($0.kind) }
     next.right.removeAll { gathered.contains($0.kind) }
     next.right.insert(DockWidget(kind: .stack), at: min(at, next.right.count))
+    config = next
+  }
+
+  /// Takes the player off the shelves and stands it on the Dock, once. Someone who had switched
+  /// it off keeps it off. The Smart Card can be told to show it again.
+  func standPlayerOnDock() {
+    let done = "dockShelf.playerOnDock.v1"
+    guard !defaults.bool(forKey: done) else { return }
+    defaults.set(true, forKey: done)
+    var next = config
+    let onShelf = (next.left + next.right).contains { $0.kind == .music }
+    if !onShelf && next.hasStack && next.off.contains(.player) { next.dockPlayer = false }
+    next.left.removeAll { $0.kind == .music }
+    next.right.removeAll { $0.kind == .music }
+    next.cardsOff = StackCard.allCases.filter { $0 == .player || next.off.contains($0) }
     config = next
   }
 

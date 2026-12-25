@@ -25,7 +25,18 @@ let package = Package(
             url: "https://github.com/ggml-org/llama.cpp/releases/download/b10809/llama-b10809-xcframework.zip",
             checksum: "d6813b3b6c73728a19f0bc0d1d7cea04ccdb07f9583c1d930c0b38af2377606d"
         ),
+        .systemLibrary(name: "CBzip2"),
+        .target(name: "FolderPeek", dependencies: ["CBzip2"],
+                swiftSettings: [.unsafeFlags(["-application-extension"])]),
+        .executableTarget(
+            name: "FolderPeekPreview", dependencies: ["FolderPeek"],
+            exclude: ["Info.plist", "FolderPeek.entitlements", "embed.sh"],
+            swiftSettings: [.unsafeFlags(["-application-extension"])],
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain",
+                                            "-Xlinker", "-application_extension"])]
+        ),
         .testTarget(name: "SweetmacTests", dependencies: ["Sweetmac"]),
+        .testTarget(name: "FolderPeekTests", dependencies: ["FolderPeek"]),
         .testTarget(name: "DictationTests", dependencies: ["Dictation"],
                     swiftSettings: [.swiftLanguageMode(.v6)])
     ],

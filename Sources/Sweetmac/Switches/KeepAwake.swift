@@ -117,7 +117,8 @@ struct AwakeRules: Codable, Equatable {
 
   private func world() -> AwakeRules.World {
     var world = AwakeRules.World()
-    world.running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+    // Only the apps it stays awake for matter, and asking about every one is slow.
+    world.running = Set(rules.apps.filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty })
     var displays = [CGDirectDisplayID](repeating: 0, count: 8)
     var count: UInt32 = 0
     CGGetActiveDisplayList(8, &displays, &count)

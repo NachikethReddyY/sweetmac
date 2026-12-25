@@ -12,10 +12,10 @@ struct NookPage: View {
         switch widget {
         case .player: NookPlayer().frame(width: controller.arrangement.width(widget), alignment: .leading)
         case .stats:
-          NookStats(cpu: controller.cpu, battery: controller.battery)
+          NookStats(cpu: controller.stats.past[.cpu] ?? [], battery: controller.stats.past[.battery] ?? [])
             .frame(width: controller.arrangement.width(widget))
         case .timer: NookTimer(controller: controller).frame(width: controller.arrangement.width(widget))
-        case .calendar: NookCalendar(controller: controller).frame(width: controller.arrangement.width(widget))
+        case .calendar: NookCalendar().frame(width: controller.arrangement.width(widget))
         case .mirror: NookMirror().frame(width: controller.arrangement.width(widget))
         case .shortcuts: NookShortcuts(picked: controller.arrangement.shortcuts).frame(width: controller.arrangement.width(widget))
         case .notes: NookScratch(controller: controller, shelf: shelf).frame(width: controller.arrangement.width(widget))
@@ -88,12 +88,16 @@ private struct NookStats: View {
 struct NotchGraph: View {
   let values: [Double]
   let tint: Color
+  /// Room for this many, filling from the right. Nil spreads out however many there are.
+  var slots: Int?
 
   var body: some View {
     GeometryReader { space in
+      let slots = max(slots ?? values.count, 2)
+      let empty = self.slots == nil ? 0 : slots - values.count
       let points = values.enumerated().map { index, value in
         CGPoint(
-          x: values.count < 2 ? 0 : space.size.width * CGFloat(index) / CGFloat(values.count - 1),
+          x: space.size.width * CGFloat(empty + index) / CGFloat(slots - 1),
           y: space.size.height * (1 - CGFloat(min(1, max(0, value))) * 0.92))
       }
       ZStack {

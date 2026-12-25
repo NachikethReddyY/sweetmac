@@ -11,13 +11,6 @@ final class NotchTests: XCTestCase {
     XCTAssertNil(NotchPlayer.music.track(from: [:]))
   }
 
-  func testVolumeKeys() {
-    XCTAssertEqual(VolumeKey.press(0x0001_0A00)?.key, .down)
-    XCTAssertEqual(VolumeKey.press(0x0007_0A00)?.down, true)
-    XCTAssertEqual(VolumeKey.press(0x0000_0B00)?.down, false)
-    XCTAssertNil(VolumeKey.press(0x0010_0A00))
-  }
-
   func testOnlyNotablePowerChangesInterrupt() {
     let battery = PowerState(percent: 21, pluggedIn: false)
     XCTAssertTrue(PowerState(percent: 20, pluggedIn: false).notable(after: battery))

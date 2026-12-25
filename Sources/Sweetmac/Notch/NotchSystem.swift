@@ -1,5 +1,4 @@
 import AudioToolbox
-import EventKit
 import IOKit.ps
 import AppKit
 
@@ -7,6 +6,7 @@ import AppKit
 @MainActor final class NotchVolume {
   var changed: (Float, Bool) -> Void = { _, _ in }
   private var device = AudioDeviceID(kAudioObjectUnknown)
+  var output: AudioDeviceID { device }
   private var listener: AudioObjectPropertyListenerBlock?
   private var deviceListener: AudioObjectPropertyListenerBlock?
 
@@ -33,13 +33,17 @@ import AppKit
       AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, deviceListener)
     }
     deviceListener = nil
+    device = AudioDeviceID(kAudioObjectUnknown)
   }
 
   private func attach() {
     detach()
     var address = Self.defaultDevice
     var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-    AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
+    device = AudioDeviceID(kAudioObjectUnknown)
+    guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
+      device != AudioDeviceID(kAudioObjectUnknown)
+    else { return }
     let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
       MainActor.assumeIsolated {
         guard let self, let level = self.level else { return }
@@ -67,8 +71,8 @@ import AppKit
     var address = Self.address(Self.volume)
     var value: Float32 = 0
     var size = UInt32(MemoryLayout<Float32>.size)
-    guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr else { return nil }
-    return value
+    guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr, value.isFinite else { return nil }
+    return min(1, max(0, value))
   }
 
   var muted: Bool {
@@ -78,78 +82,16 @@ import AppKit
     return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr && value != 0
   }
 
-  func set(level: Float) {
+  @discardableResult func set(level: Float) -> Bool {
     var address = Self.address(Self.volume)
     var value = Float32(min(1, max(0, level)))
-    AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
+    return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value) == noErr
   }
 
-  func set(muted: Bool) {
+  @discardableResult func set(muted: Bool) -> Bool {
     var address = Self.address(kAudioDevicePropertyMute)
     var value: UInt32 = muted ? 1 : 0
-    AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value)
-  }
-}
-
-enum VolumeKey: Int {
-  case up = 0, down = 1, mute = 7
-
-  /// Reads the payload of a media key event: the key in the high half, then whether it is down.
-  static func press(_ data1: Int) -> (key: VolumeKey, down: Bool)? {
-    guard let key = VolumeKey(rawValue: (data1 & 0xFFFF_0000) >> 16) else { return nil }
-    return (key, (data1 & 0xFF00) >> 8 == 0x0A)
-  }
-}
-
-/// Takes the volume keys, so the notch can show the level instead of macOS.
-@MainActor final class VolumeKeys {
-  /// Returns false to let macOS have the key.
-  var handle: (VolumeKey, Bool, _ fine: Bool) -> Bool = { _, _, _ in false }
-  private var port: CFMachPort?
-  private var source: CFRunLoopSource?
-
-  var running: Bool { port != nil }
-
-  func start() -> Bool {
-    guard port == nil else { return true }
-    guard AXIsProcessTrusted(),
-      let port = CGEvent.tapCreate(
-        tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-        eventsOfInterest: 1 << KeyLock.systemDefined,
-        callback: { _, type, event, context in
-          let same = Unmanaged.passUnretained(event)
-          guard let context else { return same }
-          let keys = Unmanaged<VolumeKeys>.fromOpaque(context).takeUnretainedValue()
-          return MainActor.assumeIsolated { keys.swallows(type, event) } ? nil : same
-        }, userInfo: Unmanaged.passUnretained(self).toOpaque())
-    else { return false }
-    let source = CFMachPortCreateRunLoopSource(nil, port, 0)
-    CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-    self.port = port
-    self.source = source
-    return true
-  }
-
-  func stop() {
-    if let port {
-      CGEvent.tapEnable(tap: port, enable: false)
-      CFMachPortInvalidate(port)
-    }
-    if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-    port = nil
-    source = nil
-  }
-
-  private func swallows(_ type: CGEventType, _ event: CGEvent) -> Bool {
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-      if let port { CGEvent.tapEnable(tap: port, enable: true) }
-      return false
-    }
-    guard let media = NSEvent(cgEvent: event), media.subtype.rawValue == 8,
-      let press = VolumeKey.press(media.data1)
-    else { return false }
-    let fine = media.modifierFlags.contains([.option, .shift])
-    return handle(press.key, press.down, fine)
+    return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr
   }
 }
 
@@ -206,57 +148,5 @@ struct PowerState: Equatable {
     guard let now = PowerState.read() else { return }
     if let last, now.notable(after: last) { changed(now) }
     last = now
-  }
-}
-
-struct NotchEvent: Identifiable, Equatable {
-  let id: String
-  let title: String
-  let start: Date
-  var end = Date.distantPast
-  var color = NSColor.systemBlue
-  /// Where to join, for a meeting.
-  var link: URL?
-}
-
-/// The next things on the calendar, read only when the notch opens.
-@MainActor final class NotchCalendar {
-  private let store = EKEventStore()
-  var allowed: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
-
-  func requestAccess() async -> Bool { (try? await store.requestFullAccessToEvents()) ?? false }
-
-  /// The coming week's events.
-  func upcoming(now: Date = Date()) -> [NotchEvent] {
-    guard allowed else { return [] }
-    let range = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(7 * 86_400), calendars: nil)
-    return store.events(matching: range)
-      .filter { !$0.isAllDay && $0.endDate > now }
-      .sorted { $0.startDate < $1.startDate }
-      .prefix(8)
-      .map {
-        NotchEvent(
-          id: $0.calendarItemIdentifier + "\($0.startDate!)", title: $0.title ?? "Event", start: $0.startDate,
-          end: $0.endDate, color: $0.calendar.color ?? .systemBlue,
-          link: Self.meeting([$0.url?.absoluteString, $0.location, $0.notes]))
-      }
-  }
-
-  /// The days of this month that have something on them.
-  func busyDays(now: Date = Date()) -> Set<Date> {
-    guard allowed, let month = Calendar.current.dateInterval(of: .month, for: now) else { return [] }
-    let range = store.predicateForEvents(withStart: month.start, end: month.end, calendars: nil)
-    return Set(store.events(matching: range).map { Calendar.current.startOfDay(for: $0.startDate) })
-  }
-
-  /// The first link to a known meeting service.
-  nonisolated static func meeting(_ texts: [String?]) -> URL? {
-    let pattern = #"https://([a-z0-9-]+\.)*(zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com)/[^\s<>"]+"#
-    for text in texts.compactMap({ $0 }) {
-      if let range = text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) {
-        return URL(string: String(text[range]))
-      }
-    }
-    return nil
   }
 }

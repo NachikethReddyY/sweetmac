@@ -62,9 +62,18 @@ import Dictation
       list.append(.init(title: "Float Screen", symbol: "display", tool: .float,
         shortcut: FloatController.shared.shortcuts[3].label) { FloatController.shared.floatScreen() })
     }
+    if store.isEnabled(.backdrop) {
+      let backdrop = BackdropController.shared
+      list.append(.init(title: backdrop.on ? "Clear Backdrop" : "Backdrop", symbol: "square.stack.3d.down.right", tool: .backdrop,
+        shortcut: backdrop.shortcuts[0].keys.key.label) { backdrop.toggle() })
+    }
     if store.isEnabled(.orbit) {
       list.append(.init(title: "Orbit", symbol: "circle.hexagongrid", tool: .orbit,
         shortcut: OrbitController.shared.shortcut.label) { OrbitController.shared.show() })
+    }
+    if store.isEnabled(.appring) {
+      list.append(.init(title: "App Ring", symbol: "circle.dashed", tool: .appring,
+        shortcut: GlobalShortcut.appRing.key.label) { AppRing.shared.open() })
     }
     if store.isEnabled(.video) {
       list.append(.init(title: "Get Video", symbol: "arrow.down.circle", tool: .video) {
@@ -83,6 +92,17 @@ import Dictation
     if store.isEnabled(.dockshelf) {
       list.append(.init(title: "Dock Shelf", symbol: "dock.rectangle", tool: .dockshelf) {
         NotificationCenter.default.post(name: .openPage, object: SuitePage.dockshelf)
+      })
+    }
+    if store.isEnabled(.calendar) {
+      list.append(.init(title: "Calendar", symbol: "calendar", tool: .calendar) { CalendarController.shared.togglePanel() })
+      if CalendarController.shared.running {
+        list.append(.init(title: "New Event", symbol: "calendar.badge.plus", tool: .calendar) { CalendarController.shared.newEvent() })
+      }
+    }
+    if store.isEnabled(.battery) {
+      list.append(.init(title: "Battery", symbol: "battery.75percent", tool: .battery) {
+        BatteryController.shared.togglePanel()
       })
     }
     if store.isEnabled(.care) {

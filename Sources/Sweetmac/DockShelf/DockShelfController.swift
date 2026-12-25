@@ -178,7 +178,7 @@ private func isCovered(_ screen: NSScreen) -> Bool {
 /// The shelves never take focus, and macOS washes out glass in unfocused windows. The Dock's
 /// never does, so these answer AppKit's undocumented questions the same way. If a macOS update
 /// stops asking them, the shelves only go back to the paler glass.
-private final class DockPanel: NSPanel {
+final class DockPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
   @objc(_hasActiveAppearance) func hasActiveAppearanceForGlass() -> Bool { true }
@@ -260,6 +260,9 @@ private final class DockPanel: NSPanel {
       .store(in: &observers)
   }
 
+  /// The wallpaper's brightness under the pieces, when it was last looked at.
+  private var toned: (areas: [CGRect], at: Date, brightness: Double)?
+
   private func setActive(_ on: Bool) {
     timer?.invalidate()
     timer = nil
@@ -271,6 +274,7 @@ private final class DockPanel: NSPanel {
     closeDetail()
     DockSourcePanel.close()
     DockPeek.shared.stop()
+    DockPlayerController.shared.follow(nil)
     stopTracking()
     layout = []
     pointerMonitors.forEach(NSEvent.removeMonitor)
@@ -289,13 +293,19 @@ private final class DockPanel: NSPanel {
     store.movePlayer()
     store.swapSides()
     store.addStack()
+    store.standPlayerOnDock()
     DockPeek.shared.start()
     // The player is hidden until something plays, so it can't be the one to look.
     // Nor can the activities.
     listening = Task { [weak self] in
       var seconds = 0
       while !Task.isCancelled {
-        if self?.store.config.hasPlayer == true, seconds.isMultiple(of: 2) { DockMedia.shared.refresh() }
+        // Nobody can see the shelf.
+        if ScreenLock.shared.locked {
+          try? await Task.sleep(for: .seconds(1))
+          continue
+        }
+        if let config = self?.store.config, config.hasPlayer || config.showsDockPlayer, seconds.isMultiple(of: 2) { DockMedia.shared.refresh() }
         if seconds.isMultiple(of: 2) { DockHistory.shared.sample() }
         if self?.store.config.hasActivities == true { DockActivities.shared.refresh() }
         if let config = self?.store.config, config.hasStack {
@@ -346,13 +356,16 @@ private final class DockPanel: NSPanel {
       .sink { [weak self] _ in
         MainActor.assumeIsolated {
           self?.tracksDock = false
+          // Each Space can have its own wallpaper.
+          self?.toned = nil
           self?.place()
         }
       }
       .store(in: &layout)
     timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-      MainActor.assumeIsolated { self?.place() }
+      MainActor.assumeIsolated { if !ScreenLock.shared.locked { self?.place() } }
     }
+    timer?.tolerance = 0.1
     // Delivered after the change, so the new layout is in place.
     store.$config.dropFirst().receive(on: DispatchQueue.main)
       .sink { [weak self] _ in self?.place() }
@@ -551,14 +564,18 @@ private final class DockPanel: NSPanel {
     layoutPanels()
 
     // A revealed shelf is over someone's window, which is taken to be bright.
-    var brightest = hidden ? 0.8 : 0
-    for (side, shelf) in glassFrames where !hidden {
-      for section in pieces[side]?.sections ?? [] {
-        let area = CGRect(x: shelf.minX + section.x, y: shelf.minY, width: section.width, height: shelf.height)
-        brightest = max(brightest, Wallpaper.brightness(under: area, on: screen) ?? 0.5)
+    var areas: [CGRect] = []
+    for side in DockSide.allCases where !hidden {
+      guard let shelf = glassFrames[side] else { continue }
+      areas += (pieces[side]?.sections ?? []).map {
+        CGRect(x: shelf.minX + $0.x, y: shelf.minY, width: $0.width, height: shelf.height)
       }
     }
-    let next = DockTone.shade(brightness: brightest)
+    // Nothing announces a new wallpaper, so it is looked at again now and then.
+    if toned?.areas != areas || Date().timeIntervalSince(toned?.at ?? .distantPast) > 20 {
+      toned = (areas, Date(), hidden ? 0.8 : Wallpaper.brightest(under: areas, on: screen))
+    }
+    let next = DockTone.shade(brightness: toned?.brightness ?? 0.5)
     if next != shade {
       shade = next
       DockSide.allCases.forEach { layoutGlass($0, animated: false) }
@@ -610,6 +627,10 @@ private final class DockPanel: NSPanel {
       layoutGlass(side, animated: easing)
       if !panel.isVisible { panel.orderFrontRegardless() }
     }
+    DockPlayerController.shared.follow(
+      DockPlace(
+        screen: screen, span: atBottom ? span : nil, height: shelfHeight,
+        shown: hidden && tracksDock ? shown ?? 1 : 1, up: !hidden || revealed, shade: shade))
   }
 
   /// AppKit's clear glass is the closest to the Dock's own. A piece lies under each section, below

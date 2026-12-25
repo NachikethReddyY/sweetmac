@@ -44,14 +44,18 @@ struct NotchView: View {
   @ObservedObject var shelf: NotchShelf
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  /// Opening pours out with a little give; closing goes straight home.
-  private var spring: Animation? {
-    reduceMotion
-      ? nil : .spring(duration: controller.expanded ? 0.46 : 0.32, bounce: controller.expanded ? 0.22 : 0)
+  /// Opening pours out with a little give; closing goes straight home. A spring can turn round
+  /// halfway, so nothing has to finish first.
+  private func motion(_ face: IslandLayout.Face) -> Animation {
+    if reduceMotion { return .easeInOut(duration: 0.2) }
+    return switch face {
+    case .panel, .banner, .tucked: .spring(duration: 0.48, bounce: 0.2)
+    case .bare, .compact, .level: .spring(duration: 0.38, bounce: 0.06)
+    }
   }
 
   /// What is inside comes out of the camera housing with the shape, and is gone before it closes.
-  private var reveal: AnyTransition { emerge(scale: 0.6, rise: 0, delay: 0.05) }
+  private var reveal: AnyTransition { emerge(scale: 0.82, rise: 0, delay: 0.08) }
   /// The bar of pages drips out from under the panel.
   private var drip: AnyTransition { emerge(scale: 0.5, rise: 36, delay: 0.12) }
 
@@ -65,12 +69,44 @@ struct NotchView: View {
   }
 
   var body: some View {
+    let layout = controller.island
+    let news = layout.bead == nil ? nil : controller.flash
+    ZStack(alignment: .top) {
+      IslandDroplets(
+        layout: layout, item: controller.shownItem, news: news, items: controller.items, artwork: media.artwork,
+        perform: controller.perform, open: controller.openPage)
+      island(layout)
+      if let item = controller.shownItem, layout.showsItem {
+        let order = controller.stack.order
+        IslandItem(
+          layout: layout, item: item, artwork: media.artwork, count: order.count,
+          index: order.firstIndex(of: item.kind) ?? 0)
+      }
+      ZStack {
+        if let level = controller.openLevel { OpenIslandLevel(level: level, layout: layout).transition(.opacity) }
+      }
+      .animation(.easeOut(duration: 0.15), value: controller.openLevel == nil)
+    }
+    .foregroundStyle(.white)
+    .environment(\.colorScheme, .dark)
+    .environment(\.controlActiveState, .key)
+    .animation(motion(layout.face), value: layout)
+    .animation(motion(layout.face), value: controller.stack.shown)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .ignoresSafeArea()
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Notch")
+  }
+
+  /// The black shape that hangs from the top of the screen.
+  private func island(_ layout: IslandLayout) -> some View {
     let size = controller.size
     let open = controller.expanded
-    let banner = controller.banner
-    let shape = NotchShape(radius: open ? 38 : banner != nil ? 28 : 16, flare: open ? 20 : banner != nil ? 15 : 10)
+    let banner = layout.face == .banner ? controller.flash : nil
+    let shape = NotchShape(
+      radius: open ? 38 : banner != nil ? 28 : 16, flare: open ? 20 : banner != nil ? 15 : IslandLayout.flare)
     let scale = controller.arrangement.scale
-    VStack(spacing: 8) {
+    return VStack(spacing: 8) {
       HStack(alignment: .top, spacing: 8) {
       if open && controller.sides > 0 { side(left: true).transition(drip) }
       ZStack(alignment: .top) {
@@ -81,9 +117,11 @@ struct NotchView: View {
             .frame(width: size.width, height: size.height, alignment: .top)
             .transition(reveal)
         } else if let banner {
-          AgentBanner(session: banner).padding(.top, controller.metrics.height)
-        } else {
-          closed.padding(.horizontal, 6).frame(height: controller.metrics.height)
+          IslandBanner(flash: banner).frame(width: size.width).padding(.top, controller.metrics.height)
+            .id(banner.source).transition(reveal)
+        } else if case .level(let level) = controller.flash, layout.face == .level {
+          self.level(level).padding(.horizontal, 6).frame(width: size.width, height: controller.metrics.height)
+            .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
         }
       }
       .frame(width: size.width, height: size.height, alignment: .top)
@@ -91,17 +129,25 @@ struct NotchView: View {
       .background {
         NotchGlass(
           shape: shape, open: open || banner != nil, top: controller.metrics.height,
-          glassy: controller.arrangement.glass, glassClosed: controller.arrangement.glassClosed)
+          glassy: banner == nil && controller.arrangement.glass,
+          glassClosed: banner == nil && controller.arrangement.glassClosed)
       }
       .contentShape(shape)
-      .onTapGesture { controller.setExpanded(true) }
+      .onTapGesture { if banner == nil { controller.setExpanded(true) } else { controller.openPage() } }
+      .id(reduceMotion ? layout.stage : 0).transition(.opacity)
+      // The ripple as a droplet lands.
+      .keyframeAnimator(initialValue: CGFloat(0), trigger: reduceMotion ? 0 : controller.merges) { view, ripple in
+        view.scaleEffect(x: 1 + ripple, y: 1 + ripple * 1.6, anchor: .top)
+      } keyframes: { _ in
+        CubicKeyframe(0.03, duration: 0.09)
+        SpringKeyframe(0, duration: 0.5, spring: .init(duration: 0.32, bounce: 0.5))
+      }
       if open && controller.sides > 0 { side(left: false).transition(drip) }
       }
       if open { tabs.transition(drip) }
     }
     // The gap above the bar still counts as being on the notch.
     .contentShape(Rectangle())
-    .onHover { controller.hovering($0) }
     .onDrop(of: DockDrop.types, isTargeted: Binding(get: { controller.dropping }, set: { controller.drop($0) })) {
       providers in
       Task {
@@ -113,15 +159,6 @@ struct NotchView: View {
       }
       return true
     }
-    .foregroundStyle(.white)
-    .environment(\.colorScheme, .dark)
-    .environment(\.controlActiveState, .key)
-    .animation(spring, value: size)
-    .animation(spring, value: controller.expanded)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    .ignoresSafeArea()
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel("Notch")
   }
 
   @ViewBuilder private var page: some View {
@@ -129,7 +166,8 @@ struct NotchView: View {
     case .nook: NookPage(controller: controller, shelf: shelf)
     case .music: MusicPage()
     case .flow: FlowPage(controller: controller)
-    case .calendar: CalendarPage(controller: controller)
+    case .calendar: NotchCalendarPage(notch: controller)
+    case .stats: StatsPage(stats: controller.stats)
     case .tray: TrayPage(controller: controller, shelf: shelf)
     case .prompter: PrompterPage(controller: controller, shelf: shelf)
     case .agents: AgentsView(monitor: agents, picked: $controller.agentPicked)
@@ -178,65 +216,14 @@ struct NotchView: View {
     .fixedSize()
   }
 
-  /// The two sides of the camera housing.
-  private var closed: some View {
+  /// A level on the two sides of the camera housing.
+  private func level(_ level: SoundOrLight) -> some View {
     HStack(spacing: 0) {
-      leading.frame(maxWidth: .infinity)
+      LevelSymbol(level: level).frame(maxWidth: .infinity)
       Color.clear.frame(width: controller.metrics.width)
-      trailing.frame(maxWidth: .infinity)
+      LevelBar(level: level, width: 56, height: 5).frame(maxWidth: .infinity)
     }
     .font(.system(size: 12, weight: .semibold)).lineLimit(1)
-  }
-
-  @ViewBuilder private var leading: some View {
-    switch controller.flash {
-    case .volume(let level, let muted):
-      Image(systemName: muted || level == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill", variableValue: Double(level))
-    case .power(let state):
-      Text(state.pluggedIn ? "Charging" : state.percent <= 20 ? "Low Battery" : "On Battery")
-        .foregroundStyle(!state.pluggedIn && state.percent <= 20 ? .red : .white)
-    default:
-      if let agent = agents.working.first {
-        AgentLogo(mark: AgentStyle.mark(agent.kind), side: 17)
-          .foregroundStyle(AgentStyle.tint(agent.kind))
-          .accessibilityLabel("\(agent.kind.rawValue) is working")
-      } else if media.track?.playing == true {
-        Group {
-          if let image = media.artwork {
-            Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-          } else {
-            Image(systemName: "music.note")
-          }
-        }.frame(width: 22, height: 22).clipShape(RoundedRectangle(cornerRadius: 5))
-      } else if controller.timerText != nil {
-        Image(systemName: "timer").foregroundStyle(NotchStyle.orange)
-      }
-    }
-  }
-
-  @ViewBuilder private var trailing: some View {
-    switch controller.flash {
-    case .volume(let level, let muted):
-      Capsule().fill(.white.opacity(0.22)).frame(width: 56, height: 5)
-        .overlay(alignment: .leading) {
-          Capsule().frame(width: 56 * CGFloat(muted ? 0 : level))
-        }
-        .accessibilityElement().accessibilityLabel("Volume").accessibilityValue("\(Int(level * 100)) percent")
-    case .power(let state):
-      HStack(spacing: 4) {
-        Text("\(state.percent)%").monospacedDigit()
-        Image(systemName: state.pluggedIn ? "battery.100percent.bolt" : "battery.25percent")
-          .foregroundStyle(state.pluggedIn ? .green : state.percent <= 20 ? .red : .white)
-      }
-    default:
-      if let timer = controller.timerText {
-        Text(timer).monospacedDigit().foregroundStyle(NotchStyle.orange)
-      } else if !agents.working.isEmpty {
-        ProgressView().controlSize(.mini)
-      } else if media.track?.playing == true {
-        SoundBars().scaleEffect(0.85)
-      }
-    }
   }
 }
 
@@ -263,7 +250,7 @@ private struct NotchGlass: View {
               .init(color: .black.opacity(0.94), location: min(edge + 0.3, 1)),
               .init(color: .black.opacity(0.84), location: 1),
             ], startPoint: .top, endPoint: .bottom)
-        ).opacity(open ? 1 : 0)
+        ).opacity(open || !glassClosed ? 1 : 0)
         shape.fill(.black).opacity(lit ? 0 : 1)
       }
     }
@@ -307,26 +294,6 @@ private struct Emerge: ViewModifier {
   }
 }
 
-/// Drops down when an agent finishes.
-private struct AgentBanner: View {
-  let session: AgentSession
-
-  var body: some View {
-    HStack(spacing: 12) {
-      AgentLogo(mark: AgentStyle.mark(session.kind), side: 20)
-        .frame(width: 34, height: 34)
-        .background(AgentStyle.tint(session.kind), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-      VStack(alignment: .leading, spacing: 1) {
-        Text("\(session.kind.rawValue) finished").font(.system(size: 13, weight: .bold))
-        Text(session.name).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-      }
-      Spacer()
-      Image(systemName: "checkmark.circle").font(.system(size: 24, weight: .semibold)).foregroundStyle(.green)
-    }
-    .padding(.horizontal, 28).frame(height: 56)
-  }
-}
-
 struct NotchSettings: View {
   @ObservedObject var controller: NotchController
 
@@ -351,22 +318,25 @@ struct NotchSettings: View {
   private var behavior: some View {
     Form {
       Section {
-        Toggle("Show volume changes", isOn: $controller.showVolume)
-        Toggle("Take over the volume keys", isOn: $controller.replaceVolume)
-        if controller.replaceVolume && !controller.replacingVolume {
-          Text("Allow Sweetmac under Accessibility, then turn this off and on.").foregroundStyle(.red)
+        Toggle("Show volume and brightness changes", isOn: $controller.showVolume)
+        Toggle("Replace the macOS volume and brightness pop-ups", isOn: $controller.replaceVolume)
+          .disabled(!controller.showVolume)
+        if controller.showVolume && controller.replaceVolume && Permission.accessibility.status != .allowed {
+          LabeledContent {
+            Button("Allow…") { Permission.accessibility.request {} }
+          } label: {
+            Text("Allow Sweetmac under Accessibility to replace the pop-ups. Nothing else to turn on.")
+              .foregroundStyle(.red)
+          }
         }
         Toggle("Show charging and low battery", isOn: $controller.showPower)
       } header: {
         Text("Alerts")
       } footer: {
-        Text("Taking over the volume keys hides the macOS volume pop-up.")
+        Text("Shown in the notch, or on glass under the menu bar of a screen without one. Brightness shows only while Sweetmac replaces the pop-ups. Keys that can’t change a display or speaker are left to macOS.")
       }
       Section {
-        Toggle(
-          "Show your calendar",
-          isOn: Binding(get: { controller.showCalendar }, set: { controller.setCalendar($0) }))
-        if let problem = controller.calendarProblem { Text(problem).foregroundStyle(.red) }
+        CalendarToggle(place: .notch)
       } header: {
         Text("Calendar")
       }

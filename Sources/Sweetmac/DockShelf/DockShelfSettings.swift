@@ -12,7 +12,7 @@ struct DockShelfSettings: View {
         Section {
           ForEach(store.config[side]) { widget in DockWidgetRow(store: store, side: side, widget: widget) }
           Menu("Add Widget") {
-            ForEach(DockWidgetKind.allCases) { kind in
+            ForEach(DockWidgetKind.offered) { kind in
               Button(kind.title, systemImage: kind.symbol) {
                 store.config[side].append(DockWidget(kind: kind))
               }
@@ -22,6 +22,7 @@ struct DockShelfSettings: View {
           Text(side == .left ? "Left of the Dock" : "Right of the Dock")
         }
       }
+      PlayerSettings(store: store)
       if store.config.hasStack { StackSettings(store: store) }
       if store.config.hasDesktops { DesktopSettings() }
       Section {

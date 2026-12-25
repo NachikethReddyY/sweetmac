@@ -22,6 +22,7 @@ cp "$tool" "$app/Contents/Resources/"
 swift build -c release --product Sweetmac \
   -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 \
   -Xlinker "$(xcrun --sdk macosx --show-sdk-version)"
+swift build -c release --product FolderPeekPreview
 cp .build/release/Sweetmac "$app/Contents/MacOS/Sweetmac"
 # llama.cpp, which runs Dictation's cleanup model, is a dynamic framework and travels inside the app.
 mkdir -p "$app/Contents/Frameworks"
@@ -58,6 +59,7 @@ if [[ "${1:-}" == "--install" ]]; then
     [[ -n "$identity" ]] || { echo "No Apple Development certificate found" >&2; exit 1; }
 fi
 codesign --force --sign "$identity" "$app/Contents/Frameworks/llama.framework"
+Sources/FolderPeekPreview/embed.sh .build/release/FolderPeekPreview "$app" "$identity"
 codesign --force --sign "$identity" "$app"
 echo "Built $app"
 if [[ "${1:-}" == "--site" ]]; then

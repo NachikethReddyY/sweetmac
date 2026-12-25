@@ -154,36 +154,6 @@ final class BorrowedTests: XCTestCase {
     XCTAssertTrue(AppShortcuts(defaults: defaults).apps.isEmpty)
   }
 
-  // MARK: Meetings
-
-  func testTheNextMeetingIsPickedAndNamed() {
-    let now = Date()
-    func event(_ title: String, _ minutes: Double) -> NotchEvent {
-      NotchEvent(id: title, title: title, start: now.addingTimeInterval(minutes * 60))
-    }
-    func next(_ events: NotchEvent...) -> String? { MeetingCountdown.next(events, lead: 1800, now: now)?.title }
-    XCTAssertNil(next(event("Later", 45)))
-    XCTAssertNil(next(event("Over", -20)))
-    XCTAssertEqual(next(event("Second", 25), event("First", 12)), "First")
-    XCTAssertEqual(next(event("Started", -2), event("Later", 20)), "Started")
-    XCTAssertEqual(next(event("Started", -2), event("Next", 3)), "Next")
-    XCTAssertEqual(MeetingCountdown.title(event("Standup", 11.5), now: now), "Standup in 12 min")
-    XCTAssertEqual(MeetingCountdown.title(event("Standup", -1), now: now), "Standup now")
-    XCTAssertEqual(MeetingCountdown.title(event("Quarterly planning review", 5), now: now), "Quarterly planning… in 5 min")
-  }
-
-  func testTheMenuBarShowsWhatMattersMost() {
-    func shown(_ focus: String?, _ reminder: String?, _ meeting: String?, _ urgent: Bool = false) -> String? {
-      MeetingCountdown.menu(focus: focus, reminder: reminder, meeting: meeting, urgent: urgent).text
-    }
-    XCTAssertNil(shown(nil, nil, nil))
-    XCTAssertEqual(shown("F", "R", "M"), "F")
-    XCTAssertEqual(shown(nil, "R", "M"), "R")
-    XCTAssertEqual(shown(nil, nil, "M"), "M")
-    XCTAssertEqual(shown("F", "R", "M", true), "M")
-    XCTAssertEqual(shown("F", nil, nil, true), "F")
-  }
-
   /// `TOGETHER_SHOTS=folder swift test --filter testDrawBorrowed`
   @MainActor func testDrawBorrowed() throws {
     guard let folder = ProcessInfo.processInfo.environment["TOGETHER_SHOTS"] else {
@@ -214,7 +184,6 @@ final class BorrowedTests: XCTestCase {
     watched.setEnabled(true)
     try draw(WatchedFoldersView(watched: watched).padding(28), CGSize(width: 640, height: 200), "watched")
     try draw(WindowSettings(), CGSize(width: 640, height: 1000), "windows")
-    try draw(Form { MeetingSettings() }.formStyle(.grouped), CGSize(width: 640, height: 130), "meeting-settings")
     let apps = AppShortcuts(defaults: defaults)
     apps.add(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))
     apps.add(URL(fileURLWithPath: "/System/Applications/Notes.app"))
@@ -222,10 +191,5 @@ final class BorrowedTests: XCTestCase {
     try draw(
       Form { FindSettings(); AppShortcutSettings(shortcuts: apps) }.formStyle(.grouped), CGSize(width: 640, height: 520),
       "app-settings")
-    let event = NotchEvent(
-      id: "1", title: "Design review", start: Date().addingTimeInterval(720), link: URL(string: "https://meet.google.com/abc"))
-    try draw(MeetingRow(event: event, title: "", close: {}).padding(12), CGSize(width: 300, height: 60), "meeting-row")
-    let pill = Brand.menuPill(time: "Design review in 12 min")
-    try draw(Image(nsImage: pill).padding(10), CGSize(width: 260, height: 44), "meeting-pill")
   }
 }

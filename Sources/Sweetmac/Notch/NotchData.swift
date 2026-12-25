@@ -5,8 +5,8 @@ import UniformTypeIdentifiers
 
 /// The pages of the open notch, in the order of the bar beneath it.
 enum NotchTab: String, CaseIterable {
-  case nook = "Nook", music = "Music", flow = "Flow", calendar = "Calendar", tray = "Tray", prompter = "Prompter", agents = "Agents",
-    plugins = "Plugins"
+  case nook = "Nook", music = "Music", flow = "Flow", calendar = "Calendar", stats = "Stats", tray = "Tray", prompter = "Prompter",
+    agents = "Agents", plugins = "Plugins"
 
   var symbol: String {
     switch self {
@@ -14,6 +14,7 @@ enum NotchTab: String, CaseIterable {
     case .music: "play.fill"
     case .flow: "timer"
     case .calendar: "calendar"
+    case .stats: "gauge.with.dots.needle.50percent"
     case .tray: "tray.fill"
     case .prompter: "text.alignleft"
     case .agents: "sparkles"
@@ -30,9 +31,10 @@ enum NotchTab: String, CaseIterable {
   var body: CGSize {
     switch self {
     case .nook: CGSize(width: 780, height: 146)
-    case .music: CGSize(width: 420, height: 118)
+    case .music: CGSize(width: 420, height: 140)
     case .flow: CGSize(width: 560, height: 104)
     case .calendar: CGSize(width: 600, height: Self.calendarHeight())
+    case .stats: CGSize(width: 700, height: 146)
     case .tray: CGSize(width: 480, height: 122)
     case .prompter: CGSize(width: 600, height: 232)
     case .agents: CGSize(width: 600, height: 150)

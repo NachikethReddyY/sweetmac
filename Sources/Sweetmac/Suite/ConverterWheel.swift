@@ -6,6 +6,10 @@ struct DragGestureTracker {
   /// How far the pointer travels before turning counts, and how many turns make a shake.
   var distance: CGFloat = 26
   var needed = 2
+  /// The longest a turn may take on average, in seconds.
+  var pace = 0.29
+  /// A gesture can start between its two extremes. Nil uses the full turn distance.
+  var startDistance: CGFloat?
   private var extreme: CGFloat?
   private var direction = 0
   private var turns: [TimeInterval] = []
@@ -20,11 +24,12 @@ struct DragGestureTracker {
       extreme = x
       return false
     }
-    guard abs(delta) >= distance else { return false }
+    let threshold = direction == 0 ? (startDistance ?? distance) : distance
+    guard abs(delta) >= threshold else { return false }
     if direction != 0 { turns.append(time) }
     direction = delta > 0 ? 1 : -1
     extreme = x
-    turns.removeAll { time - $0 > 0.29 * Double(needed) }
+    turns.removeAll { time - $0 > pace * Double(needed) }
     return turns.count >= needed
   }
 }

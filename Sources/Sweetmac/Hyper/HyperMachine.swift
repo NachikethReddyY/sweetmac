@@ -94,6 +94,9 @@ struct HyperMachine {
 
   mutating func release() { held = false }
 
+  /// Another feature took a key pressed with it, so letting go isn't a tap.
+  mutating func markUsed() { used = true }
+
   mutating func handle(_ type: CGEventType, key: Int64, time: TimeInterval) -> Outcome {
     if key == Self.keyCode, type == .keyDown || type == .keyUp {
       if type == .keyDown {

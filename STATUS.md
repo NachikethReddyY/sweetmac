@@ -22,6 +22,20 @@ Full test run: 310 XCTests (20 skipped, 0 failures), 142 Swift Testing tests pas
 | Notch shorter Music, Calendar, Agents panels | Yes | Render | In the live app |
 | Notch Flow page and focus sounds | Yes | Render | Sounds, coffee break |
 | Notch widgets and layout editor | Yes | Render | Mirror, Shortcuts, drag to reorder |
+| **New:** Notch Stats page | Yes | 5 tests and offscreen normal, compact, and first-sample previews | Live hardware readings and menu bar behavior |
+| **New:** Volume and brightness HUD | Yes | 32 combined HUD and Island tests, including offscreen notch and fallback pill previews | Live media keys, hardware controls, and Liquid Glass on an external display |
+| **New:** Automatic scrolling screenshots | Yes | 29 isolated tests, 14 integrated smoke tests, and offscreen light and dark controls | Automatic and manual capture in real apps |
+| **New:** Focus blur with cursor shake | Yes | 23 Backdrop tests, shared shake regression, and offscreen light and dark previews | Window stacking and blur on the live desktop |
+| **New:** Finder Quick Look for folders and archives | Yes | 19 functional tests, offscreen light and dark previews, release extension build, and strict verification of a signed sample bundle | Finder extension registration and previews in Finder |
+| **New:** Calendar in the menu bar, notch and Dock Shelf | Yes | 24 tests with sample events and offscreen light and dark previews | Calendar permissions, live popup placement, and Liquid Glass |
+| **New:** Dynamic Island activity stack, hover and notices | Yes | 28 tests, including offscreen hover, banner and droplet animations | Live menu bar interaction |
+| **New:** Native window switcher redesign | Yes | 15 tests and inspected offscreen light and dark previews | Shortcut timing, window actions, and Liquid Glass in use |
+| **New:** App Ring around the pointer | Yes | 14 tests, including App Keys shortcut coexistence, and offscreen light and dark previews | Global shortcuts, pointer input, app activation, and Liquid Glass in use |
+| **New:** App Keys with Right Option default | Yes | 37 App Keys tests, 13 App Ring tests, and offscreen light and dark settings previews | Global keyboard input, app activation, and desktop switching |
+| **New:** Dock player, notch controls, and full-screen lyrics | Yes | 19 tests and offscreen renders of output selection and lyrics | Live playback, AirPlay routing, and Liquid Glass. Queue shows Apple Music playlist order, and full-screen lyrics require an unlocked session. |
+| **New:** Battery panel and alerts | Yes | 17 synthetic tests, including offscreen light and dark previews | Live hardware readings and System Settings handoff. Charge control is handled by macOS. |
+| **New:** Animated agent mascots in the notch | Yes | 5 tests and offscreen working and completion previews with synthetic sessions | Live menu bar animation |
+| **New:** Per-window Work and Personal desktops | Yes | 33 tests covering persisted assignments, recovery, and legacy settings | Live Accessibility moves and macOS Spaces interaction |
 | Notch side buttons | Yes | Right side live | Left side (missing from the render), clicking them |
 | Studio: plugin library | Yes | Tests | Plugins page in the live app |
 | Studio: build with Claude Code, Codex, OpenCode | Yes | Claude run live; folder limit held | Codex and OpenCode runs |
@@ -50,5 +64,5 @@ Full test run: 310 XCTests (20 skipped, 0 failures), 142 Swift Testing tests pas
 - OpenCode has no real sandbox.
 - Sky High only looks and answers, and only with Claude Code. Clicking, voice, on-screen hints and other agents are not built.
 - Keep Awake triggers for Wi-Fi and downloads are not built.
-- Not built: Raycast extensions, playing copied videos in the clipboard, per-app volume, Quick Look for folders and ZIPs, searching inside ZIPs, default apps manager, AI upscaling.
+- Not built: Raycast extensions, playing copied videos in the clipboard, per-app volume, searching inside ZIPs, default apps manager, AI upscaling.
 - Not built: notch lyrics, voice-following prompter, WEBP, Reminders sync, Allow/Deny for Claude Code in the notch.

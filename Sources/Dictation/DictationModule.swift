@@ -67,6 +67,17 @@ public final class Dictation {
         }.value
     }
 
+    /// Codes of the keys that start dictation. Empty while dictation is off.
+    public var heldKeys: [UInt16] {
+        guard running else { return [] }
+        return controller.settings.value.enabledTriggers.compactMap {
+            switch $0.input {
+            case .modifier(let key): key.keyCode
+            case .key(let code): code
+            }
+        }
+    }
+
     public func setRunning(_ on: Bool) {
         guard on != running else { return }
         running = on

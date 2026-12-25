@@ -92,16 +92,24 @@ import SwiftUI
     lastKey = nil
   }
 
+  /// App Keys took a key pressed with it.
+  func markUsed() { engine.markUsed() }
+
   /// Gives the key back when Sweetmac quits.
   func terminate() { if status != .off { disable() } }
 
+  private var looked = Date.distantPast
+
   private func refresh() {
-    let apps = NSWorkspace.shared.runningApplications
-    let known = ["com.knollsoft.Hyperkey", "com.knollsoft.Superkey", "org.pqrs.Karabiner"]
-    let other = apps.first { app in
-      known.contains { app.bundleIdentifier?.hasPrefix($0) == true }
-    }?.localizedName
-    if rival != other { rival = other }
+    // Asking about every app is slow, so not each time.
+    if Date().timeIntervalSince(looked) > 20 {
+      looked = Date()
+      let known = ["com.knollsoft.Hyperkey", "com.knollsoft.Superkey", "org.pqrs.Karabiner"]
+      let other = NSWorkspace.shared.runningApplications.first { app in
+        known.contains { app.bundleIdentifier?.hasPrefix($0) == true }
+      }?.localizedName
+      if rival != other { rival = other }
+    }
     if AXIsProcessTrusted(), engine.start() {
       guard status != .active else { return }
       status = .active

@@ -273,6 +273,9 @@ private struct FocusSettings: View {
           Divider()
           ForEach(Ambient.Kind.allCases, id: \.self) { Text($0.rawValue).tag(Ambient.Kind?.some($0)) }
         }
+        if UtilityStore.shared.isEnabled(.backdrop) {
+          Toggle("Soften the background with Backdrop", isOn: $controller.backdrop)
+        }
         Toggle("Quieter alerts", isOn: $controller.quiet)
       } header: {
         Text("While focusing")

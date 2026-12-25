@@ -92,9 +92,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case DesktopShortcuts.ids:
           let id = key.id
           MainActor.assumeIsolated { DesktopShortcuts.shared.handle(id) }
+        case BackdropController.ids:
+          let id = key.id
+          MainActor.assumeIsolated { BackdropController.shared.handle(id) }
         case 1: delegate.toggle()
         case GlobalShortcut.findID: MainActor.assumeIsolated { delegate.find.toggle() }
         case GlobalShortcut.skyHighID: MainActor.assumeIsolated { SkyHigh.shared.toggle() }
+        case GlobalShortcut.appRingID: MainActor.assumeIsolated { AppRing.shared.toggle() }
         case 2: MainActor.assumeIsolated { delegate.toggleNotes() }
         case RemindersController.hotKeyID:
           MainActor.assumeIsolated { RemindersController.shared.toggleWidget() }
@@ -142,26 +146,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     RemindersController.shared.openPage = { [weak self] in self?.suite.open(.reminders) }
     RemindersController.shared.observe()
     RemindersController.shared.closeMenu = { [weak self] in self?.menuPanel.close() }
+    BackdropController.shared.observe()
     FocusController.shared.observe()
     NotchController.shared.observe()
     FloatController.shared.observe()
     OrbitController.shared.observe()
+    AppRing.shared.observe()
     VideoController.shared.observe()
     WindowController.shared.observe()
     DictationShortcuts.shared.observe()
     WatchedFolders.shared.observe()
-    MeetingCountdown.shared.observe()
+    CalendarController.shared.observe()
     KeySounds.shared.observe()
     SkyHigh.shared.observe()
+    AppKeys.shared.find = { [weak self] in self?.find.open() }
+    AppKeys.shared.observe()
+    BatteryController.shared.observe()
     HiddenIcons.shared.observe(own: status)
-    // A running focus session takes the menu bar, then the next reminder, then the next event. An
-    // event about to start goes ahead of both.
-    menuObserver = FocusController.shared.$menuTitle
-      .combineLatest(
-        RemindersController.shared.$menuTitle, MeetingCountdown.shared.$title, MeetingCountdown.shared.$isUrgent
-      )
-      .sink { [weak self] focus, reminder, meeting, urgent in
-        let shown = MeetingCountdown.menu(focus: focus, reminder: reminder, meeting: meeting, urgent: urgent)
+    // A running focus session takes the menu bar, then the next reminder. Events have their own item.
+    menuObserver = FocusController.shared.$menuTitle.combineLatest(RemindersController.shared.$menuTitle)
+      .sink { [weak self] focus, reminder in
+        let shown = Brand.menu(focus: focus, reminder: reminder)
         self?.status.button?.image = Brand.menuPill(time: shown.text, label: shown.label, focusing: shown.focusing)
       }
     CaptureShelf.shared.pastesOnReturn = { [history] in history.pasteOnReturn }
@@ -322,6 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   }
 
   @MainActor func applicationWillTerminate(_ notification: Notification) {
+    DesktopController.shared.stop(quitting: true)
     NotesController.shared.terminate()
     ShotOptimizer.shared.clean()
     HyperController.shared.terminate()

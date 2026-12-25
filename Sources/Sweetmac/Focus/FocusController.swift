@@ -50,6 +50,13 @@ enum FocusStyle {
       updateCompanions()
     }
   }
+  /// Softens everything behind the front window, when Backdrop is on.
+  @Published var backdrop: Bool {
+    didSet {
+      defaults.set(backdrop, forKey: "focusBackdrop")
+      updateCompanions()
+    }
+  }
   @Published var quiet: Bool { didSet { defaults.set(quiet, forKey: "focusQuiet") } }
   @Published var ambience: Ambient.Kind? {
     didSet {
@@ -59,6 +66,7 @@ enum FocusStyle {
   }
   /// The sound this session started, so one chosen by hand is left alone.
   private var started: Ambient.Kind?
+  private var softening = false
   @Published private(set) var blockedApps: [String]
   @Published private(set) var blockedSites: [String]
   @Published private(set) var browserRefused = false
@@ -88,6 +96,7 @@ enum FocusStyle {
     sound = defaults.string(forKey: "focusSound") ?? "Glass"
     guardOn = defaults.bool(forKey: "focusGuard")
     keepAwake = defaults.bool(forKey: "focusKeepAwake")
+    backdrop = defaults.bool(forKey: "focusBackdrop")
     quiet = defaults.bool(forKey: "focusQuiet")
     ambience = defaults.string(forKey: "focusAmbience").flatMap(Ambient.Kind.init)
     blockedApps = defaults.stringArray(forKey: "focusBlockedApps") ?? []
@@ -166,6 +175,11 @@ enum FocusStyle {
 
   private func updateCompanions() {
     KeepAwake.shared.hold(.focus, focusing && keepAwake)
+    let softens = focusing && backdrop
+    if softens != softening {
+      softening = softens
+      BackdropController.shared.hold(softens)
+    }
     let wanted = focusing ? ambience : nil
     guard wanted != started else { return }
     if let started, Ambient.shared.playing == started { Ambient.shared.stop() }

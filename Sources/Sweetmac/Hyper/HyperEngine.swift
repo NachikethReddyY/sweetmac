@@ -79,6 +79,8 @@ final class HyperEngine: @unchecked Sendable {
     }
   }
 
+  func markUsed() { lock.withLock { machine.markUsed() } }
+
   func release() {
     let wasHeld = lock.withLock {
       defer { machine.release() }

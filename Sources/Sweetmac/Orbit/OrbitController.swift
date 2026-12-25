@@ -172,6 +172,8 @@ enum OrbitGeometry {
       shaken = false
     }
     // Selecting text or drawing also wiggles the pointer, so a press counts only with files.
+    // A shake with Backdrop's own key held is meant for Backdrop.
+    if !pressed, BackdropController.shared.takesShake { return tracker = sensitivity.tracker }
     guard dragging || (shake == .always && !pressed), !shaken, panel == nil, !(dragging && converterWants()) else {
       if pressed && !dragging { tracker = sensitivity.tracker }
       return

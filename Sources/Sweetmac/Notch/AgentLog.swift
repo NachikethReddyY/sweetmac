@@ -24,6 +24,10 @@ struct AgentSession: Equatable, Identifiable {
   var message = ""
   var state = State.idle
   var updated = Date.distantPast
+  /// When it was last asked for something. The part of the log that is read may start after that,
+  /// and then this is as far back as it goes.
+  var began: Date?
+  var beganBefore = false
 
   var name: String { title.isEmpty ? (folder.isEmpty ? kind.rawValue : folder) : title }
 }
@@ -47,6 +51,10 @@ enum AgentLog {
     var spoke = false
     for line in lines {
       guard let record = object(line), record["isSidechain"] as? Bool != true else { continue }
+      if session.began == nil, let time = date(record["timestamp"]) {
+        session.began = time
+        session.beganBefore = !(record["parentUuid"] is NSNull)
+      }
       if let cwd = record["cwd"] as? String { session.folder = URL(fileURLWithPath: cwd).lastPathComponent }
       switch record["type"] as? String {
       case "custom-title": custom = record["customTitle"] as? String ?? custom
@@ -83,6 +91,10 @@ enum AgentLog {
           turn = .over
           pending = []
         } else {
+          if turn == .over, let time = date(record["timestamp"]) {
+            session.began = time
+            session.beganBefore = false
+          }
           turn = pending.isEmpty ? .asked : .tool
         }
       default: break
@@ -101,6 +113,10 @@ enum AgentLog {
     for line in lines {
       guard let record = object(line), let payload = record["payload"] as? [String: Any] else { continue }
       let type = payload["type"] as? String
+      if type == "task_started" || session.began == nil, let time = date(record["timestamp"]) {
+        session.began = time
+        session.beganBefore = type != "task_started"
+      }
       if record["type"] as? String == "turn_context", let cwd = payload["cwd"] as? String {
         session.folder = URL(fileURLWithPath: cwd).lastPathComponent
       }

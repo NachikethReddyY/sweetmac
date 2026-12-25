@@ -72,7 +72,12 @@ import Carbon.HIToolbox
     switch id {
     case 20..<26 where all.indices.contains(Int(id) - 20): desktops.go(to: all[Int(id) - 20].id)
     case 30..<36 where all.indices.contains(Int(id) - 30):
-      if let app = desktops.frontApp { desktops.move(app, to: all[Int(id) - 30].id) }
+      if let app = desktops.frontApp {
+        desktops.move(app, to: all[Int(id) - 30].id)
+      } else {
+        // Sweetmac's own window, which moves by itself.
+        desktops.moveWindow(to: all[Int(id) - 30].id)
+      }
     case 40: desktops.back()
     case 41: tiler.toggle()
     case 50: tiler.focus(-1)

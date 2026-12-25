@@ -57,7 +57,11 @@ enum WindowGrab: String, CaseIterable, Identifiable {
   static let shared = WindowController()
 
   private let defaults: UserDefaults
-  @Published var trigger: WindowTrigger { didSet { defaults.set(trigger.rawValue, forKey: "windowTrigger") } }
+  @Published var trigger: WindowTrigger {
+    didSet { if !yielding { defaults.set(trigger.rawValue, forKey: "windowTrigger") } }
+  }
+  /// While the key is being moved out of the way, which isn't anybody's choice to remember.
+  private var yielding = false
   @Published var gap: Int { didSet { defaults.set(gap, forKey: "windowGap") } }
   @Published var showDial: Bool { didSet { defaults.set(showDial, forKey: "windowDial") } }
   @Published var showPreview: Bool { didSet { defaults.set(showPreview, forKey: "windowPreview") } }
@@ -141,6 +145,15 @@ enum WindowGrab: String, CaseIterable, Identifiable {
     if !working { removeTap() }
     if needsAccess == working { needsAccess = !working }
     if working { startPointer() } else { stopPointer() }
+  }
+
+  /// Moves the dial off keys another feature uses, or back once they are free. A key somebody picked stays.
+  func makeWay(for taken: Set<Int64>) {
+    guard defaults.string(forKey: "windowTrigger") == nil, let free = WindowTrigger.free(besides: taken), free != trigger
+    else { return }
+    yielding = true
+    trigger = free
+    yielding = false
   }
 
   func requestAccess() {

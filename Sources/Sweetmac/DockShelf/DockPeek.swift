@@ -286,13 +286,7 @@ import SwiftUI
           ?? spare.firstIndex(where: sized) ?? spare.firstIndex(where: { $0.title == entry.title })
         else { continue }
         let window = spare.remove(at: at)
-        let setup = SCStreamConfiguration()
-        let scale = min(600 / max(1, window.frame.width), 320 / max(1, window.frame.height))
-        setup.width = max(1, Int(window.frame.width * scale))
-        setup.height = max(1, Int(window.frame.height * scale))
-        setup.showsCursor = false
-        let image = try? await SCScreenshotManager.captureImage(
-          contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: setup)
+        let image = await Switcher.picture(of: window, within: CGSize(width: 640, height: 320))
         if windows.indices.contains(index) { windows[index].image = image }
       }
     }
@@ -306,6 +300,7 @@ import SwiftUI
       if let url = app.bundleURL { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
       return
     }
+    DesktopController.shared.choose(window)
     AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
     AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
     AXUIElementSetAttributeValue(
@@ -349,12 +344,12 @@ private struct WindowPeek: View {
 
   private static let tall: CGFloat = 150
 
-  private func width(_ entry: PeekModel.Entry) -> CGFloat {
-    min(max(Self.tall * entry.frame.width / max(entry.frame.height, 1), 170), 300)
+  private func size(_ entry: PeekModel.Entry) -> CGSize {
+    SwitcherLayout.card(entry.frame.width / max(entry.frame.height, 1), style: .thumbnails, tile: Self.tall)
   }
 
   var body: some View {
-    let total = model.windows.map { width($0) + 16 }.reduce(0, +) + 8 * CGFloat(max(model.windows.count - 1, 0))
+    let total = model.windows.map { size($0).width }.reduce(0, +) + 4 * CGFloat(max(model.windows.count - 1, 0))
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 7) {
         if let icon = model.app.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
@@ -369,62 +364,36 @@ private struct WindowPeek: View {
           .accessibilityLabel("Quit")
       }.padding(.horizontal, 8)
       ScrollView(.horizontal, showsIndicators: false) {
-        HStack(alignment: .top, spacing: 8) { ForEach(model.windows) { card($0) } }
+        HStack(spacing: 4) { ForEach(model.windows) { card($0) } }
       }
     }
     .padding(10)
     .frame(width: min(total, 1100) + 20)
     .fixedSize(horizontal: false, vertical: true)
-    .widgetGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    .windowGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
   }
 
   private func card(_ entry: PeekModel.Entry) -> some View {
-    let hovered = over == entry.id
-    let width = width(entry)
-    return VStack(spacing: 6) {
-      ZStack {
-        if let image = entry.image {
-          Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
-        } else if let icon = model.app.icon {
-          Image(nsImage: icon).resizable().frame(width: 56, height: 56)
-        }
-      }
-      .frame(width: width, height: Self.tall)
-      .opacity(entry.minimized ? 0.55 : 1)
-      Text(entry.title).font(.system(size: 11, weight: .medium)).lineLimit(1).frame(width: width)
-      if entry.minimized || entry.window == nil {
-        Label(entry.minimized ? "Minimised" : "Another desktop", systemImage: entry.minimized ? "minus.circle" : "macwindow.on.rectangle")
-          .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+    let info = WindowCard.Info(
+      icon: model.app.icon ?? NSImage(), app: model.app.localizedName ?? "", title: entry.title, image: entry.image,
+      aspect: entry.frame.width / max(entry.frame.height, 1),
+      state: entry.minimized
+        ? .minimized : entry.window == nil ? .desktop(name: "Another desktop", symbol: "macwindow.on.rectangle") : nil,
+      dimmed: entry.minimized, minimized: entry.minimized, selected: over == entry.id, showsIcon: false,
+      // Quit is above, as it is for all of them.
+      controls: entry.window == nil ? [] : [.close, .minimize, .fullScreen], tile: Self.tall, size: size(entry))
+    return WindowCard(info: info) { control in
+      switch control {
+      case .close: model.shut(entry)
+      case .minimize: model.minimize(entry)
+      case .fullScreen: model.fullScreen(entry)
+      case .quit: model.quit()
       }
     }
-    .padding(8)
-    .background(.primary.opacity(hovered ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    .overlay(alignment: .topLeading) {
-      // Like a window's own buttons, they show up when you're on it.
-      if hovered && entry.window != nil {
-        HStack(spacing: 6) {
-          dot("xmark", .red, "Close window") { model.shut(entry) }
-          dot("minus", .yellow, entry.minimized ? "Restore window" : "Minimize window") { model.minimize(entry) }
-          dot("arrow.up.left.and.arrow.down.right", .green, "Full screen") { model.fullScreen(entry) }
-        }
-        .padding(8)
-      }
-    }
-    .contentShape(Rectangle())
+    .equatable()
     .onTapGesture { model.show(entry) }
     .onHover { over = $0 ? entry.id : over == entry.id ? nil : over }
-    .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     .accessibilityAction { model.show(entry) }
-  }
-
-  private func dot(_ symbol: String, _ color: Color, _ label: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Image(systemName: symbol).font(.system(size: 8, weight: .black)).foregroundStyle(.black.opacity(0.7))
-        .frame(width: 16, height: 16).background(color, in: Circle())
-    }
-    .buttonStyle(.plain).help(label).accessibilityLabel(label)
   }
 }
 
@@ -482,7 +451,7 @@ private struct FolderList: View {
     }
     .padding(12)
     .frame(width: 320)
-    .widgetGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    .windowGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
   }
 
   private func row(_ entry: FolderEntry) -> some View {

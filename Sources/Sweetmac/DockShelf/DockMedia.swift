@@ -1,3 +1,5 @@
+import Combine
+import CoreAudio
 import SwiftUI
 
 /// Something that can play: Music, Spotify, or a tab in a browser.
@@ -42,7 +44,7 @@ enum MediaScript {
     "twitch.tv/", "netflix.com/watch", "vimeo.com/",
   ]
 
-  private static let state = "(()=>{const v=document.querySelector('video,audio');return v?(v.paused?'paused':'playing'):''})()"
+  private static let state = "(()=>{const v=document.querySelector('video,audio');return v?(v.paused?'paused':'playing')+':'+v.currentTime+':'+(isFinite(v.duration)?v.duration:0):''})()"
 
   private static func quoted(_ text: String) -> String {
     "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
@@ -104,8 +106,23 @@ enum MediaScript {
         ? video.flatMap { URL(string: "https://i.ytimg.com/vi/\($0)/mqdefault.jpg") } : nil
       return MediaSource(
         place: .tab(browser: browser, window: parts[0], tab: parts[1]), title: title, detail: host,
-        playing: parts[3] == "?" ? nil : parts[3] == "playing", artwork: art, focused: parts[4] == "true")
+        playing: parts[3] == "?" ? nil : parts[3].hasPrefix("playing"), artwork: art, focused: parts[4] == "true")
     }
+  }
+
+  /// How far each tab has got, by the id of its source.
+  static func details(from output: String, browser: String, at now: Date) -> [String: PlayDetail] {
+    var found: [String: PlayDetail] = [:]
+    for line in output.split(separator: "\n") {
+      let parts = line.split(separator: "\t", maxSplits: 5, omittingEmptySubsequences: false).map(String.init)
+      guard parts.count == 6 else { continue }
+      let state = parts[3].components(separatedBy: ":")
+      guard state.count == 3, let position = Double(state[1]), let duration = Double(state[2]) else { continue }
+      found["\(browser)/\(parts[0])/\(parts[1])"] = PlayDetail(
+        title: clean(parts[5]),
+        clock: PlayClock(position: position, duration: duration, playing: state[0] == "playing", read: now))
+    }
+    return found
   }
 
   static func player(_ player: NotchPlayer) -> String {
@@ -113,7 +130,8 @@ enum MediaScript {
     return """
       tell application id \(quoted(player.rawValue))
         if player state is stopped then return ""
-        return (name of current track) & linefeed & (artist of current track) & linefeed & (player state as text) & linefeed & (\(art))
+        \(PlayerScript.extra(player))
+        return (name of current track) & linefeed & (artist of current track) & linefeed & (player state as text) & linefeed & (\(art)) & linefeed & extra
       end tell
       """
   }
@@ -156,6 +174,12 @@ enum MediaScript {
       """
   }
 
+  /// Moves a video in a tab to a moment, in seconds.
+  static func seek(_ source: MediaSource, to seconds: Double) -> String? {
+    guard case .tab = source.place else { return PlayerScript.seek(source, to: seconds) }
+    return run("v&&(v.currentTime=\(Int(seconds.rounded())))", in: source)
+  }
+
   static func control(_ source: MediaSource, _ command: MediaCommand) -> String {
     switch source.place {
     case .player(let player):
@@ -167,7 +191,7 @@ enum MediaScript {
         case .previous: "previous track"
         }
       return "tell application id \(quoted(player.rawValue)) to \(verb)"
-    case .tab(let browser, let window, let tab):
+    case .tab:
       let action =
         switch command {
         case .play: "v&&v.play()"
@@ -176,14 +200,20 @@ enum MediaScript {
         case .previous:
           "const b=document.querySelector('.ytp-prev-button,.previous-button,.playControls__prev');if(b&&b.getAttribute('aria-disabled')!=='true'&&b.offsetParent){b.click()}else if(v){v.currentTime=0}"
         }
-      let script = quoted("(()=>{const v=document.querySelector('video,audio');\(action)})()")
-      // Ids come from the browser; only digits and letters are put back into a script.
-      let window = window.filter { $0.isLetter || $0.isNumber || $0 == "-" }
-      let tab = tab.filter { $0.isLetter || $0.isNumber || $0 == "-" }
-      return safari(browser)
-        ? "tell application id \(quoted(browser)) to do JavaScript \(script) in tab \(tab) of window id \(window)"
-        : "tell application id \(quoted(browser)) to execute (first tab of (first window whose id is \(quoted(window))) whose id is \(quoted(tab))) javascript \(script)"
+      return run(action, in: source)
     }
+  }
+
+  /// Runs a line of script on the video, `v`, in a source's tab.
+  private static func run(_ action: String, in source: MediaSource) -> String {
+    guard case .tab(let browser, let windowID, let tabID) = source.place else { return "" }
+    let script = quoted("(()=>{const v=document.querySelector('video,audio');\(action)})()")
+    // Ids come from the browser; only digits and letters are put back into a script.
+    let window = windowID.filter { $0.isLetter || $0.isNumber || $0 == "-" }
+    let tab = tabID.filter { $0.isLetter || $0.isNumber || $0 == "-" }
+    return safari(browser)
+      ? "tell application id \(quoted(browser)) to do JavaScript \(script) in tab \(tab) of window id \(window)"
+      : "tell application id \(quoted(browser)) to execute (first tab of (first window whose id is \(quoted(window))) whose id is \(quoted(tab))) javascript \(script)"
   }
 }
 
@@ -206,8 +236,13 @@ enum MediaScript {
   private let reader = NowPlaying.Reader()
   private var now: NowPlaying?
   private var ticks = 0
+  /// Readings in a row with no sound.
+  private var silences = 0
   /// What was just pressed is believed for a moment, while the player catches up.
   private var pressed = Date.distantPast
+  /// How far each source has got, kept apart so that a reading of it redraws only the player.
+  private(set) var details: [String: PlayDetail] = [:]
+  let detailed = PassthroughSubject<Void, Never>()
 
   var current: MediaSource? {
     sources.first { $0.id == selection } ?? sources.first { $0.playing == true } ?? sources.first
@@ -226,21 +261,57 @@ enum MediaScript {
 
   /// Looks at what is open. Apps that aren't running are never started by asking. What macOS
   /// says is playing is read each time; the players and tabs, which cost more, now and then.
-  func refresh() {
+  /// Each reading starts another program, so in silence most of them are skipped.
+  func refresh(asked: Bool = false) {
+    silences = asked || Self.sounding ? 0 : silences + 1
+    guard Self.reads(silences: silences) else { return publish() }
     reader.read { [weak self] found in
       guard let self else { return }
       misses = found == nil ? misses + 1 : 0
       if found != nil || misses > 3 { now = found }
+      if let found {
+        details["\(found.app)/now/now"] = PlayDetail(
+          title: MediaScript.clean(found.title),
+          clock: PlayClock(
+            position: found.elapsed, duration: found.duration, playing: found.playing, read: Date()))
+      }
       publish()
     }
     defer { ticks += 1 }
     guard ticks.isMultiple(of: 3) else { return }
-    for player in NotchPlayer.allCases {
-      ask(player.rawValue, MediaScript.player(player)) { [MediaScript.player(player, from: $0)] }
-    }
+    NotchPlayer.allCases.forEach(look)
     for browser in FocusGuard.browsers {
-      ask(browser, MediaScript.list(browser)) { MediaScript.tabs(from: $0, browser: browser) }
+      ask(browser, MediaScript.list(browser)) { [weak self] output in
+        self?.details.merge(MediaScript.details(from: output, browser: browser, at: Date())) { $1 }
+        return MediaScript.tabs(from: output, browser: browser)
+      }
     }
+  }
+
+  /// Asks one player. Music and Spotify announce each change, so this need not wait for a reading.
+  func look(at player: NotchPlayer) {
+    ask(player.rawValue, MediaScript.player(player)) { [weak self] output in
+      self?.details[player.rawValue] = PlayerScript.detail(player, from: output, at: Date())
+      return [MediaScript.player(player, from: output)]
+    }
+  }
+
+  /// A few readings after the sound stops, to see it paused, then one in five.
+  nonisolated static func reads(silences: Int) -> Bool { silences <= 5 || silences.isMultiple(of: 5) }
+
+  /// Whether any app is sending sound to the current speakers. Costs next to nothing to ask.
+  private static var sounding: Bool {
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain)
+    var device = AudioDeviceID(kAudioObjectUnknown)
+    var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+    guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr
+    else { return true }
+    address.mSelector = kAudioDevicePropertyDeviceIsRunningSomewhere
+    var running: UInt32 = 0
+    size = UInt32(MemoryLayout<UInt32>.size)
+    return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &running) != noErr || running != 0
   }
 
   private func ask(_ app: String, _ script: String, _ read: @escaping (String) -> [MediaSource]) {
@@ -265,6 +336,10 @@ enum MediaScript {
   /// Anything else macOS says is playing is added as it is, borrowing the tab's picture.
   static func merge(players: [MediaSource], tabs: [MediaSource], now: NowPlaying?) -> [MediaSource] {
     var all = players + tabs.filter { $0.playing != nil }
+    // Music doesn't say where its picture is, but macOS has it.
+    if let now, let at = all.firstIndex(where: { $0.app == now.app && $0.title == now.title && $0.artwork == nil }) {
+      all[at].artwork = now.artwork
+    }
     guard let now, !NotchPlayer.allCases.contains(where: { $0.rawValue == now.app }) else { return all }
     let title = MediaScript.clean(now.title)
     if all.contains(where: { $0.app == now.app && $0.title == title }) { return all }
@@ -281,6 +356,7 @@ enum MediaScript {
   }
 
   private func publish() {
+    defer { detailed.send() }
     guard Date().timeIntervalSince(pressed) > 2.5 else { return }
     // Players first, then tabs, in an order that doesn't jump about.
     let all = Self.merge(
@@ -336,7 +412,7 @@ enum MediaScript {
       return DockSound.press(command)
     }
     FocusGuard.script(MediaScript.control(source, command)) { [weak self] _, _ in
-      self?.refresh()
+      self?.refresh(asked: true)
     }
   }
 
@@ -372,7 +448,17 @@ enum MediaScript {
   /// Moves through what is playing without leaving it.
   func seek(by seconds: Int) {
     guard let source = current, scrubs(source), now?.app == source.app else { return }
-    NowPlaying.seek(by: seconds) { [weak self] in self?.refresh() }
+    NowPlaying.seek(by: seconds) { [weak self] in self?.refresh(asked: true) }
+  }
+
+  func seek(to seconds: Double) {
+    guard let source = current else { return }
+    let done: @MainActor () -> Void = { [weak self] in self?.refresh(asked: true) }
+    if source.remote {
+      if now?.app == source.app { NowPlaying.seek(to: seconds, then: done) }
+    } else if Self.running(source.app), let script = MediaScript.seek(source, to: seconds) {
+      FocusGuard.script(script) { _, _ in done() }
+    }
   }
 
   /// Switches to another source. If something was playing, the new one takes over.
