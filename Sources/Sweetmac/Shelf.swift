@@ -158,6 +158,7 @@ struct Shelf: View {
               Clip(payload: .text(index.text), source: clip.source, icon: clip.icon))
           }
         }
+        if count == 1 { SendToMenu(kind: SendKind(clip)) { clip.availablePayload } }
         Menu("Move to Collection") {
           ForEach(history.collections, id: \.self) { title in
             Button(title) { assign(clip, title) }

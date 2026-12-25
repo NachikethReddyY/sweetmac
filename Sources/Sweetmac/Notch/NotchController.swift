@@ -98,6 +98,8 @@ enum NotchFlash: Equatable {
   private var scrolls: Any?
   private var panel: Panel?
   private var expiry: DispatchWorkItem?
+  /// An agent that finished during quiet time.
+  private var held: AgentSession?
   private var hover: DispatchWorkItem?
   private var shrink: DispatchWorkItem?
   private var swipe: CGFloat = 0
@@ -132,6 +134,7 @@ enum NotchFlash: Equatable {
     enabled = on
     guard on else {
       changes = []
+      held = nil
       media.stop()
       agents.stop()
       Ambient.shared.stop()
@@ -176,7 +179,17 @@ enum NotchFlash: Equatable {
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
     ) { [weak self] _ in MainActor.assumeIsolated { self?.layout() } }
     // Two fingers across the open notch skip tracks.
-    agents.finished = { [weak self] session in self?.present(.agent(session)) }
+    agents.finished = { [weak self] session in
+      if QuietTime.now { self?.held = session } else { self?.present(.agent(session)) }
+    }
+    // The latest banner held back shows once it is no longer in the way.
+    FocusController.shared.$menuTitle.map { _ in }.merge(with: ShotRecorder.shared.$phase.map { _ in })
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] in
+        guard let self, let session = held, !QuietTime.now else { return }
+        held = nil
+        present(.agent(session))
+      }.store(in: &changes)
     agents.$sessions.removeDuplicates().sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
     updateAgents()
     scrolls = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
@@ -213,6 +226,20 @@ enum NotchFlash: Equatable {
     visiting = nil
     tab = new
     if new == .plugins { PluginStore.shared.refresh() }
+  }
+
+  /// Opens on a page something was just sent to, and closes again if nobody comes to look.
+  func reveal(_ page: NotchTab) {
+    guard enabled else { return }
+    show(page)
+    setExpanded(true)
+    hover?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      guard let self, !inside else { return }
+      hovering(false)
+    }
+    hover = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
   }
 
   /// Starts writing in the notch, which needs the keyboard.

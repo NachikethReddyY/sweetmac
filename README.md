@@ -2,6 +2,24 @@
 
 A suite of essential utilities for everyday use on macOS.
 
+## Working together
+
+**Quick Find.** Press **⌃⌥Q** anywhere to open an app, or search copies, notes, captures, dictations, shelved files, timers, to-dos and every action. Return opens a result, or pastes a copy where you were typing. It also does sums and conversions, starts timers (“tea 5 min”) and makes a note or to-do from what you typed. Previews that Clipboard hides are hidden here too. Change the keys, to ⌥Space for one, in **Settings → Quick Find**.
+
+Turn on **Find files on this Mac** there to find files in your home folder by name, using Spotlight’s index, and drag them out of the list. Some folders need Full Disk Access. The last result searches the web with Google, DuckDuckGo or Bing; nothing you type is sent until you choose it.
+
+**App Shortcuts.** In Settings, give an app its own keys to open it or bring it forward from anywhere.
+
+Select text in an app before opening it to act on that text: work out a sum and paste the answer over it, open a link, show a file path in Finder, add a date to Calendar, or send it to a utility. This reads the selection through Accessibility and leaves the clipboard alone, so it finds nothing in apps that don’t share their selection.
+
+**Send To.** Right-click a copy, capture, shelved file, note, dictation or downloaded video, or press **⌘K** in Quick Find, to hand it to another utility that is on, such as a new note, the notch’s to-dos or prompter, Dock Shelf, the screenshot editor or Converter. Text sent to the prompter is added after the script already there.
+
+**While you focus or record.** A screen recording keeps the Mac awake until it ends. Focus can do the same, play a background sound, and quieten Sweetmac’s own alerts; turn these on in Focus settings.
+
+**Next event in the menu bar.** Turn on **Settings → Menu Bar → Count down to the next event** to see its name and the time left, from 10, 30 or 60 minutes before. A **Join** button for Zoom, Meet, Teams and Webex appears in the quick actions panel. A focus session or timer shows first until the event is ten minutes away.
+
+**Hidden menu bar icons.** Turn this on in Settings, hold ⌘ and drag the icons you rarely need left of the line, then click the chevron to show or hide them. They can hide again by themselves after a few seconds, and turning it off brings every icon back. On macOS 27 this uses a newer, less proven method.
+
 ## Clipboard history
 
 Build with Xcode installed on macOS 14 or newer.
@@ -90,6 +108,10 @@ Choose **Discover → Converter → Get**. Select a preset and drop one local MO
 
 With Converter enabled, drag one video in Finder and hold **⌥ Option** or give the pointer a quick side-to-side shake. Keep holding the file, point to a preset on the wheel and release to convert. Release in the center to cancel. Wheel conversions run in the background. Choose **Show in Finder** on the brief completion notice to reveal the result. Turn off **Quick conversion wheel** in Converter to keep ordinary Option-drags unchanged.
 
+**Audio.** Drop an MP3, M4A, WAV, AIFF, FLAC, CAF or other audio file macOS can read, and Converter saves a copy as M4A (AAC), ALAC, WAV, AIFF or FLAC. To save the sound of a video, choose **Audio only** as its preset. Sample rate and channels are kept, except that M4A is limited to stereo at 48 kHz. Title, artist, album and cover carry over to M4A and ALAC only. macOS can’t write MP3, so it isn’t offered.
+
+**Watched folders.** Add a folder and a format on the Converter page, and each new picture that arrives there gets a converted copy beside it. Originals stay. Pictures already in the folder, in folders inside it, or that arrived while Sweetmac was closed are left alone.
+
 ## Permissions
 
 Open **Permissions** in the sidebar to see and allow everything Sweetmac can use. Screen Recording and Accessibility are needed for Screenshot and Hyper Key. Microphone, Camera and Full Disk Access are optional. Run `./build.sh --install` to sign with your Apple Development certificate and install to `/Applications`, so permissions carry over between builds.
@@ -132,6 +154,8 @@ Dictation came from Ultra Mac, the author’s other app. The first time it is sw
 Choose **Discover → Window Snap → Get** and allow Accessibility. Hold **Right Option**, move the pointer toward an edge or corner and let go to place the front window there. Click while holding to maximize or center. With the key held, arrows give halves (press again for two thirds, then one third), **U I J K** quarters, **D F G** thirds, **Return** maximizes, **M** almost maximizes, **C** centers, **Z** puts the window back and **Esc** cancels. Change the trigger key, spacing, dial and preview in its settings. Some apps limit how small or large their windows can be.
 
 Drag a window to a side for a half, to a corner for a quarter, to the top to fill the screen or to the bottom for thirds. Swipe two fingers on a title bar: left or right for halves, up to fill, down to put it back. macOS may show its own tiling outline as you drag; the window goes where Sweetmac puts it.
+
+Choose keys for **Drag from anywhere in a window** to move a window without reaching for its title bar: hold them and drag. Add **⇧** to resize from the nearest corner. It is off at first, since apps no longer see clicks made with those keys.
 
 Every action also has a shortcut, which you can change in its settings. These follow Rectangle’s, except center third, since ⌃⌥F is Focus’s.
 
@@ -177,7 +201,11 @@ Download only videos that are yours or that you have permission to keep. YouTube
 
 ## Switches
 
-Keep Awake, Dark Mode, Hide Desktop Icons, Show Hidden Files, Night Shift, Mute, Screen Saver, Clean Keyboard and Focus settings, in the menu bar panel and on the Switches page. Keep Awake runs for 15 minutes to 5 hours or until turned off, and can turn itself on while plugged in, with an external display, or while an app you pick is open. It can let the display sleep and stops below 20% battery. It cannot keep a Mac awake with the lid closed, and macOS lets no app turn on Do Not Disturb.
+Keep Awake, Dark Mode, Hide Desktop Icons, Show Hidden Files, Night Shift, Mute, Screen Saver, Clean Keyboard, Focus settings and Key Sounds, in the menu bar panel and on the Switches page. Keep Awake runs for 15 minutes to 5 hours or until turned off, and can turn itself on while plugged in, with an external display, or while an app you pick is open. It can let the display sleep and stops below 20% battery. It cannot keep a Mac awake with the lid closed, and macOS lets no app turn on Do Not Disturb.
+
+**Key Sounds** plays a mechanical keyboard sound for each key you press in any app, in a Soft, Clicky or Deep style. It is off at first and needs Accessibility. The sounds are made in code, it goes silent while Sweetmac uses the microphone, and it never stores which keys you press.
+
+**Extra Brightness** takes XDR and other HDR displays past their usual maximum, for working in bright light. It uses more battery, so it starts off and stops at 20% when unplugged. The switch appears only with a display that supports it.
 
 ## Dock Shelf
 
@@ -203,7 +231,7 @@ The button beside the desktops turns **tiling** on. Right-click it to pick a lay
 
 **Smart Card** gathers what is going on into one section: an upcoming event, a reminder timer, a focus session, what is playing, notifications, a video download, and a nearly full disk. It appears only while there is something to show. Swipe on it with two fingers, or click its dots, to see the others. On the Dock Shelf page, rank the cards by importance and switch off those you don’t want; right-click the card to put one first or hide it. An event within ten minutes, a timer in its last minute go to the front by themselves. Events show only if Sweetmac already has calendar access; the shelf never asks.
 
-**Point at the Dock.** Rest on an app’s icon to see its windows, then click one to bring it forward, or close or minimize it from its corner. Rest on a folder to see what is in it, open a file or drag it into another app. Turn either off on the Dock Shelf page. Pictures of windows need Screen Recording.
+**Point at the Dock.** Rest on an app’s icon to see its windows, then click one to bring it forward, or close or minimize it from its corner. Rest on a folder to see what is in it, open a file or drag it into another app. Turn either off on the Dock Shelf page. Pictures of windows need Screen Recording. Turn on **Click the front app’s icon to hide it** there to put an app away with the same click that brought it up.
 
 An empty File Shelf is just its icon, and widens with what you put on it.
 

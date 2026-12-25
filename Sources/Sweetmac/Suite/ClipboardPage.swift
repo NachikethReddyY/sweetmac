@@ -142,6 +142,7 @@ private struct HistoryRow: View {
       .labelStyle(.iconOnly).buttonStyle(.borderless).help(copied ? "Copied" : "Copy")
       Menu {
         Button("Copy", action: copy)
+        SendToMenu(kind: SendKind(clip)) { clip.availablePayload }
         Button("Delete…", role: .destructive, action: remove)
       } label: {
         Image(systemName: "ellipsis.circle")

@@ -90,6 +90,8 @@ struct NotchTodo: Codable, Identifiable, Equatable {
   }
   /// Takes files out of the tray. The files themselves stay where they are.
   func remove(files gone: Set<URL>) { files.removeAll { gone.contains($0) } }
+  /// Forgets files that have since been renamed, moved or deleted.
+  func prune() { files.removeAll { !FileManager.default.fileExists(atPath: $0.path) } }
 
   enum ImageFormat: String, CaseIterable, Identifiable {
     case jpeg = "JPEG", png = "PNG", tiff = "TIFF", pdf = "PDF"

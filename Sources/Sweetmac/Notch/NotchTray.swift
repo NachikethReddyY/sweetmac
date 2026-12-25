@@ -69,7 +69,15 @@ struct TrayPage: View {
         },
         copy: { NSWorkspace.shared.open(url) },
         currentURLs: { batch(url) },
-        picture: { NSWorkspace.shared.icon(forFile: url.path) }, keepsWindow: true)
+        picture: { NSWorkspace.shared.icon(forFile: url.path) }, keepsWindow: true,
+        menu: {
+          DockFileMenu.make(
+            batch(url),
+            remove: { gone in
+              shelf.remove(files: Set(gone))
+              selection.subtract(gone)
+            }, removeTitle: "Take Out of the Tray", changed: { shelf.prune() })
+        })
     }
     .help(url.lastPathComponent)
     .accessibilityElement(children: .ignore).accessibilityLabel(url.lastPathComponent)

@@ -193,6 +193,7 @@ private final class WheelTarget: NSView {
         model.imageFormat = WheelGeometry.imageFormats[index]
       } else {
         model.size = VideoSize.allCases[index]
+        model.audioOnly = false
       }
       feedback.dismiss()
       model.start(input) { [weak self] output, error in

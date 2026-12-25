@@ -10,6 +10,7 @@ struct PinnedShot: View {
         Button("Edit") { ScreenshotController.shared.openEditor(image) }
         Button("Copy Text or QR Code") { ScreenshotController.shared.readImage(image) }
         Button("Save PNG…") { ScreenshotController.shared.save(image) }
+        SendToMenu(kind: .picture) { (try? ScreenshotController.png(image)).map(Payload.image) }
         Picker("Opacity", selection: $opacity) {
           ForEach([1.0,0.75,0.5,0.25],id: \.self) { Text($0,format:.percent) }
         }
@@ -99,6 +100,10 @@ struct ShotPreview: View {
           Button(action.title, systemImage: action.symbol) { perform(action) }
         }
         Button("Save Original PNG…") { controller.save(image) }
+        SendToMenu(kind: job == nil ? .picture : .pictureFile) {
+          // The archived capture outlives the optimized copy, which goes when Sweetmac quits.
+          job.map { .files([$0.source]) } ?? (try? ScreenshotController.png(image)).map(Payload.image)
+        }
         Divider()
         if job != nil {
           Button("Show in Finder", systemImage: "folder") { perform(.finder) }

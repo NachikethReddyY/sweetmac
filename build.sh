@@ -46,7 +46,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>NSCameraUsageDescription</key><string>Glance checks for a face while history is visible. Screenshot can include your camera when you enable it for a recording, and the notch mirror shows it when you click it.</string>
     <key>NSRemindersFullAccessUsageDescription</key><string>Sweetmac adds your timers to Apple Reminders when you turn on sync, so your other devices can alert you.</string>
     <key>NSAppleEventsUsageDescription</key><string>Sweetmac reads the front browser tab to block websites during a focus session, shows and controls what Music or Spotify is playing, and opens Finder’s Get Info for a shelved file.</string>
-    <key>NSCalendarsFullAccessUsageDescription</key><string>Sweetmac shows your next events in the notch when you turn that on.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>Sweetmac shows your next events in the notch and menu bar when you turn that on.</string>
     <key>NSPasteboardUsageDescription</key><string>Sweetmac reads new copies to show them in your local clipboard history.</string>
 </dict>
 </plist>

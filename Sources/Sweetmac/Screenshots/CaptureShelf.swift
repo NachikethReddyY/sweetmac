@@ -450,6 +450,7 @@ private struct CaptureCard: View {
       }
       Button("Show in Finder") { reveal() }
     }
+    SendToMenu(.files(batch.map(\.url)), sent: shelf.close)
     Divider()
     Button(
       batch.count == 1 ? "Move to Trash" : "Move \(batch.count) Captures to Trash",

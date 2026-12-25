@@ -219,7 +219,7 @@ struct FeaturedBanner: View {
             .controlSize(.large)
           Button("Details", action: details).secondaryAction().controlSize(.large)
           if action == .openHistory {
-            Text("or press \(ClipboardShortcut.shared.key.label)").font(.callout).foregroundStyle(.tertiary)
+            Text("or press \(GlobalShortcut.clipboard.key.label)").font(.callout).foregroundStyle(.tertiary)
           }
         }.padding(.top, 20)
       }

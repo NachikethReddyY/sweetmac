@@ -95,7 +95,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .orbit: return "Open and drop onto favorites around your pointer."
     case .video: return "Save a video or its sound from a link."
     case .focus: return "Work in Pomodoro sessions, with breaks and blocking."
-    case .converter: return "Convert images and compress videos into MP4."
+    case .converter: return "Convert images and audio, and compress videos into MP4."
     case .dockshelf: return "Put files, stats and your own widgets on both sides of the Dock."
     case .hyperkey: return "Turn Caps Lock into one key that holds ⌃⌥⇧⌘."
     case .glance: return "Use camera presence to hide clipboard history when you leave."
@@ -279,7 +279,7 @@ struct SuiteView: View {
     if !store.isEnabled(tool) {
       Text("Off").font(.caption).foregroundStyle(.tertiary).help("\(tool.rawValue) is turned off")
     } else if tool == .converter && converter.busy {
-      ProgressView().controlSize(.mini).accessibilityLabel("Converting video")
+      ProgressView().controlSize(.mini).accessibilityLabel("Converting")
     } else if tool == .care && care.busy {
       ProgressView().controlSize(.mini).accessibilityLabel(care.activity)
     } else if tool == .clipboard && history.paused {
@@ -392,7 +392,7 @@ struct SuiteView: View {
           }
           if tool == .clipboard && state == .enabled {
             Button("Open Shelf") { perform(tool) }.primaryAction().controlSize(.large)
-              .help(ClipboardShortcut.shared.key.label)
+              .help(GlobalShortcut.clipboard.key.label)
           }
           Toggle(
             "\(tool.rawValue) On",
@@ -434,11 +434,11 @@ struct SuiteView: View {
       Text("\(tool.rawValue) is off").font(.title3.weight(.semibold))
       Text(
         tool == .clipboard
-          ? "Sweetmac isn’t saving new copies and \(ClipboardShortcut.shared.key.label) does nothing. Your history is kept."
+          ? "Sweetmac isn’t saving new copies and \(GlobalShortcut.clipboard.key.label) does nothing. Your history is kept."
           : tool == .notes
             ? "Your notes stay on this Mac. Turn on Notes to use your shortcut."
             : tool == .converter
-              ? "Turn on Converter to export images and videos."
+              ? "Turn on Converter to export images, videos and audio."
               : tool == .screenshot
                 ? "Turn on Screenshot to capture your screen and use the shortcut."
               : tool == .glance
@@ -616,13 +616,17 @@ struct SuiteView: View {
         } header: {
           Text("Privacy")
         }
+        FindSettings()
+        AppShortcutSettings()
         Section("Menu Bar") {
           LabeledContent("Open Sweetmac") { Text("Click the menu bar icon") }
           LabeledContent("Quick actions") { Text("Right-click the menu bar icon") }
           LabeledContent("Clipboard history") {
-            Text(ClipboardShortcut.shared.key.label)
+            Text(GlobalShortcut.clipboard.key.label)
           }
+          MeetingSettings()
         }
+        HiddenIconsSettings()
         Section {
           HStack(spacing: 12) {
             AppIconView(size: 52)

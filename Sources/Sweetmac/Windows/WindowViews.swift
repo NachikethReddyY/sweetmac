@@ -66,6 +66,12 @@ struct WindowSettings: View {
       Section {
         Toggle("Drag a window to an edge or corner", isOn: $controller.dragToSnap)
         Toggle("Two-finger swipe on a title bar", isOn: $controller.swipeToSnap)
+        Picker(selection: $controller.grab) {
+          ForEach(WindowGrab.allCases) { Text($0.rawValue).tag($0) }
+        } label: {
+          Text("Drag from anywhere in a window")
+          Text("Hold these keys and drag to move it. Add ⇧ to resize it from the nearest corner.")
+        }
       } header: {
         Text("Pointer")
       } footer: {

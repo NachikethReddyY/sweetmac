@@ -1,7 +1,7 @@
 # Status of requested features
 
-Updated 24 Dec 2026. Installed build: 0.5.0 (6).
-Full test run: 237 XCTests (13 skipped, 0 failures), 142 Swift Testing tests passed.
+Updated 25 Dec 2026. Installed build: 0.5.0 (6), without the rows marked **new**.
+Full test run: 289 XCTests (18 skipped, 0 failures), 142 Swift Testing tests passed.
 
 **Live** = used in the installed app. **Render** = drawn off screen by a test and looked at. **Tests** = automated logic tests only.
 
@@ -25,6 +25,20 @@ Full test run: 237 XCTests (13 skipped, 0 failures), 142 Swift Testing tests pas
 | Notch side buttons | Yes | Right side live | Left side (missing from the render), clicking them |
 | Studio: plugin library | Yes | Tests | Plugins page in the live app |
 | Studio: build with Claude Code, Codex, OpenCode | Yes | Claude run live; folder limit held | Codex and OpenCode runs |
+| **New:** Quick Find (⌃⌥Q) | Yes | Render and tests with sample results | Opening it, each source, pasting back, ⌘K |
+| **New:** Quick Find: apps, files, web | Yes | Tests; file search run on this Mac; Render | Opening apps, dragging a file out |
+| **New:** Shortcuts for apps | Yes | Tests: saving; Render | Pressing them |
+| **New:** Quick Find on selected text | Yes | Tests: dates, paths, event file | Reading the selection in real apps, Add to Calendar |
+| **New:** Send To between utilities | Yes | Tests: what is offered where | Sending to each one |
+| **New:** Focus companions, awake while recording | Yes | Tests: awake holds | A real session and recording, quieter alerts, sound |
+| **New:** Watched folders in Converter | Yes | Tests: a real folder and PNG; Render | A phone’s HEICs, an unplugged drive |
+| **New:** Drag windows from anywhere | Yes | Tests: keys and sizes; Render (setting) | Moving, resizing and snapping real windows |
+| **New:** Click a Dock icon to hide its app | Yes | Tests: click or hold only | In the real Dock |
+| **New:** Key Sounds | Yes | Tests; Render; engine started silently | Hearing it, delay, silence during dictation |
+| **New:** Extra Brightness | Yes | Tests only; hidden on this Mac, whose display has too little headroom | Everything, on an XDR display |
+| **New:** Audio in Converter | Yes | Tests: real sound in all five formats, sound from a video, cancel; Render | In the live app, a protected file |
+| **New:** Hidden menu bar icons | Yes | Tests of the rules; Render | Everything in a real menu bar, macOS 27 above all |
+| **New:** Next event in the menu bar | Yes | Tests; Render | With a real calendar, Join |
 
 ## Not possible or not built
 
@@ -32,4 +46,5 @@ Full test run: 237 XCTests (13 skipped, 0 failures), 142 Swift Testing tests pas
 - macOS has no way for an app to switch Do Not Disturb, so that button opens Focus settings.
 - OpenCode has no real sandbox.
 - Keep Awake triggers for Wi-Fi and downloads are not built.
+- Not built: Raycast extensions, playing copied videos in the clipboard, per-app volume, Quick Look for folders and ZIPs, searching inside ZIPs, default apps manager, AI upscaling.
 - Not built: notch lyrics, voice-following prompter, WEBP, Reminders sync, Allow/Deny for Claude Code in the notch.

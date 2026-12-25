@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 struct SwitchesView: View {
   @ObservedObject private var switches = MacSwitches.shared
   @ObservedObject private var awake = KeepAwake.shared
+  @ObservedObject private var brightness = ExtraBrightness.shared
+  @ObservedObject private var keySounds = KeySounds.shared
 
   var body: some View {
     Form {
@@ -14,7 +16,7 @@ struct SwitchesView: View {
             SwitchBadge(item: item, on: switches.on.contains(item))
             VStack(alignment: .leading, spacing: 1) {
               Text(item.rawValue)
-              if let note = item == .awake ? awake.status : item.note {
+              if let note = note(item) {
                 Text(note).font(.caption).foregroundStyle(.secondary)
               }
             }
@@ -58,6 +60,7 @@ struct SwitchesView: View {
       } footer: {
         Text("Closing the lid still sleeps the Mac: preventing that needs administrator rights.")
       }
+      KeySoundsSettings()
       Section("Headphones and Speakers") {
         ForEach(switches.accessories) { accessory in
           LabeledContent(accessory.name) {
@@ -69,6 +72,15 @@ struct SwitchesView: View {
     }
     .formStyle(.grouped)
     .onAppear { switches.refresh() }
+    .onChange(of: keySounds.on) { switches.refresh() }
+  }
+
+  private func note(_ item: MacSwitch) -> String? {
+    switch item {
+    case .awake: awake.status
+    case .bright: brightness.status
+    default: item.note
+    }
   }
 
   private static func name(_ id: String) -> String {
@@ -101,6 +113,7 @@ private struct SwitchBadge: View {
 /// Round toggles for the menu bar panel.
 struct SwitchGrid: View {
   @ObservedObject private var switches = MacSwitches.shared
+  @ObservedObject private var brightness = ExtraBrightness.shared
 
   var body: some View {
     VStack(spacing: 6) {

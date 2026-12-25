@@ -1,0 +1,117 @@
+import AppKit
+import Dictation
+
+/// Something a utility can do right away. The menu bar panel and Quick Find offer the same ones.
+@MainActor struct SuiteAction: Identifiable {
+  let title: String
+  let symbol: String
+  let tool: SuitePage
+  var shortcut = ""
+  let run: @MainActor () -> Void
+  nonisolated var id: String { title }
+
+  static func available(_ app: AppDelegate, store: UtilityStore = .shared) -> [SuiteAction] {
+    var list: [SuiteAction] = []
+    if store.isEnabled(.clipboard) {
+      list.append(.init(title: "Clipboard", symbol: "doc.on.clipboard", tool: .clipboard, shortcut: GlobalShortcut.clipboard.key.label) {
+        app.toggle()
+      })
+    }
+    if store.isEnabled(.screenshot) {
+      let keys = ShotShortcuts.shared.keys
+      let recording = ShotRecorder.shared.isActive
+      func shot(_ title: String, _ symbol: String, _ command: ShotCommand) {
+        list.append(.init(title: title, symbol: symbol, tool: .screenshot, shortcut: keys[command]?.label ?? "") {
+          ScreenshotController.shared.run(command)
+        })
+      }
+      shot("Capture Area", "rectangle.dashed", .area)
+      shot("Window", "macwindow", .window)
+      shot("Full Screen", "display", .display)
+      shot(recording ? "Stop" : "Record", recording ? "stop.circle.fill" : "record.circle", .record)
+      shot("Copy Text", "text.viewfinder", .text)
+      shot("Captures", "photo.stack", .history)
+    }
+    if store.isEnabled(.notes) {
+      list.append(.init(title: "Quick Note", symbol: "note.text", tool: .notes,
+        shortcut: NotesController.shared.shortcut.label) { app.showNotes() })
+    }
+    if store.isEnabled(.reminders) {
+      list.append(.init(title: "New Timer", symbol: "plus.circle", tool: .reminders,
+        shortcut: RemindersController.shared.shortcut.label) { RemindersController.shared.newReminder() })
+    }
+    if store.isEnabled(.cleaning) {
+      list.append(.init(title: "Clean Keys", symbol: "keyboard", tool: .cleaning) {
+        CleaningController.shared.start()
+        // A refusal is explained on the page.
+        if !CleaningController.shared.locked {
+          NotificationCenter.default.post(name: .openPage, object: SuitePage.cleaning)
+        }
+      })
+    }
+    if store.isEnabled(.float) {
+      list.append(.init(title: "Float Window", symbol: "pip.enter", tool: .float,
+        shortcut: FloatController.shared.shortcuts[0].label) { FloatController.shared.floatFront() })
+      list.append(.init(title: "Float Video", symbol: "play.rectangle", tool: .float,
+        shortcut: FloatController.shared.shortcuts[2].label) { FloatController.shared.floatVideo() })
+      list.append(.init(title: "Float Screen", symbol: "display", tool: .float,
+        shortcut: FloatController.shared.shortcuts[3].label) { FloatController.shared.floatScreen() })
+    }
+    if store.isEnabled(.orbit) {
+      list.append(.init(title: "Orbit", symbol: "circle.hexagongrid", tool: .orbit,
+        shortcut: OrbitController.shared.shortcut.label) { OrbitController.shared.show() })
+    }
+    if store.isEnabled(.video) {
+      list.append(.init(title: "Get Video", symbol: "arrow.down.circle", tool: .video) {
+        // A copied link starts straight away; the page shows how it is going.
+        if let link = VideoController.copiedLink(), VideoCommand.isYouTube(link) {
+          VideoController.shared.download(link.absoluteString)
+        }
+        NotificationCenter.default.post(name: .openPage, object: SuitePage.video)
+      })
+    }
+    if store.isEnabled(.converter) {
+      list.append(.init(title: "Convert", symbol: "arrow.triangle.2.circlepath", tool: .converter) {
+        NotificationCenter.default.post(name: .openPage, object: SuitePage.converter)
+      })
+    }
+    if store.isEnabled(.dockshelf) {
+      list.append(.init(title: "Dock Shelf", symbol: "dock.rectangle", tool: .dockshelf) {
+        NotificationCenter.default.post(name: .openPage, object: SuitePage.dockshelf)
+      })
+    }
+    if store.isEnabled(.care) {
+      list.append(.init(title: "Mac Care", symbol: "sparkles", tool: .care) { app.openCare() })
+    }
+    return list
+  }
+
+  /// What Quick Find adds: every page, the switches and what has no button in the panel.
+  static func searchable(_ app: AppDelegate, store: UtilityStore = .shared) -> [SuiteAction] {
+    var list = available(app, store: store)
+    if store.isEnabled(.focus) {
+      let running = FocusController.shared.store.clock.running
+      list.append(.init(title: running ? "Pause Focus" : "Start Focus", symbol: running ? "pause.fill" : "play.fill",
+        tool: .focus, shortcut: FocusController.shared.shortcut.label) { FocusController.shared.toggle() })
+    }
+    if store.isEnabled(.dictation) {
+      list.append(.init(title: "Paste Last Dictation", symbol: "mic", tool: .dictation, shortcut: "⌃⌥⇧Z") {
+        Dictation.shared.run(.pasteLast)
+      })
+    }
+    if store.isEnabled(.switches) {
+      let switches = MacSwitches.shared
+      switches.refresh()
+      list += switches.available.map { item in
+        let title = item.momentary ? item.rawValue : "\(item.rawValue): Turn \(switches.on.contains(item) ? "Off" : "On")"
+        return .init(title: title, symbol: item.symbol, tool: .switches) { switches.flip(item) }
+      }
+    }
+    list += SuitePage.allCases.filter { $0 != .library && (!SuitePage.tools.contains($0) || store.isInstalled($0)) }.map { page in
+      .init(title: "Open \(page.rawValue)", symbol: page.symbol, tool: page) {
+        NotificationCenter.default.post(name: .openPage, object: page)
+      }
+    }
+    return list
+  }
+}

@@ -4,6 +4,7 @@ struct DockShelfSettings: View {
   @ObservedObject var store: DockShelfStore = .shared
   @AppStorage(DockPeek.windowsKey) private var peekWindows = true
   @AppStorage(DockPeek.foldersKey) private var peekFolders = true
+  @AppStorage(DockPeek.hideKey) private var clickHides = false
 
   var body: some View {
     Form {
@@ -26,6 +27,7 @@ struct DockShelfSettings: View {
       Section {
         Toggle("Window previews on Dock icons", isOn: $peekWindows)
         Toggle("File list on Dock folders", isOn: $peekFolders)
+        Toggle("Click the front app’s icon to hide it", isOn: $clickHides)
       } header: {
         Text("Pointing at the Dock")
       } footer: {

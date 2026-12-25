@@ -54,7 +54,18 @@ public final class Dictation {
     private let pages = DictationPageModel()
     private var running = false
 
+    /// Menu items the app adds for a dictation's text, such as sending it to a note.
+    public var textMenu: ((String) -> AnyView)?
+
     private init() {}
+
+    /// Past dictations that contain the text, newest first. Empty while dictation is off.
+    public func find(_ text: String, limit: Int) async -> [DictationEntry] {
+        guard running, let history = controller.history else { return [] }
+        return await Task.detached(priority: .userInitiated) {
+            (try? history.entries(matching: text, limit: limit)) ?? []
+        }.value
+    }
 
     public func setRunning(_ on: Bool) {
         guard on != running else { return }

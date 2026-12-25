@@ -50,6 +50,16 @@ extension Notification.Name {
     window.makeKeyAndOrderFront(nil)
   }
 
+  /// Shows the Converter page and starts on a file sent from elsewhere.
+  func convert(_ file: URL) {
+    if converter.busy {
+      ScreenshotController.shared.notify("Converter is busy with another file")
+    } else {
+      converter.start(file)
+    }
+    open(.converter)
+  }
+
   func hideForQuickNote() {
     // Order out before activating Notes so AppKit cannot raise the suite alongside it.
     window.orderOut(nil)

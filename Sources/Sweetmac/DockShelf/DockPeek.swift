@@ -7,6 +7,7 @@ import SwiftUI
   static let shared = DockPeek()
   static let windowsKey = "dockPeek.windows"
   static let foldersKey = "dockPeek.folders"
+  static let hideKey = "dockPeek.hide"
 
   private struct Item {
     let url: URL
@@ -23,6 +24,8 @@ import SwiftUI
   private var left: Date?
   /// Clicked, so it stays shut until the pointer has been elsewhere.
   private var dismissed: URL?
+  /// The front app, pressed on its own icon.
+  private var pressed: (app: NSRunningApplication, frame: CGRect, at: CGPoint, since: Date)?
 
   private static func on(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
@@ -35,9 +38,14 @@ import SwiftUI
       }
     }
     if let monitor = NSEvent.addGlobalMonitorForEvents(
-      matching: [.leftMouseDown, .rightMouseDown],
-      handler: { [weak self] _ in
+      matching: [.leftMouseDown, .rightMouseDown, .leftMouseUp],
+      handler: { [weak self] event in
         MainActor.assumeIsolated {
+          if event.type == .leftMouseUp {
+            self?.released()
+            return
+          }
+          self?.press(event)
           self?.dismissed = self?.pointed?.url
           self?.close()
         }
@@ -54,7 +62,49 @@ import SwiftUI
     monitors = []
     pointed = nil
     dismissed = nil
+    pressed = nil
     close()
+  }
+
+  // MARK: Clicking the front app's icon
+
+  /// The Dock acts when the button comes up, so the app in front is still the one from before.
+  private func press(_ event: NSEvent) {
+    pressed = nil
+    let pointer = NSEvent.mouseLocation
+    guard event.type == .leftMouseDown, UserDefaults.standard.bool(forKey: Self.hideKey), AXIsProcessTrusted(),
+      event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+      let app = NSWorkspace.shared.frontmostApplication, let item = Self.item(at: pointer, always: true), !item.folder,
+      item.url.standardizedFileURL.path == app.bundleURL?.standardizedFileURL.path, Self.showsWindow(app)
+    else { return }
+    pressed = (app, item.frame, pointer, Date())
+  }
+
+  private func released() {
+    guard let pressed else { return }
+    self.pressed = nil
+    let pointer = NSEvent.mouseLocation
+    // Holding opens the icon's menu, and dragging moves it.
+    guard Self.isClick(from: pressed.at, to: pointer, held: Date().timeIntervalSince(pressed.since)),
+      pressed.frame.contains(pointer)
+    else { return }
+    // After the Dock has told the app about the click, which would bring it back.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+      if pressed.app.isActive { pressed.app.hide() }
+    }
+  }
+
+  nonisolated static func isClick(from start: CGPoint, to end: CGPoint, held: TimeInterval) -> Bool {
+    held < 0.4 && hypot(end.x - start.x, end.y - start.y) < 6
+  }
+
+  /// With nothing on screen, a click is for opening a window or bringing one back.
+  private static func showsWindow(_ app: NSRunningApplication) -> Bool {
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+    return (list ?? []).contains {
+      $0[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier && $0[kCGWindowLayer as String] as? Int == 0
+        && $0[kCGWindowAlpha as String] as? Double != 0
+    }
   }
 
   func close() {
@@ -97,7 +147,8 @@ import SwiftUI
 
   private static func frame(_ element: AXUIElement) -> CGRect? { WindowController.frame(of: element) }
 
-  private static func item(at point: CGPoint) -> Item? {
+  /// Only what is turned on for pointing at, unless `always`.
+  private static func item(at point: CGPoint, always: Bool = false) -> Item? {
     guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return nil }
     let element = AXUIElementCreateApplication(dock.processIdentifier)
     AXUIElementSetMessagingTimeout(element, 0.15)
@@ -110,7 +161,7 @@ import SwiftUI
           let url = WindowController.value(child, kAXURLAttribute) as? URL
         else { return nil }
         let folder = kind == "AXFolderDockItem"
-        guard on(folder ? foldersKey : windowsKey) else { return nil }
+        guard always || on(folder ? foldersKey : windowsKey) else { return nil }
         return Item(url: url, folder: folder, frame: rect)
       }
     }

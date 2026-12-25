@@ -6,6 +6,13 @@ enum FocusStyle {
   static let tint = Color(red: 0.86, green: 0.55, blue: 0.32)
 }
 
+/// While someone is focusing or recording the screen, the other utilities keep out of the way.
+@MainActor enum QuietTime {
+  static var now: Bool {
+    ShotRecorder.shared.isActive || (FocusController.shared.quiet && FocusController.shared.focusing)
+  }
+}
+
 @MainActor final class FocusController: ObservableObject {
   static let shared = FocusController()
   static let hotKeyID: UInt32 = 4
@@ -36,6 +43,22 @@ enum FocusStyle {
       updateGuard()
     }
   }
+  /// What the other utilities do during a focus session.
+  @Published var keepAwake: Bool {
+    didSet {
+      defaults.set(keepAwake, forKey: "focusKeepAwake")
+      updateCompanions()
+    }
+  }
+  @Published var quiet: Bool { didSet { defaults.set(quiet, forKey: "focusQuiet") } }
+  @Published var ambience: Ambient.Kind? {
+    didSet {
+      defaults.set(ambience?.rawValue, forKey: "focusAmbience")
+      updateCompanions()
+    }
+  }
+  /// The sound this session started, so one chosen by hand is left alone.
+  private var started: Ambient.Kind?
   @Published private(set) var blockedApps: [String]
   @Published private(set) var blockedSites: [String]
   @Published private(set) var browserRefused = false
@@ -64,6 +87,9 @@ enum FocusStyle {
     fullScreen = defaults.bool(forKey: "focusFullScreen")
     sound = defaults.string(forKey: "focusSound") ?? "Glass"
     guardOn = defaults.bool(forKey: "focusGuard")
+    keepAwake = defaults.bool(forKey: "focusKeepAwake")
+    quiet = defaults.bool(forKey: "focusQuiet")
+    ambience = defaults.string(forKey: "focusAmbience").flatMap(Ambient.Kind.init)
     blockedApps = defaults.stringArray(forKey: "focusBlockedApps") ?? []
     blockedSites = defaults.stringArray(forKey: "focusBlockedSites") ?? []
     shortcut =
@@ -120,7 +146,7 @@ enum FocusStyle {
       if fresh && (next == .focus ? autoFocus : autoBreak) { store.start(now: now) }
       alerts.present(
         finished: finished.phase, next: next, minutes: Int(plan.seconds(next) / 60),
-        started: store.clock.running, fullScreen: fullScreen, sound: sound,
+        started: store.clock.running, fullScreen: fullScreen && !ShotRecorder.shared.isActive, sound: sound,
         start: { [weak self] in self?.start() })
     }
     refresh()
@@ -132,11 +158,24 @@ enum FocusStyle {
     let title = enabled && store.clock.running ? store.time() : nil
     if menuTitle != title { menuTitle = title }
     updateGuard()
+    updateCompanions()
+  }
+
+  /// A focus phase is running, not a break.
+  var focusing: Bool { enabled && store.clock.running && store.clock.phase == .focus }
+
+  private func updateCompanions() {
+    KeepAwake.shared.hold(.focus, focusing && keepAwake)
+    let wanted = focusing ? ambience : nil
+    guard wanted != started else { return }
+    if let started, Ambient.shared.playing == started { Ambient.shared.stop() }
+    if let wanted, Ambient.shared.playing == nil { Ambient.shared.toggle(wanted) }
+    started = wanted
   }
 
   private func updateGuard() {
     site.update(
-      active: enabled && guardOn && store.clock.running && store.clock.phase == .focus,
+      active: focusing && guardOn,
       apps: Set(blockedApps), domains: blockedSites)
   }
 

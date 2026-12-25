@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private var awake: AnyCancellable?
   private var menuObserver: AnyCancellable?
   @MainActor fileprivate(set) lazy var menuPanel = MenuPanel(app: self)
+  @MainActor private(set) lazy var find = QuickFind(app: self)
   private var pasteTarget: PasteTarget?
   var lastChange = NSPasteboard.general.changeCount
 
@@ -85,10 +86,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case WindowShortcuts.ids:
           let id = key.id
           MainActor.assumeIsolated { WindowShortcuts.shared.handle(id) }
+        case AppShortcuts.ids:
+          let id = key.id
+          MainActor.assumeIsolated { AppShortcuts.shared.handle(id) }
         case DesktopShortcuts.ids:
           let id = key.id
           MainActor.assumeIsolated { DesktopShortcuts.shared.handle(id) }
         case 1: delegate.toggle()
+        case GlobalShortcut.findID: MainActor.assumeIsolated { delegate.find.toggle() }
         case 2: MainActor.assumeIsolated { delegate.toggleNotes() }
         case RemindersController.hotKeyID:
           MainActor.assumeIsolated { RemindersController.shared.toggleWidget() }
@@ -113,11 +118,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         return noErr
       }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), nil)
+    MainActor.assumeIsolated {
+      GlobalShortcut.find.setEnabled(true)
+      AppShortcuts.shared.start()
+      AppIndex.shared.refresh()
+      SendTo.convert = { [weak self] in self?.suite.convert($0) }
+      Dictation.shared.textMenu = { AnyView(SendToMenu(.text($0))) }
+    }
     NotesController.shared.observe()
     ScreenshotController.shared.observe()
     HyperController.shared.observe()
     awake = UtilityStore.shared.$installations.map { $0["switches"] == InstallationState.enabled.rawValue }
-      .removeDuplicates().sink { KeepAwake.shared.setEnabled($0) }
+      .removeDuplicates().sink {
+        KeepAwake.shared.setEnabled($0)
+        ExtraBrightness.shared.setEnabled($0)
+      }
     DockShelfController.shared.openSettings = { [weak self] in self?.suite.open(.dockshelf) }
     DockShelfController.shared.observe()
     NotificationCenter.default.addObserver(forName: .openPage, object: nil, queue: .main) { [weak self] note in
@@ -133,11 +148,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     VideoController.shared.observe()
     WindowController.shared.observe()
     DictationShortcuts.shared.observe()
-    // A running focus session takes the menu bar; otherwise the next reminder does.
+    WatchedFolders.shared.observe()
+    MeetingCountdown.shared.observe()
+    KeySounds.shared.observe()
+    HiddenIcons.shared.observe(own: status)
+    // A running focus session takes the menu bar, then the next reminder, then the next event. An
+    // event about to start goes ahead of both.
     menuObserver = FocusController.shared.$menuTitle
-      .combineLatest(RemindersController.shared.$menuTitle)
-      .sink { [weak self] focus, reminder in
-        self?.status.button?.image = Brand.menuPill(time: focus ?? reminder, focusing: focus != nil)
+      .combineLatest(
+        RemindersController.shared.$menuTitle, MeetingCountdown.shared.$title, MeetingCountdown.shared.$isUrgent
+      )
+      .sink { [weak self] focus, reminder, meeting, urgent in
+        let shown = MeetingCountdown.menu(focus: focus, reminder: reminder, meeting: meeting, urgent: urgent)
+        self?.status.button?.image = Brand.menuPill(time: shown.text, label: shown.label, focusing: shown.focusing)
       }
     CaptureShelf.shared.pastesOnReturn = { [history] in history.pasteOnReturn }
     ScreenshotController.shared.openPage = { [weak self] in self?.suite.open(.screenshot) }
@@ -150,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   @MainActor private func configureClipboard(enabled: Bool) {
     captureTimer?.invalidate()
     captureTimer = nil
-    ClipboardShortcut.shared.setEnabled(false)
+    GlobalShortcut.clipboard.setEnabled(false)
     history.setActive(enabled)
     guard enabled else {
       panel.orderOut(nil)
@@ -159,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       return
     }
     lastChange = NSPasteboard.general.changeCount
-    let claimed = ClipboardShortcut.shared.setEnabled(true)
+    let claimed = GlobalShortcut.clipboard.setEnabled(true)
     status.button?.toolTip = claimed ? "Open Sweetmac · Right-click for options" : "Shortcut unavailable · Right-click for Clipboard"
     captureTimer = Timer.scheduledTimer(withTimeInterval:0.45,repeats:true) { [weak self] _ in self?.poll() }
   }
@@ -242,6 +265,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
   }
 
+  /// Copies something Quick Find turned up and pastes it where the keyboard was.
+  /// A clip is in the history already, so it isn't saved again.
+  @MainActor func use(_ payload: Payload, at target: PasteTarget?, saved: Bool) {
+    guard payload.write(to: .general) else { return NSSound.beep() }
+    let change = NSPasteboard.general.changeCount
+    if saved { lastChange = change }
+    guard history.pasteOnReturn, let target else { return ScreenshotController.shared.notify("Copied") }
+    target.pasteIfStillFocused(changeCount: change)
+  }
+
   @objc func enablePaste() {
     let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
     _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
@@ -292,6 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     HyperController.shared.terminate()
     CleaningController.shared.stop()
     Dictation.shared.shutdown()
+    ExtraBrightness.shared.stop()
   }
 
   @MainActor @objc func shotAction(_ sender: NSMenuItem) {
@@ -332,6 +366,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
   @MainActor @objc func toggleFocus() { FocusController.shared.toggle() }
 
+  @MainActor @objc func quickFind() { find.open() }
+
   @MainActor @objc func openCare() {
     panel.orderOut(nil)
     suite.open(.care)
@@ -357,6 +393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       }
       let store = UtilityStore.shared
       item("Open Sweetmac",#selector(openSuite))
+      item("Quick Find…",#selector(quickFind))
       if store.isEnabled(.screenshot) {
         let shots = ScreenshotController.shared
         item(shots.busy ? "Cancel Capture" : "Take Screenshot…", #selector(takeScreenshot))

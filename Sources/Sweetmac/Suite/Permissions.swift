@@ -49,7 +49,7 @@ enum Permission: String, CaseIterable, Identifiable {
   var tools: [SuitePage] {
     switch self {
     case .screen: [.screenshot, .float]
-    case .accessibility: [.hyperkey, .cleaning, .windows]
+    case .accessibility: [.hyperkey, .cleaning, .windows, .switches]
     case .microphone, .camera, .reminders, .disk: []
     }
   }

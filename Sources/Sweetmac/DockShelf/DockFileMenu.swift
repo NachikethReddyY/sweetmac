@@ -3,7 +3,7 @@ import Quartz
 
 /// What a right-click on a shelved file offers, much as in the Finder.
 @MainActor enum DockFileMenu {
-  private final class Item: NSMenuItem {
+  final class Item: NSMenuItem {
     private var run: (() -> Void)?
 
     convenience init(_ title: String, _ run: @escaping () -> Void) {
@@ -17,7 +17,10 @@ import Quartz
 
   private static var preview: NSPanel?
 
-  static func make(_ urls: [URL], remove: (([URL]) -> Void)?, changed: @escaping () -> Void) -> NSMenu {
+  static func make(
+    _ urls: [URL], remove: (([URL]) -> Void)?, removeTitle: String = "Remove from Shelf",
+    changed: @escaping () -> Void
+  ) -> NSMenu {
     let menu = NSMenu()
     guard let first = urls.first else { return menu }
     let one = urls.count == 1
@@ -66,9 +69,15 @@ import Quartz
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(urls.map(\.path).joined(separator: "\n"), forType: .string)
     }
+    let files = Payload.files(urls)
+    if let places = SendTo.menu(for: SendKind(files), load: { files }) {
+      let item = NSMenuItem(title: "Send To", action: nil, keyEquivalent: "")
+      item.submenu = places
+      menu.addItem(item)
+    }
     menu.addItem(NSSharingServicePicker(items: urls).standardShareMenuItem)
     menu.addItem(.separator())
-    if let remove { add("Remove from Shelf") { remove(urls) } }
+    if let remove { add(removeTitle) { remove(urls) } }
     add("Move to Trash") {
       NSWorkspace.shared.recycle(urls) { _, error in
         Task { @MainActor in

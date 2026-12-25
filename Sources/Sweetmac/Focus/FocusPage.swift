@@ -266,6 +266,19 @@ private struct FocusSettings: View {
           ForEach(RemindersController.sounds, id: \.self) { Text($0).tag($0) }
         }.onChange(of: controller.sound) { _, name in NSSound(named: name)?.play() }
       }
+      Section {
+        Toggle("Keep the Mac awake", isOn: $controller.keepAwake)
+        Picker("Play a background sound", selection: $controller.ambience) {
+          Text("None").tag(Ambient.Kind?.none)
+          Divider()
+          ForEach(Ambient.Kind.allCases, id: \.self) { Text($0.rawValue).tag(Ambient.Kind?.some($0)) }
+        }
+        Toggle("Quieter alerts", isOn: $controller.quiet)
+      } header: {
+        Text("While focusing")
+      } footer: {
+        Text("Quieter alerts show a finished timer as a banner instead of full screen, and hold notch news about agents until the break. All of this stops on breaks and when you pause.")
+      }
       Section("Shortcut") {
         LabeledContent("Start or pause") {
           KeyRecorder(label: controller.shortcut.label, register: controller.register)
