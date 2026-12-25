@@ -117,6 +117,7 @@ enum SwitcherStyle: String, CaseIterable {
   struct Entry: Identifiable {
     let id = UUID()
     let app: NSRunningApplication
+    let icon: NSImage
     let window: AXUIElement
     let title: String
     let frame: CGRect
@@ -141,6 +142,10 @@ enum SwitcherStyle: String, CaseIterable {
   private var holding: CGEventFlags?
   private var panel: Panel?
   private var showing: Task<Void, Never>?
+  private var capturing: Task<Void, Never>?
+  /// The last picture of each window, kept in memory so the next opening has them straight away.
+  private var pictures: [AXUIElement: CGImage] = [:]
+  private var icons: [pid_t: NSImage] = [:]
   private var port: CFMachPort?
   private var source: CFRunLoopSource?
   private var recent: [pid_t] = []
@@ -205,6 +210,8 @@ enum SwitcherStyle: String, CaseIterable {
 
   private func stop() {
     cancel()
+    pictures = [:]
+    icons = [:]
     retry?.invalidate()
     retry = nil
     if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
@@ -253,7 +260,10 @@ enum SwitcherStyle: String, CaseIterable {
         let held: CGEventFlags = event.flags.contains(.maskCommand) ? .maskCommand : .maskAlternate
         // Listing windows asks other apps, which must not stall the keyboard.
         holding = held
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.open(back: back, appOnly: appOnly) } }
+        let pressed = ContinuousClock.now
+        DispatchQueue.main.async {
+          MainActor.assumeIsolated { self.open(back: back, appOnly: appOnly, pressed: pressed) }
+        }
       case .move(let by): move(by)
       case .row(let by):
         index = SwitcherRules.vertical(index, by: by, rows: rows, widths: shown.map(width), spacing: Self.spacing)
@@ -283,48 +293,97 @@ enum SwitcherStyle: String, CaseIterable {
 
   // MARK: Windows
 
+  /// What an app says about one of its windows. The frame is measured from the top of the main screen.
+  struct Found {
+    let window: AXUIElement
+    let title: String
+    let frame: CGRect
+    let minimized: Bool
+  }
+
+  /// An app's windows, asking for everything about each in one go. Safe away from the main thread.
+  nonisolated static func find(_ pid: pid_t) -> [Found] {
+    let element = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(element, 0.1)
+    var list: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &list) == .success else { return [] }
+    let wanted = [kAXSubroleAttribute, kAXTitleAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXMinimizedAttribute]
+    return (list as? [AXUIElement] ?? []).compactMap { window in
+      AXUIElementSetMessagingTimeout(window, 0.1)
+      var answer: CFArray?
+      guard AXUIElementCopyMultipleAttributeValues(window, wanted as CFArray, [], &answer) == .success,
+        let values = answer as? [AnyObject], values.count == wanted.count,
+        let kind = values[0] as? String, kind == kAXStandardWindowSubrole || kind == kAXDialogSubrole,
+        CFGetTypeID(values[2]) == AXValueGetTypeID(), CFGetTypeID(values[3]) == AXValueGetTypeID()
+      else { return nil }
+      var origin = CGPoint.zero, size = CGSize.zero
+      guard AXValueGetValue(values[2] as! AXValue, .cgPoint, &origin),
+        AXValueGetValue(values[3] as! AXValue, .cgSize, &size)
+      else { return nil }
+      return Found(
+        window: window, title: values[1] as? String ?? "", frame: CGRect(origin: origin, size: size),
+        minimized: values[4] as? Bool ?? false)
+    }
+  }
+
+  /// Every app is asked at once, so the wait is for the slowest rather than all of them in turn.
+  nonisolated static func find(in pids: [pid_t]) -> [[Found]] {
+    var found = [[Found]](repeating: [], count: pids.count)
+    found.withUnsafeMutableBufferPointer { slots in
+      let slots = UncheckedSlots(slots: slots)
+      DispatchQueue.concurrentPerform(iterations: pids.count) { slots.slots[$0] = find(pids[$0]) }
+    }
+    return found
+  }
+
+  /// Each app writes only its own slot.
+  private struct UncheckedSlots: @unchecked Sendable { let slots: UnsafeMutableBufferPointer<[Found]> }
+
   private func windows() -> [Entry] {
     let apps = NSWorkspace.shared.runningApplications.filter {
       $0.activationPolicy == .regular && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
     }
     let byPID = Dictionary(apps.map { ($0.processIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
     let store = DesktopController.shared.store
-    return SwitcherRules.order(apps.map(\.processIdentifier), recent: recent).flatMap { pid -> [Entry] in
-      guard let app = byPID[pid] else { return [] }
-      let element = AXUIElementCreateApplication(pid)
-      AXUIElementSetMessagingTimeout(element, 0.1)
+    let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+    icons = icons.filter { byPID[$0.key] != nil }
+    let pids = SwitcherRules.order(apps.map(\.processIdentifier), recent: recent)
+    return zip(pids, Self.find(in: pids)).flatMap { pid, found -> [Entry] in
+      guard let app = byPID[pid], !found.isEmpty else { return [] }
+      let icon = icons[pid] ?? app.icon ?? NSImage()
+      icons[pid] = icon
       let desktop = SwitcherRules.home(
         of: app.bundleIdentifier ?? "", desktops: store.desktops, current: store.current, hidden: app.isHidden)
-      return (WindowController.value(element, kAXWindowsAttribute) as? [AXUIElement] ?? []).compactMap { window in
-        let kind = WindowController.value(window, kAXSubroleAttribute) as? String
-        guard kind == kAXStandardWindowSubrole || kind == kAXDialogSubrole,
-          let frame = WindowController.frame(of: window)
-        else { return nil }
-        let title = WindowController.value(window, kAXTitleAttribute) as? String ?? ""
-        return Entry(
-          app: app, window: window, title: title.isEmpty ? app.localizedName ?? "Window" : title, frame: frame,
-          desktop: desktop, minimized: WindowController.value(window, kAXMinimizedAttribute) as? Bool ?? false)
+      return found.map {
+        Entry(
+          app: app, icon: icon, window: $0.window, title: $0.title.isEmpty ? app.localizedName ?? "Window" : $0.title,
+          frame: WindowController.flipped($0.frame, mainHeight: mainHeight), desktop: desktop, minimized: $0.minimized,
+          image: pictures[$0.window])
       }
     }
   }
 
-  private func open(back: Bool, appOnly: Bool) {
+  private func open(back: Bool, appOnly: Bool, pressed: ContinuousClock.Instant) {
     guard holding != nil else { return }
     query = nil
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    entries = windows().filter { !appOnly || $0.app.processIdentifier == front }
+    let all = windows()
+    let open = Set(all.map(\.window))
+    pictures = pictures.filter { open.contains($0.key) }
+    entries = all.filter { !appOnly || $0.app.processIdentifier == front }
     guard !entries.isEmpty else { return cancel() }
     let pointer = NSEvent.mouseLocation
     let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main
     room = min((screen?.visibleFrame.width ?? 1400) * 0.82, 1400)
     // The first is the window you are in, so start on the one before it.
     index = SwitcherRules.step(0, by: back ? -1 : 1, count: entries.count)
-    // A quick tap goes straight back without the panel flashing up.
+    // New pictures start now, so they are usually ready by the time the panel is.
+    if style == .thumbnails { capturing = Task { [weak self] in await self?.capture() } }
+    // A quick tap goes straight back without the panel flashing up. Finding the windows counts towards the wait.
     showing = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(120))
+      try? await Task.sleep(until: pressed + .milliseconds(100), clock: .continuous)
       guard !Task.isCancelled else { return }
       self?.show()
-      await self?.capture()
     }
   }
 
@@ -373,6 +432,8 @@ enum SwitcherStyle: String, CaseIterable {
     holding = nil
     showing?.cancel()
     showing = nil
+    capturing?.cancel()
+    capturing = nil
     panel?.orderOut(nil)
     panel = nil
     entries = []
@@ -398,7 +459,9 @@ enum SwitcherStyle: String, CaseIterable {
 
   private static func raise(_ entry: Entry) {
     let app = AXUIElementCreateApplication(entry.app.processIdentifier)
-    AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    if entry.minimized {
+      AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    }
     AXUIElementSetAttributeValue(entry.window, kAXMainAttribute as CFString, kCFBooleanTrue)
     // `activate()` is ignored from an app that isn't in front; this is not.
     AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
@@ -423,34 +486,49 @@ enum SwitcherStyle: String, CaseIterable {
     next.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     next.hidesOnDeactivate = false
     next.isReleasedWhenClosed = false
+    next.animationBehavior = .none
     next.contentView = host
     next.orderFrontRegardless()
     panel = next
   }
 
-  /// Pictures arrive after the panel, and only with Screen Recording already allowed.
+  /// Takes every picture at once, and only with Screen Recording already allowed.
   private func capture() async {
     guard CGPreflightScreenCaptureAccess(),
-      let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+      let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
+      !Task.isCancelled
     else { return }
     var spare = content.windows.filter { $0.windowLayer == 0 }
+    var jobs: [Task<Void, Never>] = []
     for entry in entries {
       let mine = { (window: SCWindow) in
         window.owningApplication?.processID == entry.app.processIdentifier && window.frame.size == entry.frame.size
       }
-      guard !Task.isCancelled,
-        let at = spare.firstIndex(where: { mine($0) && $0.title == entry.title }) ?? spare.firstIndex(where: mine)
+      guard let at = spare.firstIndex(where: { mine($0) && $0.title == entry.title }) ?? spare.firstIndex(where: mine)
       else { continue }
       let window = spare.remove(at: at)
-      let setup = SCStreamConfiguration()
-      let scale = min(360 / max(1, window.frame.width), 220 / max(1, window.frame.height))
-      setup.width = max(1, Int(window.frame.width * scale))
-      setup.height = max(1, Int(window.frame.height * scale))
-      setup.showsCursor = false
-      let image = try? await SCScreenshotManager.captureImage(
-        contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: setup)
-      if let at = entries.firstIndex(where: { $0.id == entry.id }) { entries[at].image = image }
+      jobs.append(Task { [weak self] in
+        // One that fails keeps its last picture.
+        guard !Task.isCancelled, let image = await Self.picture(of: window), let self, self.on else { return }
+        self.pictures[entry.window] = image
+        if let at = self.entries.firstIndex(where: { $0.id == entry.id }) { self.entries[at].image = image }
+      })
     }
+    await withTaskCancellationHandler {
+      for job in jobs { await job.value }
+    } onCancel: { [jobs] in
+      jobs.forEach { $0.cancel() }
+    }
+  }
+
+  static func picture(of window: SCWindow) async -> CGImage? {
+    let setup = SCStreamConfiguration()
+    let scale = min(360 / max(1, window.frame.width), 220 / max(1, window.frame.height))
+    setup.width = max(1, Int(window.frame.width * scale))
+    setup.height = max(1, Int(window.frame.height * scale))
+    setup.showsCursor = false
+    return try? await SCScreenshotManager.captureImage(
+      contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: setup)
   }
 }
 
@@ -562,6 +640,6 @@ private struct SwitcherView: View {
   }
 
   private func icon(_ entry: Switcher.Entry) -> some View {
-    Image(nsImage: entry.app.icon ?? NSImage()).resizable()
+    Image(nsImage: entry.icon).resizable()
   }
 }
