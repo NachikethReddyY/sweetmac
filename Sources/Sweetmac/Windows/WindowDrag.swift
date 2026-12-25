@@ -66,6 +66,7 @@ extension WindowController {
     pointerMonitors.forEach(NSEvent.removeMonitor)
     pointerMonitors = []
     drag = nil
+    dropHold()
     showSnap(nil)
   }
 
@@ -88,12 +89,17 @@ extension WindowController {
       next.moving = true
     }
     let pointer = NSEvent.mouseLocation
-    let screen = NSScreen.screens.first { $0.frame.insetBy(dx: -1, dy: -1).contains(pointer) }
-    let action = screen.flatMap { Self.target(at: pointer, in: $0.frame) }
-    let target = action.flatMap { action in screen.map { snapped(action, on: $0, window: next.from.size) } }
+    let target = snapTarget(at: pointer, window: next.from.size)
     if target != next.target { showSnap(target) }
     next.target = target
     drag = next
+  }
+
+  func snapTarget(at pointer: CGPoint, window: CGSize) -> CGRect? {
+    guard let screen = NSScreen.screens.first(where: { $0.frame.insetBy(dx: -1, dy: -1).contains(pointer) }),
+      let action = Self.target(at: pointer, in: screen.frame)
+    else { return nil }
+    return snapped(action, on: screen, window: window)
   }
 
   private func released() {

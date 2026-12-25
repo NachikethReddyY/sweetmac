@@ -1,35 +1,6 @@
 import AVFoundation
 import SwiftUI
 
-/// The next few events.
-struct NookCalendar: View {
-  @ObservedObject var controller: NotchController
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(Date(), format: .dateTime.weekday(.wide).day().month()).font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(NotchStyle.orange)
-      if !controller.showCalendar {
-        NotchPill(title: "Show Calendar", height: 24) { controller.setCalendar(true) }
-      } else if controller.events.isEmpty {
-        Text("Nothing coming up").font(.system(size: 11)).foregroundStyle(.secondary)
-      } else {
-        ForEach(controller.events.prefix(3)) { event in
-          HStack(spacing: 6) {
-            Capsule().fill(Color(nsColor: event.color)).frame(width: 3, height: 24)
-            VStack(alignment: .leading, spacing: 0) {
-              Text(event.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-              Text(event.start, format: .dateTime.weekday(.abbreviated).hour().minute())
-                .font(.system(size: 9)).foregroundStyle(.secondary)
-            }
-          }
-        }
-      }
-      Spacer(minLength: 0)
-    }.frame(maxWidth: .infinity, maxHeight: 118, alignment: .leading)
-  }
-}
-
 /// A look at yourself before a call. Nothing is recorded or kept.
 struct NookMirror: View {
   @State private var looking = false

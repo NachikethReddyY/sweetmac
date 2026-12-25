@@ -79,7 +79,7 @@ struct DockShelfView: View {
 
   @ViewBuilder private var shelfMenu: some View {
     Menu("Add Section") {
-      ForEach(DockWidgetKind.allCases) { kind in
+      ForEach(DockWidgetKind.offered) { kind in
         Button(kind.title, systemImage: kind.symbol) { store.config[side].append(DockWidget(kind: kind)) }
       }
     }
@@ -188,6 +188,7 @@ struct DockWidgetView: View {
     case .clock: ClockWidget()
     case .music: PlayerWidget()
     case .stack: StackWidget()
+    case .calendar: CalendarWidget()
     case .actions: ActionsWidget()
     case .activities: ActivitiesWidget()
     case .desktops: DesktopsWidget()

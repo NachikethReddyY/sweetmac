@@ -34,15 +34,21 @@ final class UtilityStore: ObservableObject {
     case .reminders: return "reminders"
     case .care: return "care"
     case .orbit: return "orbit"
+    case .appring: return "appring"
     case .video: return "video"
     case .float: return "float"
     case .windows: return "windows"
     case .notch: return "notch"
     case .studio: return "studio"
     case .switches: return "switches"
+    case .battery: return "battery"
+    case .calendar: return "calendar"
     case .cleaning: return "cleaning"
     case .focus: return "focus"
+    case .backdrop: return "backdrop"
     case .dictation: return "dictation"
+    case .skyhigh: return "skyhigh"
+    case .appkeys: return "appkeys"
     case .general, .library, .permissions: return nil
     }
   }

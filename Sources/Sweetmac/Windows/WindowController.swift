@@ -27,19 +27,48 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
   }
 }
 
+/// Keys that, held while dragging, move a window from anywhere in it. With Shift they resize it.
+enum WindowGrab: String, CaseIterable, Identifiable {
+  case off = "Off"
+  case controlCommand = "⌃⌘"
+  case optionCommand = "⌥⌘"
+  case controlOptionCommand = "⌃⌥⌘"
+  var id: Self { self }
+
+  private var flags: CGEventFlags {
+    switch self {
+    case .off: []
+    case .controlCommand: [.maskControl, .maskCommand]
+    case .optionCommand: [.maskAlternate, .maskCommand]
+    case .controlOptionCommand: [.maskControl, .maskAlternate, .maskCommand]
+    }
+  }
+
+  /// Whether exactly these keys are held, and if the drag should resize. Nil when it isn't ours.
+  func resizes(_ held: CGEventFlags) -> Bool? {
+    guard self != .off, held.intersection([.maskControl, .maskAlternate, .maskCommand]) == flags else { return nil }
+    return held.contains(.maskShift)
+  }
+}
+
 /// Holding the trigger shows a dial around the pointer; moving or pressing a key picks a place
 /// for the front window, and letting go puts it there.
 @MainActor final class WindowController: ObservableObject {
   static let shared = WindowController()
 
   private let defaults: UserDefaults
-  @Published var trigger: WindowTrigger { didSet { defaults.set(trigger.rawValue, forKey: "windowTrigger") } }
+  @Published var trigger: WindowTrigger {
+    didSet { if !yielding { defaults.set(trigger.rawValue, forKey: "windowTrigger") } }
+  }
+  /// While the key is being moved out of the way, which isn't anybody's choice to remember.
+  private var yielding = false
   @Published var gap: Int { didSet { defaults.set(gap, forKey: "windowGap") } }
   @Published var showDial: Bool { didSet { defaults.set(showDial, forKey: "windowDial") } }
   @Published var showPreview: Bool { didSet { defaults.set(showPreview, forKey: "windowPreview") } }
   @Published var margin: Int { didSet { defaults.set(margin, forKey: "windowMargin") } }
   @Published var dragToSnap: Bool { didSet { defaults.set(dragToSnap, forKey: "windowDrag") } }
   @Published var swipeToSnap: Bool { didSet { defaults.set(swipeToSnap, forKey: "windowSwipe") } }
+  @Published var grab: WindowGrab { didSet { defaults.set(grab.rawValue, forKey: "windowGrab") } }
   @Published private(set) var needsAccess = false
   @Published private(set) var choice: WindowAction?
 
@@ -56,6 +85,7 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
   var pointerMonitors: [Any] = []
   var drag: (window: AXUIElement, from: CGRect, title: Bool, moving: Bool, target: CGRect?)?
   var swipe: (window: AXUIElement, frame: CGRect, by: CGSize)?
+  var held: WindowHold?
   private var snap: Panel?
   /// The last shortcut, so that pressing it again steps through sizes.
   private var repeated: (command: WindowCommand, step: Int, frame: CGRect)?
@@ -79,6 +109,7 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
     margin = defaults.integer(forKey: "windowMargin")
     dragToSnap = defaults.object(forKey: "windowDrag") as? Bool ?? true
     swipeToSnap = defaults.object(forKey: "windowSwipe") as? Bool ?? true
+    grab = defaults.string(forKey: "windowGrab").flatMap(WindowGrab.init) ?? .off
   }
 
   func observe() {
@@ -114,6 +145,15 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
     if !working { removeTap() }
     if needsAccess == working { needsAccess = !working }
     if working { startPointer() } else { stopPointer() }
+  }
+
+  /// Moves the dial off keys another feature uses, or back once they are free. A key somebody picked stays.
+  func makeWay(for taken: Set<Int64>) {
+    guard defaults.string(forKey: "windowTrigger") == nil, let free = WindowTrigger.free(besides: taken), free != trigger
+    else { return }
+    yielding = true
+    trigger = free
+    yielding = false
   }
 
   func requestAccess() {
@@ -185,13 +225,20 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
       return true
     case .keyUp: return swallowed.remove(key) != nil
     case .leftMouseDown:
+      if let resize = grab.resizes(event.flags), take(resize: resize) {
+        end(apply: false)
+        swallowed.insert(-1)
+        return true
+      }
       // A click steps through the sizes that have no direction.
       guard session != nil, choice != nil || Date().timeIntervalSince(began) > 0.15 else { return false }
       let order: [WindowAction] = [.maximize, .almostMaximize, .center]
       choose(order[((choice.flatMap(order.firstIndex) ?? -1) + 1) % order.count], repeated: false)
       swallowed.insert(-1)
       return true
-    case .leftMouseUp: return swallowed.remove(-1) != nil
+    case .leftMouseUp:
+      letGo()
+      return swallowed.remove(-1) != nil
     default: return false
     }
   }
@@ -248,11 +295,14 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
 
   /// Moves a window, remembering where it was.
   func move(_ window: AXUIElement, from frame: CGRect, to target: CGRect) {
-    if !originals.contains(where: { CFEqual($0.window, window) }) {
-      originals.append((window, frame))
-      if originals.count > 50 { originals.removeFirst() }
-    }
+    remember(window, frame)
     Self.set(target, of: window)
+  }
+
+  func remember(_ window: AXUIElement, _ frame: CGRect) {
+    guard !originals.contains(where: { CFEqual($0.window, window) }) else { return }
+    originals.append((window, frame))
+    if originals.count > 50 { originals.removeFirst() }
   }
 
   func putBack(_ window: AXUIElement) {
@@ -331,11 +381,7 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
 
   private func end(apply: Bool) {
     if apply, let session, let target {
-      if !originals.contains(where: { CFEqual($0.window, session.window) }) {
-        originals.append((session.window, session.frame))
-        if originals.count > 50 { originals.removeFirst() }
-      }
-      Self.set(target, of: session.window)
+      move(session.window, from: session.frame, to: target)
     }
     session = nil
     choice = nil
@@ -413,6 +459,18 @@ enum WindowTrigger: String, CaseIterable, Identifiable {
       let main = NSScreen.screens.first
     else { return nil }
     return flipped(CGRect(origin: origin, size: size), mainHeight: main.frame.height)
+  }
+
+  static func set(origin: CGPoint, of window: AXUIElement) {
+    var point = origin
+    guard let position = AXValueCreate(.cgPoint, &point) else { return }
+    AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
+  }
+
+  static func set(size: CGSize, of window: AXUIElement) {
+    var size = size
+    guard let extent = AXValueCreate(.cgSize, &size) else { return }
+    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, extent)
   }
 
   static func set(_ frame: CGRect, of window: AXUIElement) {

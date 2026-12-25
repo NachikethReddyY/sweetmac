@@ -235,6 +235,7 @@ struct ShotTile: View {
       Button("Pin") { controller.withImage(file.url) { controller.pin($0) } }
       Button("Copy Text or QR Code") { controller.readFile(file.url) }
     }
+    SendToMenu(.files([file.url]))
     ShareLink(item: file.url)
     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
     Divider()

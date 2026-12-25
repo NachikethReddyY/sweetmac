@@ -10,10 +10,13 @@ final class ReminderWidgetModel: ObservableObject {
   /// Called when composing ends, with whether a timer was started.
   var finished: ((Bool) -> Void)?
 
-  func compose() {
-    guard stage == .idle else { return }
+  func compose(title: String = "") {
+    guard stage == .idle else {
+      if !title.isEmpty { self.title = title }
+      return
+    }
     minutes = 1
-    title = ""
+    self.title = title
     stage = .duration
   }
   func collapse(created: Bool = false) {

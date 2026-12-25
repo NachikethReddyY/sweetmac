@@ -107,10 +107,22 @@ struct DesktopsWidget: View {
     .accessibilityLabel("Desktop \(desktop.name)")
     .accessibilityAddTraits(on ? .isSelected : [])
     .contextMenu {
-      if let app = controller.frontApp {
-        Button("Move \(app.localizedName ?? "Front App") to \(desktop.name)") { controller.move(app, to: desktop.id) }
-        Divider()
+      let app = controller.frontApp
+      if !on && controller.hasFrontWindow {
+        Button("Move This Window to \(desktop.name)") { controller.moveWindow(to: desktop.id) }
+      } else if app != nil && !controller.movesWindows {
+        Button("Allow Moving Single Windows…", action: controller.requestAccess)
       }
+      if let app {
+        let name = app.localizedName ?? "Front App"
+        Button("Move \(name) to \(desktop.name)") { controller.move(app, to: desktop.id) }
+        Toggle(
+          "Keep \(name) on Every Desktop",
+          isOn: Binding(
+            get: { controller.store.everywhere.contains(app.bundleIdentifier ?? "") },
+            set: { controller.setEverywhere($0, app) }))
+      }
+      if app != nil || controller.hasFrontWindow { Divider() }
       Toggle(
         "Show Notifications on the Shelf",
         isOn: Binding(get: { desktop.alerts == true }, set: { controller.setAlerts($0, of: desktop.id) }))
@@ -173,6 +185,11 @@ struct DesktopSettings: View {
         }
         }
       }
+      if !controller.movesWindows {
+        LabeledContent("Only whole apps can move between desktops until you allow Accessibility.") {
+          Button("Allow…", action: controller.requestAccess)
+        }
+      }
       Toggle("Tile windows", isOn: Binding(get: { tiler.on }, set: { _ in tiler.toggle() }))
       Picker("Layout", selection: $tiler.layout) {
         ForEach(TilingLayout.allCases) { Text($0.title).tag($0) }
@@ -181,7 +198,7 @@ struct DesktopSettings: View {
       Text("Desktops")
     } footer: {
       Text(
-        "Each desktop remembers the apps showing on it and hides the others. Scrolling Columns keeps every window its width on a strip that follows the focus. Tiling needs Accessibility. With notifications on the shelf, each banner from those apps is shown there and removed from Notification Center; this needs Accessibility too."
+        "Each desktop remembers the windows opened on it. Apps with none there are hidden, and if an app has windows on several, the others wait just past the edge of the screen. This needs Accessibility. Without it, or for the few windows that can’t be moved, whole apps go together. Scrolling Columns keeps every window its width on a strip that follows the focus. Tiling needs Accessibility. With notifications on the shelf, each banner from those apps is shown there and removed from Notification Center; this needs Accessibility too."
       )
     }
     Section("Shortcuts") {

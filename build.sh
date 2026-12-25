@@ -22,6 +22,7 @@ cp "$tool" "$app/Contents/Resources/"
 swift build -c release --product Sweetmac \
   -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 \
   -Xlinker "$(xcrun --sdk macosx --show-sdk-version)"
+swift build -c release --product FolderPeekPreview
 cp .build/release/Sweetmac "$app/Contents/MacOS/Sweetmac"
 # llama.cpp, which runs Dictation's cleanup model, is a dynamic framework and travels inside the app.
 mkdir -p "$app/Contents/Frameworks"
@@ -46,7 +47,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>NSCameraUsageDescription</key><string>Glance checks for a face while history is visible. Screenshot can include your camera when you enable it for a recording, and the notch mirror shows it when you click it.</string>
     <key>NSRemindersFullAccessUsageDescription</key><string>Sweetmac adds your timers to Apple Reminders when you turn on sync, so your other devices can alert you.</string>
     <key>NSAppleEventsUsageDescription</key><string>Sweetmac reads the front browser tab to block websites during a focus session, shows and controls what Music or Spotify is playing, and opens Finder’s Get Info for a shelved file.</string>
-    <key>NSCalendarsFullAccessUsageDescription</key><string>Sweetmac shows your next events in the notch when you turn that on.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>Sweetmac shows your next events in the notch and menu bar when you turn that on.</string>
     <key>NSPasteboardUsageDescription</key><string>Sweetmac reads new copies to show them in your local clipboard history.</string>
 </dict>
 </plist>
@@ -58,6 +59,7 @@ if [[ "${1:-}" == "--install" ]]; then
     [[ -n "$identity" ]] || { echo "No Apple Development certificate found" >&2; exit 1; }
 fi
 codesign --force --sign "$identity" "$app/Contents/Frameworks/llama.framework"
+Sources/FolderPeekPreview/embed.sh .build/release/FolderPeekPreview "$app" "$identity"
 codesign --force --sign "$identity" "$app"
 echo "Built $app"
 if [[ "${1:-}" == "--site" ]]; then

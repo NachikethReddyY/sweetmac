@@ -49,6 +49,7 @@ struct WindowSettings: View {
         Picker("Hold", selection: $controller.trigger) {
           ForEach(WindowTrigger.allCases) { Text($0.rawValue).tag($0) }
         }
+        AppKeysDialNote()
         Toggle("Dial around the pointer", isOn: $controller.showDial)
         Toggle("Preview where the window will go", isOn: $controller.showPreview)
         Stepper(value: $controller.gap, in: 0...40, step: 2) {
@@ -66,6 +67,12 @@ struct WindowSettings: View {
       Section {
         Toggle("Drag a window to an edge or corner", isOn: $controller.dragToSnap)
         Toggle("Two-finger swipe on a title bar", isOn: $controller.swipeToSnap)
+        Picker(selection: $controller.grab) {
+          ForEach(WindowGrab.allCases) { Text($0.rawValue).tag($0) }
+        } label: {
+          Text("Drag from anywhere in a window")
+          Text("Hold these keys and drag to move it. Add ⇧ to resize it from the nearest corner.")
+        }
       } header: {
         Text("Pointer")
       } footer: {
@@ -116,27 +123,5 @@ struct WindowSettings: View {
         LabeledContent("Put back · Cancel", value: "Z  esc")
       }
     }.formStyle(.grouped)
-  }
-}
-
-private struct SwitcherSettings: View {
-  @ObservedObject private var switcher = Switcher.shared
-
-  var body: some View {
-    Section {
-      Toggle("Switch windows with ⌥Tab", isOn: $switcher.on)
-      Toggle("Take over ⌘Tab too", isOn: $switcher.commandTab).disabled(!switcher.on)
-      Picker("Show windows as", selection: $switcher.style) {
-        ForEach(SwitcherStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-      }.pickerStyle(.segmented).disabled(!switcher.on)
-      Text("⌥` switches between the front app’s windows. While it’s open: W closes, M minimises, H hides, Q quits and / searches.")
-        .font(.caption).foregroundStyle(.secondary)
-    } header: {
-      Text("Window Switcher")
-    } footer: {
-      Text(
-        "Every window on every desktop, most recent app first. Choosing one on another desktop takes you there and leaves this one as it was. Tab or the arrows move, letting go chooses, Escape cancels."
-      )
-    }
   }
 }

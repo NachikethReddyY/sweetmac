@@ -35,6 +35,7 @@ enum DockLayout {
     case .clock: return 88 / content.zoom
     case .music: return 260 / content.zoom
     case .stack: return 276 / content.zoom
+    case .calendar: return CalendarWidget.width / content.zoom
     case .actions: return CGFloat(max(1, content.actions)) * 46 + 14
     case .activities: return (CGFloat(max(1, content.activities)) * ActivitiesWidget.item + 10) / content.zoom
     case .desktops: return content.desktops

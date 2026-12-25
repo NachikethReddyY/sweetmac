@@ -7,6 +7,7 @@ import SwiftUI
   static let shared = DockPeek()
   static let windowsKey = "dockPeek.windows"
   static let foldersKey = "dockPeek.folders"
+  static let hideKey = "dockPeek.hide"
 
   private struct Item {
     let url: URL
@@ -23,6 +24,8 @@ import SwiftUI
   private var left: Date?
   /// Clicked, so it stays shut until the pointer has been elsewhere.
   private var dismissed: URL?
+  /// The front app, pressed on its own icon.
+  private var pressed: (app: NSRunningApplication, frame: CGRect, at: CGPoint, since: Date)?
 
   private static func on(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
@@ -35,9 +38,14 @@ import SwiftUI
       }
     }
     if let monitor = NSEvent.addGlobalMonitorForEvents(
-      matching: [.leftMouseDown, .rightMouseDown],
-      handler: { [weak self] _ in
+      matching: [.leftMouseDown, .rightMouseDown, .leftMouseUp],
+      handler: { [weak self] event in
         MainActor.assumeIsolated {
+          if event.type == .leftMouseUp {
+            self?.released()
+            return
+          }
+          self?.press(event)
           self?.dismissed = self?.pointed?.url
           self?.close()
         }
@@ -54,7 +62,49 @@ import SwiftUI
     monitors = []
     pointed = nil
     dismissed = nil
+    pressed = nil
     close()
+  }
+
+  // MARK: Clicking the front app's icon
+
+  /// The Dock acts when the button comes up, so the app in front is still the one from before.
+  private func press(_ event: NSEvent) {
+    pressed = nil
+    let pointer = NSEvent.mouseLocation
+    guard event.type == .leftMouseDown, UserDefaults.standard.bool(forKey: Self.hideKey), AXIsProcessTrusted(),
+      event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+      let app = NSWorkspace.shared.frontmostApplication, let item = Self.item(at: pointer, always: true), !item.folder,
+      item.url.standardizedFileURL.path == app.bundleURL?.standardizedFileURL.path, Self.showsWindow(app)
+    else { return }
+    pressed = (app, item.frame, pointer, Date())
+  }
+
+  private func released() {
+    guard let pressed else { return }
+    self.pressed = nil
+    let pointer = NSEvent.mouseLocation
+    // Holding opens the icon's menu, and dragging moves it.
+    guard Self.isClick(from: pressed.at, to: pointer, held: Date().timeIntervalSince(pressed.since)),
+      pressed.frame.contains(pointer)
+    else { return }
+    // After the Dock has told the app about the click, which would bring it back.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+      if pressed.app.isActive { pressed.app.hide() }
+    }
+  }
+
+  nonisolated static func isClick(from start: CGPoint, to end: CGPoint, held: TimeInterval) -> Bool {
+    held < 0.4 && hypot(end.x - start.x, end.y - start.y) < 6
+  }
+
+  /// With nothing on screen, a click is for opening a window or bringing one back.
+  private static func showsWindow(_ app: NSRunningApplication) -> Bool {
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+    return (list ?? []).contains {
+      $0[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier && $0[kCGWindowLayer as String] as? Int == 0
+        && $0[kCGWindowAlpha as String] as? Double != 0
+    }
   }
 
   func close() {
@@ -97,7 +147,8 @@ import SwiftUI
 
   private static func frame(_ element: AXUIElement) -> CGRect? { WindowController.frame(of: element) }
 
-  private static func item(at point: CGPoint) -> Item? {
+  /// Only what is turned on for pointing at, unless `always`.
+  private static func item(at point: CGPoint, always: Bool = false) -> Item? {
     guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return nil }
     let element = AXUIElementCreateApplication(dock.processIdentifier)
     AXUIElementSetMessagingTimeout(element, 0.15)
@@ -110,7 +161,7 @@ import SwiftUI
           let url = WindowController.value(child, kAXURLAttribute) as? URL
         else { return nil }
         let folder = kind == "AXFolderDockItem"
-        guard on(folder ? foldersKey : windowsKey) else { return nil }
+        guard always || on(folder ? foldersKey : windowsKey) else { return nil }
         return Item(url: url, folder: folder, frame: rect)
       }
     }
@@ -235,13 +286,7 @@ import SwiftUI
           ?? spare.firstIndex(where: sized) ?? spare.firstIndex(where: { $0.title == entry.title })
         else { continue }
         let window = spare.remove(at: at)
-        let setup = SCStreamConfiguration()
-        let scale = min(600 / max(1, window.frame.width), 320 / max(1, window.frame.height))
-        setup.width = max(1, Int(window.frame.width * scale))
-        setup.height = max(1, Int(window.frame.height * scale))
-        setup.showsCursor = false
-        let image = try? await SCScreenshotManager.captureImage(
-          contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: setup)
+        let image = await Switcher.picture(of: window, within: CGSize(width: 640, height: 320))
         if windows.indices.contains(index) { windows[index].image = image }
       }
     }
@@ -255,6 +300,7 @@ import SwiftUI
       if let url = app.bundleURL { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
       return
     }
+    DesktopController.shared.choose(window)
     AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
     AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
     AXUIElementSetAttributeValue(
@@ -298,12 +344,12 @@ private struct WindowPeek: View {
 
   private static let tall: CGFloat = 150
 
-  private func width(_ entry: PeekModel.Entry) -> CGFloat {
-    min(max(Self.tall * entry.frame.width / max(entry.frame.height, 1), 170), 300)
+  private func size(_ entry: PeekModel.Entry) -> CGSize {
+    SwitcherLayout.card(entry.frame.width / max(entry.frame.height, 1), style: .thumbnails, tile: Self.tall)
   }
 
   var body: some View {
-    let total = model.windows.map { width($0) + 16 }.reduce(0, +) + 8 * CGFloat(max(model.windows.count - 1, 0))
+    let total = model.windows.map { size($0).width }.reduce(0, +) + 4 * CGFloat(max(model.windows.count - 1, 0))
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 7) {
         if let icon = model.app.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
@@ -318,62 +364,36 @@ private struct WindowPeek: View {
           .accessibilityLabel("Quit")
       }.padding(.horizontal, 8)
       ScrollView(.horizontal, showsIndicators: false) {
-        HStack(alignment: .top, spacing: 8) { ForEach(model.windows) { card($0) } }
+        HStack(spacing: 4) { ForEach(model.windows) { card($0) } }
       }
     }
     .padding(10)
     .frame(width: min(total, 1100) + 20)
     .fixedSize(horizontal: false, vertical: true)
-    .widgetGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    .windowGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
   }
 
   private func card(_ entry: PeekModel.Entry) -> some View {
-    let hovered = over == entry.id
-    let width = width(entry)
-    return VStack(spacing: 6) {
-      ZStack {
-        if let image = entry.image {
-          Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
-        } else if let icon = model.app.icon {
-          Image(nsImage: icon).resizable().frame(width: 56, height: 56)
-        }
-      }
-      .frame(width: width, height: Self.tall)
-      .opacity(entry.minimized ? 0.55 : 1)
-      Text(entry.title).font(.system(size: 11, weight: .medium)).lineLimit(1).frame(width: width)
-      if entry.minimized || entry.window == nil {
-        Label(entry.minimized ? "Minimised" : "Another desktop", systemImage: entry.minimized ? "minus.circle" : "macwindow.on.rectangle")
-          .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+    let info = WindowCard.Info(
+      icon: model.app.icon ?? NSImage(), app: model.app.localizedName ?? "", title: entry.title, image: entry.image,
+      aspect: entry.frame.width / max(entry.frame.height, 1),
+      state: entry.minimized
+        ? .minimized : entry.window == nil ? .desktop(name: "Another desktop", symbol: "macwindow.on.rectangle") : nil,
+      dimmed: entry.minimized, minimized: entry.minimized, selected: over == entry.id, showsIcon: false,
+      // Quit is above, as it is for all of them.
+      controls: entry.window == nil ? [] : [.close, .minimize, .fullScreen], tile: Self.tall, size: size(entry))
+    return WindowCard(info: info) { control in
+      switch control {
+      case .close: model.shut(entry)
+      case .minimize: model.minimize(entry)
+      case .fullScreen: model.fullScreen(entry)
+      case .quit: model.quit()
       }
     }
-    .padding(8)
-    .background(.primary.opacity(hovered ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    .overlay(alignment: .topLeading) {
-      // Like a window's own buttons, they show up when you're on it.
-      if hovered && entry.window != nil {
-        HStack(spacing: 6) {
-          dot("xmark", .red, "Close window") { model.shut(entry) }
-          dot("minus", .yellow, entry.minimized ? "Restore window" : "Minimize window") { model.minimize(entry) }
-          dot("arrow.up.left.and.arrow.down.right", .green, "Full screen") { model.fullScreen(entry) }
-        }
-        .padding(8)
-      }
-    }
-    .contentShape(Rectangle())
+    .equatable()
     .onTapGesture { model.show(entry) }
     .onHover { over = $0 ? entry.id : over == entry.id ? nil : over }
-    .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     .accessibilityAction { model.show(entry) }
-  }
-
-  private func dot(_ symbol: String, _ color: Color, _ label: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Image(systemName: symbol).font(.system(size: 8, weight: .black)).foregroundStyle(.black.opacity(0.7))
-        .frame(width: 16, height: 16).background(color, in: Circle())
-    }
-    .buttonStyle(.plain).help(label).accessibilityLabel(label)
   }
 }
 
@@ -431,7 +451,7 @@ private struct FolderList: View {
     }
     .padding(12)
     .frame(width: 320)
-    .widgetGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    .windowGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
   }
 
   private func row(_ entry: FolderEntry) -> some View {

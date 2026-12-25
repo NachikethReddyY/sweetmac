@@ -4,7 +4,8 @@ import IOBluetooth
 /// The quick switches and what they change on this Mac.
 enum MacSwitch: String, CaseIterable, Identifiable {
   case awake = "Keep Awake", dark = "Dark Mode", icons = "Hide Desktop Icons", hidden = "Show Hidden Files",
-    night = "Night Shift", mute = "Mute", saver = "Screen Saver", clean = "Clean Keyboard", focus = "Do Not Disturb"
+    night = "Night Shift", bright = "Extra Brightness", mute = "Mute", saver = "Screen Saver", clean = "Clean Keyboard", focus = "Do Not Disturb",
+    keys = "Key Sounds"
 
   var id: Self { self }
 
@@ -13,6 +14,7 @@ enum MacSwitch: String, CaseIterable, Identifiable {
     switch self {
     case .icons: "Hide Icons"
     case .hidden: "Hidden Files"
+    case .bright: "Extra Bright"
     default: rawValue
     }
   }
@@ -28,6 +30,8 @@ enum MacSwitch: String, CaseIterable, Identifiable {
     case .saver: "sparkles.tv"
     case .clean: "keyboard.fill"
     case .focus: "bell.slash.fill"
+    case .bright: "sun.max.fill"
+    case .keys: "waveform"
     }
   }
 
@@ -63,7 +67,15 @@ struct AudioAccessory: Identifiable, Equatable {
     return volume
   }()
 
-  var available: [MacSwitch] { MacSwitch.allCases.filter { $0 != .night || NightShift.shared != nil } }
+  var available: [MacSwitch] {
+    MacSwitch.allCases.filter {
+      switch $0 {
+      case .night: NightShift.shared != nil
+      case .bright: ExtraBrightness.shared.supported
+      default: true
+      }
+    }
+  }
 
   func refresh() {
     var now: Set<MacSwitch> = []
@@ -77,6 +89,8 @@ struct AudioAccessory: Identifiable, Equatable {
     if Self.finder("AppleShowAllFiles") == true { now.insert(.hidden) }
     if NightShift.shared?.on == true { now.insert(.night) }
     if volume.muted { now.insert(.mute) }
+    if ExtraBrightness.shared.on { now.insert(.bright) }
+    if KeySounds.shared.on { now.insert(.keys) }
     if now != on { on = now }
   }
 
@@ -90,6 +104,11 @@ struct AudioAccessory: Identifiable, Equatable {
       if KeepAwake.shared.lowBattery {
         problem = "Battery is at 20% or less. Plug in, or turn off the low battery stop in Switches."
       }
+    case .bright:
+      guard turningOn else { ExtraBrightness.shared.stop(); break }
+      ExtraBrightness.shared.start()
+      if ExtraBrightness.shared.lowBattery { problem = "Battery is at 20% or less. Plug in to use Extra Brightness." }
+    case .keys: KeySounds.shared.on = turningOn
     case .dark:
       var error: NSDictionary?
       NSAppleScript(
@@ -114,8 +133,13 @@ struct AudioAccessory: Identifiable, Equatable {
       try? await Task.sleep(for: .milliseconds(400))
       refresh()
     }
-    // Keeping awake can be refused, so it says for itself whether it is on.
-    let holds = item == .awake ? KeepAwake.shared.on : turningOn
+    // These two can be refused, so they say for themselves whether they are on.
+    let holds =
+      switch item {
+      case .awake: KeepAwake.shared.on
+      case .bright: ExtraBrightness.shared.on
+      default: turningOn
+      }
     if !item.momentary { if holds { on.insert(item) } else { on.remove(item) } }
   }
 

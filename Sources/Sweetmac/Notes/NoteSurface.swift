@@ -162,6 +162,9 @@ struct NoteSurface: View {
       }
     }
     if !note.text.isEmpty {
+      items += SendTo.targets(for: SendKind(.text(note.text))).filter { $0.tool != .notes }.map { target in
+        Command("Send to " + target.rawValue, target.symbol) { SendTo.send(.text(note.text), to: target) }
+      }
       items += WritingAction.allCases.map { action in
         Command(action.rawValue, "apple.intelligence") { writing = action }
       }
@@ -387,6 +390,7 @@ private struct NoteLibrary: View {
       Button(note.snippet ? "Remove from Snippets" : "Save as Snippet") {
         book.edit(note.id) { $0.snippet.toggle() }
       }
+      SendToMenu(.text(note.text))
     }
   }
 

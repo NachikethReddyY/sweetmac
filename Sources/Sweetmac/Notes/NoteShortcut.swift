@@ -118,7 +118,7 @@ struct NoteShortcut: Codable, Equatable {
       conflict = nil
       return
     }
-    guard value != ClipboardShortcut.shared.key else {
+    guard value != GlobalShortcut.clipboard.key else {
       conflict = "\(value.label) is used by Clipboard."
       return
     }

@@ -8,6 +8,8 @@ actor AgentReader {
   private static let tail: UInt64 = 768 * 1024
   private let home: URL
   private var seen: [String: (Date, AgentSession?)] = [:]
+  /// What was read of the logs still being worked on, so a quiet one isn't read again.
+  private var held: [String: (Date, [String])] = [:]
   /// Where each Codex session was started, which its log says once at the top.
   private var folders: [String: String] = [:]
 
@@ -26,7 +28,8 @@ actor AgentReader {
       if let old = seen[url.path], old.0 == modified, old.1?.state != .working {
         session = old.1
       } else {
-        let lines = Self.lines(url)
+        let lines = held[url.path].flatMap { $0.0 == modified ? $0.1 : nil } ?? Self.lines(url)
+        held[url.path] = (modified, lines)
         let id = url.deletingPathExtension().lastPathComponent
         session =
           kind == .claude
@@ -37,6 +40,7 @@ actor AgentReader {
       if let session { found.append(session) }
     }
     seen = next
+    held = held.filter { next[$0.key]?.1?.state == .working }
     return found.sorted {
       ($0.state == .working ? 0 : 1, $1.updated) < ($1.state == .working ? 0 : 1, $0.updated)
     }
@@ -83,7 +87,8 @@ actor AgentReader {
     defer { try? file.close() }
     try? file.seek(toOffset: length > tail ? length - tail : 0)
     let data = (try? file.readToEnd()) ?? Data()
-    return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+    // Split as bytes: finding the characters first takes many times longer.
+    return data.split(separator: 0x0A).map { String(decoding: $0, as: UTF8.self) }
   }
 }
 

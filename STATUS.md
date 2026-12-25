@@ -1,7 +1,7 @@
 # Status of requested features
 
-Updated 24 Dec 2026. Installed build: 0.5.0 (6).
-Full test run: 237 XCTests (13 skipped, 0 failures), 142 Swift Testing tests passed.
+Updated 25 Dec 2026. Installed build: 0.5.0 (6), without the rows marked **new**.
+Full test run: 310 XCTests (20 skipped, 0 failures), 142 Swift Testing tests passed.
 
 **Live** = used in the installed app. **Render** = drawn off screen by a test and looked at. **Tests** = automated logic tests only.
 
@@ -22,14 +22,47 @@ Full test run: 237 XCTests (13 skipped, 0 failures), 142 Swift Testing tests pas
 | Notch shorter Music, Calendar, Agents panels | Yes | Render | In the live app |
 | Notch Flow page and focus sounds | Yes | Render | Sounds, coffee break |
 | Notch widgets and layout editor | Yes | Render | Mirror, Shortcuts, drag to reorder |
+| **New:** Notch Stats page | Yes | 5 tests and offscreen normal, compact, and first-sample previews | Live hardware readings and menu bar behavior |
+| **New:** Volume and brightness HUD | Yes | 32 combined HUD and Island tests, including offscreen notch and fallback pill previews | Live media keys, hardware controls, and Liquid Glass on an external display |
+| **New:** Automatic scrolling screenshots | Yes | 29 isolated tests, 14 integrated smoke tests, and offscreen light and dark controls | Automatic and manual capture in real apps |
+| **New:** Focus blur with cursor shake | Yes | 23 Backdrop tests, shared shake regression, and offscreen light and dark previews | Window stacking and blur on the live desktop |
+| **New:** Finder Quick Look for folders and archives | Yes | 19 functional tests, offscreen light and dark previews, release extension build, and strict verification of a signed sample bundle | Finder extension registration and previews in Finder |
+| **New:** Calendar in the menu bar, notch and Dock Shelf | Yes | 24 tests with sample events and offscreen light and dark previews | Calendar permissions, live popup placement, and Liquid Glass |
+| **New:** Dynamic Island activity stack, hover and notices | Yes | 28 tests, including offscreen hover, banner and droplet animations | Live menu bar interaction |
+| **New:** Native window switcher redesign | Yes | 15 tests and inspected offscreen light and dark previews | Shortcut timing, window actions, and Liquid Glass in use |
+| **New:** App Ring around the pointer | Yes | 14 tests, including App Keys shortcut coexistence, and offscreen light and dark previews | Global shortcuts, pointer input, app activation, and Liquid Glass in use |
+| **New:** App Keys with Right Option default | Yes | 37 App Keys tests, 13 App Ring tests, and offscreen light and dark settings previews | Global keyboard input, app activation, and desktop switching |
+| **New:** Dock player, notch controls, and full-screen lyrics | Yes | 19 tests and offscreen renders of output selection and lyrics | Live playback, AirPlay routing, and Liquid Glass. Queue shows Apple Music playlist order, and full-screen lyrics require an unlocked session. |
+| **New:** Battery panel and alerts | Yes | 17 synthetic tests, including offscreen light and dark previews | Live hardware readings and System Settings handoff. Charge control is handled by macOS. |
+| **New:** Animated agent mascots in the notch | Yes | 5 tests and offscreen working and completion previews with synthetic sessions | Live menu bar animation |
+| **New:** Per-window Work and Personal desktops | Yes | 33 tests covering persisted assignments, recovery, and legacy settings | Live Accessibility moves and macOS Spaces interaction |
 | Notch side buttons | Yes | Right side live | Left side (missing from the render), clicking them |
 | Studio: plugin library | Yes | Tests | Plugins page in the live app |
 | Studio: build with Claude Code, Codex, OpenCode | Yes | Claude run live; folder limit held | Codex and OpenCode runs |
+| **New:** Quick Find (⌃⌥Q) | Yes | Render and tests with sample results | Opening it, each source, pasting back, ⌘K |
+| **New:** Quick Find: apps, files, web | Yes | Tests; file search run on this Mac; Render | Opening apps, dragging a file out |
+| **New:** Shortcuts for apps | Yes | Tests: saving; Render | Pressing them |
+| **New:** Quick Find on selected text | Yes | Tests: dates, paths, event file | Reading the selection in real apps, Add to Calendar |
+| **New:** Send To between utilities | Yes | Tests: what is offered where | Sending to each one |
+| **New:** Focus companions, awake while recording | Yes | Tests: awake holds | A real session and recording, quieter alerts, sound |
+| **New:** Watched folders in Converter | Yes | Tests: a real folder and PNG; Render | A phone’s HEICs, an unplugged drive |
+| **New:** Drag windows from anywhere | Yes | Tests: keys and sizes; Render (setting) | Moving, resizing and snapping real windows |
+| **New:** Click a Dock icon to hide its app | Yes | Tests: click or hold only | In the real Dock |
+| **New:** Key Sounds | Yes | Tests; Render; engine started silently | Hearing it, delay, silence during dictation |
+| **New:** Extra Brightness | Yes | Tests only; hidden on this Mac, whose display has too little headroom | Everything, on an XDR display |
+| **New:** Audio in Converter | Yes | Tests: real sound in all five formats, sound from a video, cancel; Render | In the live app, a protected file |
+| **New:** Hidden menu bar icons | Yes | Tests of the rules; Render | Everything in a real menu bar, macOS 27 above all |
+| **New:** Next event in the menu bar | Yes | Tests; Render | With a real calendar, Join |
+| **New:** Sky High: ask about the window in front (⌃⌥A) | Yes | Tests: limits, stream, prompt, blocked apps, text limits, passwords, stopping, no process left behind; Render | Everything in the live app: opening it, clicking back to the app, Esc, dragging, follow-ups |
+| **New:** Sky High: answers from Claude Code | Yes | Live test with a made-up picture, Opus and Haiku: right answers, ignored an instruction on the picture, refused to make a file | Sonnet, usage limit, no network |
+| **New:** Sky High: reading a real window | Yes | Tests with made-up windows only | Text, picture and text recognition from real apps, each permission missing |
 
 ## Not possible or not built
 
 - Closed-lid keep awake needs administrator rights.
 - macOS has no way for an app to switch Do Not Disturb, so that button opens Focus settings.
 - OpenCode has no real sandbox.
+- Sky High only looks and answers, and only with Claude Code. Clicking, voice, on-screen hints and other agents are not built.
 - Keep Awake triggers for Wi-Fi and downloads are not built.
+- Not built: Raycast extensions, playing copied videos in the clipboard, per-app volume, searching inside ZIPs, default apps manager, AI upscaling.
 - Not built: notch lyrics, voice-following prompter, WEBP, Reminders sync, Allow/Deny for Claude Code in the notch.

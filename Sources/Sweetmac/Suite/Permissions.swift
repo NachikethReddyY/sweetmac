@@ -10,6 +10,7 @@ enum Permission: String, CaseIterable, Identifiable {
   case microphone = "Microphone"
   case camera = "Camera"
   case reminders = "Reminders"
+  case calendars = "Calendars"
   case disk = "Full Disk Access"
   enum Status { case allowed, notAsked, off }
 
@@ -22,6 +23,7 @@ enum Permission: String, CaseIterable, Identifiable {
     case .microphone: "mic.fill"
     case .camera: "camera.fill"
     case .reminders: "checklist"
+    case .calendars: "calendar"
     case .disk: "internaldrive.fill"
     }
   }
@@ -32,25 +34,27 @@ enum Permission: String, CaseIterable, Identifiable {
     case .microphone: .orange
     case .camera: .green
     case .reminders: .indigo
+    case .calendars: .red
     case .disk: .gray
     }
   }
   var purpose: String {
     switch self {
-    case .screen: "Take screenshots and record your screen."
-    case .accessibility: "Use Hyper Key, copy new screenshots with ⌘C and paste into other apps."
+    case .screen: "Take screenshots, record your screen and show Sky High the window in front."
+    case .accessibility: "Use Hyper Key and App Keys, copy new screenshots with ⌘C, paste into other apps and let Sky High read the window in front."
     case .microphone: "Record your voice in screen recordings."
     case .camera: "Show your camera in recordings, and hide history with Glance."
     case .reminders: "Sync timers to your iPhone and Apple Watch through Apple Reminders."
+    case .calendars: "Show today’s events in the menu bar, the notch and beside the Dock."
     case .disk: "Let Mac Care include protected folders in a startup disk scan."
     }
   }
   /// The utilities that stop working without it.
   var tools: [SuitePage] {
     switch self {
-    case .screen: [.screenshot, .float]
-    case .accessibility: [.hyperkey, .cleaning, .windows]
-    case .microphone, .camera, .reminders, .disk: []
+    case .screen: [.screenshot, .float, .skyhigh]
+    case .accessibility: [.hyperkey, .cleaning, .windows, .switches, .skyhigh, .appkeys]
+    case .microphone, .camera, .reminders, .calendars, .disk: []
     }
   }
   private var pane: String {
@@ -60,6 +64,7 @@ enum Permission: String, CaseIterable, Identifiable {
     case .microphone: "Microphone"
     case .camera: "Camera"
     case .reminders: "Reminders"
+    case .calendars: "Calendars"
     case .disk: "AllFiles"
     }
   }
@@ -79,6 +84,12 @@ enum Permission: String, CaseIterable, Identifiable {
     case .camera: return media(.video)
     case .reminders:
       switch EKEventStore.authorizationStatus(for: .reminder) {
+      case .fullAccess: return .allowed
+      case .notDetermined: return .notAsked
+      default: return .off
+      }
+    case .calendars:
+      switch EKEventStore.authorizationStatus(for: .event) {
       case .fullAccess: return .allowed
       case .notDetermined: return .notAsked
       default: return .off
@@ -117,6 +128,12 @@ enum Permission: String, CaseIterable, Identifiable {
       guard status == .notAsked else { return openSettings() }
       Task { @MainActor in
         _ = await AppleReminders.shared.requestAccess()
+        done()
+      }
+    case .calendars:
+      guard status == .notAsked else { return openSettings() }
+      Task { @MainActor in
+        await CalendarController.shared.askForAccess()
         done()
       }
     case .disk: openSettings()

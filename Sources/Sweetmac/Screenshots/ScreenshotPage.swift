@@ -137,6 +137,7 @@ struct ScreenshotPage: View {
         Toggle("Include pointer on main display",isOn:$cursor)
         Toggle("Hide desktop icons during screenshots",isOn:$hide)
       }
+      ShotScrollSection()
       Section("After capture") {
         Picker("Action",selection:$after) {
           ForEach(["Quick Access","Copy","Edit","Pin"],id: \.self) { Text($0) }

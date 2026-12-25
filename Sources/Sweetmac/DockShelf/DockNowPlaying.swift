@@ -10,6 +10,8 @@ struct NowPlaying: Equatable {
   var playing: Bool
   /// Zero for a live stream or anything else that can't be scrubbed.
   var duration: Double = 0
+  /// How far it had got when read.
+  var elapsed: Double = 0
   var artwork: URL?
 
   private static let preamble = """
@@ -20,6 +22,12 @@ struct NowPlaying: Equatable {
     const info = item.nowPlayingInfo;
     const value = k => info.valueForKey('kMRMediaRemoteNowPlayingInfo' + k);
     const get = k => { const v = value(k); return v.isNil() ? null : ObjC.unwrap(v); };
+    const elapsed = () => {
+      const stamp = value('Timestamp');
+      // The elapsed time is as of the timestamp, so add what has played since.
+      const since = stamp.isNil() ? 0 : -stamp.timeIntervalSinceNow * Number(get('PlaybackRate') || 0);
+      return Number(get('ElapsedTime') || 0) + since;
+    };
     """
 
   /// Artwork is only sent when it is not the one already held, named by the first argument.
@@ -33,7 +41,7 @@ struct NowPlaying: Equatable {
       return JSON.stringify({
         app: ObjC.unwrap(parent.isNil() ? client.bundleIdentifier : parent),
         title: get('Title'), artist: get('Artist'), playing: R.localIsPlaying, rate: get('PlaybackRate'),
-        duration: get('Duration'), artId: id,
+        duration: get('Duration'), elapsed: elapsed(), artId: id,
         art: id === argv[0] || data.isNil() ? null : ObjC.unwrap(data.base64EncodedStringWithOptions(0))
       });
     }
@@ -43,11 +51,7 @@ struct NowPlaying: Equatable {
     function run(argv) {
     \(preamble)
       ObjC.bindFunction('MRMediaRemoteSetElapsedTime', ['void', ['double']]);
-      const stamp = value('Timestamp');
-      const rate = Number(get('PlaybackRate') || 0);
-      // The elapsed time is as of the timestamp, so add what has played since.
-      const since = stamp.isNil() ? 0 : -stamp.timeIntervalSinceNow * rate;
-      const to = Number(get('ElapsedTime') || 0) + since + Number(argv[0]);
+      const to = argv[0].startsWith('to:') ? Number(argv[0].slice(3)) : elapsed() + Number(argv[0]);
       $.MRMediaRemoteSetElapsedTime(Math.max(0, to));
       return '';
     }
@@ -60,6 +64,7 @@ struct NowPlaying: Equatable {
     var playing: Bool?
     var rate: Double?
     var duration: Double?
+    var elapsed: Double?
     var artId: String?
     var art: String?
   }
@@ -72,7 +77,8 @@ struct NowPlaying: Equatable {
     let playing = reply.rate.map { $0 > 0 } ?? (reply.playing ?? false)
     return (
       NowPlaying(
-        app: app, title: title, artist: reply.artist ?? "", playing: playing, duration: reply.duration ?? 0),
+        app: app, title: title, artist: reply.artist ?? "", playing: playing, duration: reply.duration ?? 0,
+        elapsed: reply.elapsed ?? 0),
       reply.artId ?? "", reply.art.flatMap { Data(base64Encoded: $0) })
   }
 
@@ -106,7 +112,8 @@ struct NowPlaying: Equatable {
             self.busy = false
             guard var found else { return done(nil) }
             if found.artID != self.artID {
-              self.artID = found.artID
+              // A new song's picture can come a little after its name, so keep asking until it does.
+              self.artID = found.art == nil ? "" : found.artID
               self.picture = found.art.flatMap(Self.keep)
             }
             found.now.artwork = self.picture
@@ -123,9 +130,12 @@ struct NowPlaying: Equatable {
     }
   }
 
-  static func seek(by seconds: Int, then: @escaping @MainActor () -> Void) {
+  static func seek(by seconds: Int, then: @escaping @MainActor () -> Void) { seek("\(seconds)", then) }
+  static func seek(to seconds: Double, then: @escaping @MainActor () -> Void) { seek("to:\(Int(seconds.rounded()))", then) }
+
+  private static func seek(_ argument: String, _ then: @escaping @MainActor () -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
-      _ = run(seeking, "\(seconds)")
+      _ = run(seeking, argument)
       DispatchQueue.main.async { MainActor.assumeIsolated { then() } }
     }
   }

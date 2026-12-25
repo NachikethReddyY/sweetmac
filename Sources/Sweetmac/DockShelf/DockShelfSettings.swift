@@ -4,6 +4,7 @@ struct DockShelfSettings: View {
   @ObservedObject var store: DockShelfStore = .shared
   @AppStorage(DockPeek.windowsKey) private var peekWindows = true
   @AppStorage(DockPeek.foldersKey) private var peekFolders = true
+  @AppStorage(DockPeek.hideKey) private var clickHides = false
 
   var body: some View {
     Form {
@@ -11,7 +12,7 @@ struct DockShelfSettings: View {
         Section {
           ForEach(store.config[side]) { widget in DockWidgetRow(store: store, side: side, widget: widget) }
           Menu("Add Widget") {
-            ForEach(DockWidgetKind.allCases) { kind in
+            ForEach(DockWidgetKind.offered) { kind in
               Button(kind.title, systemImage: kind.symbol) {
                 store.config[side].append(DockWidget(kind: kind))
               }
@@ -21,11 +22,13 @@ struct DockShelfSettings: View {
           Text(side == .left ? "Left of the Dock" : "Right of the Dock")
         }
       }
+      PlayerSettings(store: store)
       if store.config.hasStack { StackSettings(store: store) }
       if store.config.hasDesktops { DesktopSettings() }
       Section {
         Toggle("Window previews on Dock icons", isOn: $peekWindows)
         Toggle("File list on Dock folders", isOn: $peekFolders)
+        Toggle("Click the front app’s icon to hide it", isOn: $clickHides)
       } header: {
         Text("Pointing at the Dock")
       } footer: {

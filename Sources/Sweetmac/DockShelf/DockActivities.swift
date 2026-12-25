@@ -1,5 +1,4 @@
 import Combine
-import EventKit
 import SwiftUI
 
 /// Something under way right now.
@@ -29,13 +28,11 @@ struct DockActivity: Identifiable, Equatable {
   nonisolated static let linger: TimeInterval = 300
 
   @Published private(set) var items: [DockActivity] = []
-  private let calendar = NotchCalendar()
   private var event: (title: String, start: Date)?
-  private var looked = Date.distantPast
   var eventStart: Date? { items.contains { $0.kind == .event } ? event?.start : nil }
 
-  /// Read once a second. The calendar, which changes rarely, once a minute, and only if access
-  /// was already given: the shelf never asks.
+  /// Read once a second. The next event is already at hand while Calendar is on anywhere, and is
+  /// left to the shelf’s own Calendar section when there is one.
   func refresh(now: Date = Date()) {
     var found: [DockActivity] = []
     if let time = FocusController.shared.menuTitle {
@@ -50,10 +47,8 @@ struct DockActivity: Identifiable, Equatable {
       if case .downloading(let share, _) = first.state { value = "\(Int((share * 100).rounded()))%" }
       found.append(.init(kind: .video, value: value, label: downloads.count > 1 ? "\(downloads.count) videos" : first.title))
     }
-    if now.timeIntervalSince(looked) >= 60 {
-      looked = now
-      event = calendar.upcoming(now: now).first { Self.soon($0.start, now: now) }.map { ($0.title, $0.start) }
-    }
+    event = DockShelfStore.shared.config.hasCalendar
+      ? nil : CalendarController.shared.upcoming.map { ($0.title, $0.start) }
     if let event, Self.soon(event.start, now: now) {
       found.append(.init(kind: .event, value: Self.countdown(to: event.start, now: now), label: event.title))
     }

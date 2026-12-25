@@ -299,6 +299,7 @@ struct DictationHistoryView: View {
 
     @ViewBuilder
     private func options(_ entry: DictationEntry) -> some View {
+        if let menu = Dictation.shared.textMenu { menu(entry.text) }
         Button(entry.starred ? "Remove Star" : "Add Star") { controller.setStarred(entry.id, !entry.starred) }
         Button("Fix and Learn…") {
             fixText = entry.text

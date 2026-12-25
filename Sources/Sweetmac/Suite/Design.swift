@@ -21,15 +21,21 @@ extension SuitePage {
     case .hyperkey: return "Keyboard"
     case .reminders: return "Productivity"
     case .focus: return "Productivity"
+    case .backdrop: return "Productivity"
     case .float: return "Productivity"
     case .orbit: return "Productivity"
+    case .appring: return "Productivity"
     case .video: return "Images & Video"
     case .windows: return "Productivity"
+    case .appkeys: return "Keyboard"
     case .notch: return "Productivity"
     case .studio: return "Productivity"
     case .switches: return "Productivity"
+    case .battery: return "Maintenance"
+    case .calendar: return "Productivity"
     case .cleaning: return "Keyboard"
     case .dictation: return "Keyboard"
+    case .skyhigh: return "Productivity"
     case .care: return "Maintenance"
     case .dockshelf: return "Productivity"
     default: return ""
@@ -47,15 +53,21 @@ extension SuitePage {
     case .hyperkey: return "One extra key for all your shortcuts."
     case .reminders: return "A short reminder in a few seconds."
     case .focus: return "One session at a time."
+    case .backdrop: return "One window clear. The rest can wait."
     case .float: return "Picture in picture for windows, videos and screens."
     case .orbit: return "Everything you reach for, around your pointer."
+    case .appring: return "Every open app, one flick away."
     case .video: return "Paste a link. Keep the video."
     case .windows: return "Every window in its place."
+    case .appkeys: return "Every app is one letter away."
     case .notch: return "Put the notch to work."
     case .studio: return "Make it yours."
     case .switches: return "The switches you reach for."
+    case .battery: return "Know what your battery is up to."
+    case .calendar: return "Your day at a glance."
     case .cleaning: return "Wipe the keys without typing a thing."
     case .dictation: return "Say it instead of typing it."
+    case .skyhigh: return "What does this mean? Just ask."
     case .dockshelf: return "Make the space beside your Dock useful."
     case .care: return "A calm checkup for storage, duplicates and updates."
     default: return ""
@@ -145,6 +157,15 @@ extension SuitePage {
         .init(symbol: "chart.bar", title: "See your progress",
           detail: "Time focused, sessions and streaks, kept on this Mac."),
       ]
+    case .backdrop:
+      return [
+        .init(symbol: "macwindow.on.rectangle", title: "One clear window",
+          detail: "Everything behind it blurs and dims, and follows you to the next one."),
+        .init(symbol: "cursorarrow.motionlines", title: "Shake to switch",
+          detail: "Shake the pointer, or press a shortcut. Hold a key to peek."),
+        .init(symbol: "slider.horizontal.3", title: "As much as you like",
+          detail: "Light, balanced or deep, with blur, tint and grain."),
+      ]
     case .cleaning:
       return [
         .init(symbol: "lock", title: "Keys locked",
@@ -159,6 +180,22 @@ extension SuitePage {
         .init(symbol: "cup.and.saucer", title: "Keep awake", detail: "For a while, always, or when a trigger holds."),
         .init(symbol: "switch.2", title: "One click", detail: "Dark Mode, desktop icons, Night Shift and more."),
         .init(symbol: "headphones", title: "Headphones", detail: "Connect paired ones without opening Settings."),
+      ]
+    case .battery:
+      return [
+        .init(symbol: "text.bubble", title: "In plain words",
+          detail: "What the battery and adapter are doing right now, and why."),
+        .init(symbol: "bolt", title: "Where power goes",
+          detail: "Watts from the battery or adapter to your Mac, plus health and heat."),
+        .init(symbol: "bell", title: "Timely reminders",
+          detail: "At a level you choose, when it is warm, or full for hours."),
+      ]
+    case .calendar:
+      return [
+        .init(symbol: "calendar", title: "Today, one click away",
+          detail: "In the menu bar, the notch or beside the Dock. Pick any of them."),
+        .init(symbol: "video", title: "Join on time", detail: "A countdown, then a Join button for calls."),
+        .init(symbol: "lock", title: "Stays on your Mac", detail: "Asks for access only when you turn it on."),
       ]
     case .studio:
       return [
@@ -187,6 +224,15 @@ extension SuitePage {
         .init(symbol: "arrow.uturn.backward", title: "Put it back",
           detail: "Return a window to where it was."),
       ]
+    case .appkeys:
+      return [
+        .init(symbol: "a.square", title: "One letter",
+          detail: "Open apps get letters by themselves. Change any you like."),
+        .init(symbol: "magnifyingglass", title: "Or a few",
+          detail: "Keep typing to find any app, and let go to open it."),
+        .init(symbol: "keyboard", title: "Your key",
+          detail: "Right Option, or another key you don’t use."),
+      ]
     case .float:
       return [
         .init(symbol: "pip", title: "Any window",
@@ -205,6 +251,15 @@ extension SuitePage {
         .init(symbol: "tray", title: "Hold on to it",
           detail: "Gather files, then drag them out together."),
       ]
+    case .appring:
+      return [
+        .init(symbol: "cursorarrow.rays", title: "Point and go",
+          detail: "Hold a mouse button or a shortcut and flick toward an app."),
+        .init(symbol: "character.cursor.ibeam", title: "Or type",
+          detail: "A letter leaves the apps that start with it. One left opens."),
+        .init(symbol: "pin", title: "Your apps",
+          detail: "Pin some, hide others, as a ring or a list."),
+      ]
     case .video:
       return [
         .init(symbol: "link", title: "Paste a link",
@@ -222,6 +277,15 @@ extension SuitePage {
           detail: "Fillers go, punctuation and lists appear, styled for the app."),
         .init(symbol: "lock", title: "On your Mac",
           detail: "Speech is recognized and tidied locally unless you choose a server."),
+      ]
+    case .skyhigh:
+      return [
+        .init(symbol: "macwindow", title: "Sees the window",
+          detail: "Press a shortcut in any app and ask about what is in front."),
+        .init(symbol: "eye", title: "Only looks",
+          detail: "It can’t click, type, open files or run commands."),
+        .init(symbol: "person.crop.circle", title: "Your own Claude",
+          detail: "Uses Claude Code on this Mac. Nothing is read until you ask."),
       ]
     case .dockshelf:
       return [
@@ -257,18 +321,24 @@ extension SuitePage {
     case .notes: return [.yellow, .orange]
     case .converter: return [.mint, .teal]
     case .dictation: return [Color(red: 0.4, green: 0.6, blue: 1.0), Color(red: 0.2, green: 0.25, blue: 0.85)]
+    case .skyhigh: return [Color(red: 1.0, green: 0.68, blue: 0.55), Color(red: 0.36, green: 0.4, blue: 0.86)]
     case .dockshelf: return [Color(red: 0.72, green: 0.54, blue: 0.4), Color(red: 0.45, green: 0.3, blue: 0.2)]
     case .glance: return [.cyan, .indigo]
     case .hyperkey: return [.orange, .red]
     case .reminders: return [Color(red: 0.36, green: 0.82, blue: 0.4), Color(red: 0.05, green: 0.52, blue: 0.2)]
     case .focus: return [Color(red: 0.93, green: 0.66, blue: 0.42), Color(red: 0.6, green: 0.33, blue: 0.18)]
+    case .backdrop: return [Color(red: 0.5, green: 0.74, blue: 0.82), Color(red: 0.16, green: 0.34, blue: 0.48)]
     case .cleaning: return [Color(red: 0.4, green: 0.8, blue: 0.9), Color(red: 0.05, green: 0.5, blue: 0.65)]
     case .notch: return [Color(white: 0.3), Color(white: 0.08)]
     case .switches: return [Color(red: 0.36, green: 0.66, blue: 1), Color(red: 0.06, green: 0.36, blue: 0.85)]
+    case .battery: return [Color(red: 0.6, green: 0.84, blue: 0.3), Color(red: 0.16, green: 0.56, blue: 0.3)]
+    case .calendar: return [Color(red: 1.0, green: 0.5, blue: 0.42), Color(red: 0.86, green: 0.16, blue: 0.2)]
     case .studio: return [Color(red: 0.72, green: 0.5, blue: 0.98), Color(red: 0.42, green: 0.2, blue: 0.82)]
     case .windows: return [Color(red: 0.55, green: 0.55, blue: 0.98), Color(red: 0.25, green: 0.22, blue: 0.72)]
+    case .appkeys: return [Color(red: 0.4, green: 0.85, blue: 0.85), Color(red: 0.05, green: 0.45, blue: 0.6)]
     case .float: return [Color(red: 0.35, green: 0.85, blue: 0.68), Color(red: 0.05, green: 0.55, blue: 0.45)]
     case .orbit: return [Color(red: 1.0, green: 0.45, blue: 0.62), Color(red: 0.55, green: 0.16, blue: 0.55)]
+    case .appring: return [Color(red: 1.0, green: 0.74, blue: 0.5), Color(red: 0.55, green: 0.42, blue: 0.92)]
     case .video: return [Color(red: 1.0, green: 0.42, blue: 0.38), Color(red: 0.72, green: 0.08, blue: 0.14)]
     case .library:
       return [Color(red: 1.0, green: 0.62, blue: 0.32), Color(red: 0.98, green: 0.36, blue: 0.40)]
@@ -290,15 +360,21 @@ extension SuitePage {
     case .hyperkey: return "capslock.fill"
     case .reminders: return "timer"
     case .focus: return "rhombus.fill"
+    case .backdrop: return "square.stack.3d.down.right.fill"
     case .float: return "pip.fill"
     case .orbit: return "circle.hexagongrid.fill"
+    case .appring: return "circle.dashed"
     case .video: return "arrow.down.circle.fill"
     case .windows: return "rectangle.split.2x1.fill"
+    case .appkeys: return "a.square.fill"
     case .notch: return "macbook"
     case .studio: return "wand.and.stars"
     case .switches: return "switch.2"
+    case .battery: return "battery.75percent"
+    case .calendar: return "calendar"
     case .cleaning: return "keyboard.fill"
     case .dictation: return "mic.fill"
+    case .skyhigh: return "text.bubble.fill"
     case .library: return "bag.fill"
     case .permissions: return "hand.raised.fill"
     case .general: return "gearshape.fill"

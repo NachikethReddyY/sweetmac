@@ -16,11 +16,15 @@ struct NotchMetrics: Equatable {
   }
 }
 
-/// Something that briefly takes over the notch.
+/// News for the island, which `IslandStack` shows one at a time.
 enum NotchFlash: Equatable {
-  case volume(Float, muted: Bool)
+  case level(SoundOrLight)
   case power(PowerState)
+  /// An agent that has finished, and one that can't go on without an answer.
   case agent(AgentSession)
+  case asks(AgentSession)
+  /// Something started behind what the island is kept on.
+  case joined(LiveKind)
 }
 
 @MainActor final class NotchController: ObservableObject {
@@ -32,13 +36,25 @@ enum NotchFlash: Equatable {
   private let defaults: UserDefaults
 
   @Published private(set) var expanded = false
-  @Published private(set) var flash: NotchFlash?
-  @Published private(set) var timerText: String?
-  @Published private(set) var events: [NotchEvent] = []
-  @Published private(set) var busy: Set<Date> = []
-  /// Shares of one, oldest first.
-  @Published private(set) var cpu: [Double] = []
-  @Published private(set) var battery: [Double] = []
+  /// What is under way, and the one island that shows it.
+  @Published private(set) var items: [LiveItem] = []
+  @Published private(set) var stack = IslandStack()
+  /// The activity on the island is open, on this side of the camera.
+  @Published private(set) var card: IslandHover.Side?
+  /// Counts the droplets that have rejoined, each with a ripple.
+  @Published private(set) var merges = 0
+  /// The pointer is on some news, which stays until it leaves.
+  @Published private var holding = false
+  private var pointing = IslandHover()
+  /// Agents already known to be waiting for an answer.
+  private var asked: Set<String> = []
+  /// Stands in for what is really under way, for drawing and tests.
+  var sample: (() -> [LiveItem])? { didSet { layout() } }
+  var flash: NotchFlash? { stack.current?.flash }
+  /// How the Mac is doing, read while the Stats page is visible.
+  @Published private(set) var stats = NotchStats()
+  /// More height for the list under the music player.
+  @Published var musicRoom: CGFloat = 0 { didSet { if musicRoom != oldValue { layout() } } }
   /// Something in the notch is being written, so it stays open and takes the keys.
   @Published var typing = false
   @Published var pinned = false
@@ -50,20 +66,30 @@ enum NotchFlash: Equatable {
   }
   @Published private(set) var dropping = false
   @Published var run = PrompterRun()
-  private var sampler = SystemSampler()
+  private var sampler: SystemSampler?
   private var beat: Timer?
   private var inside = false
   @Published private(set) var metrics = NotchMetrics()
-  @Published private(set) var calendarProblem: String?
-  @Published var showVolume: Bool { didSet { defaults.set(showVolume, forKey: "notchVolume") } }
+  /// Volume and brightness.
+  @Published var showVolume: Bool {
+    didSet {
+      defaults.set(showVolume, forKey: "notchVolume")
+      updateKeys()
+      if !showVolume {
+        hud?.hide(immediately: true)
+        clearIslandLevel()
+      }
+    }
+  }
+  /// Takes the volume and brightness keys, which keeps the macOS pop-ups away.
   @Published var replaceVolume: Bool {
     didSet {
       defaults.set(replaceVolume, forKey: "notchReplaceVolume")
       updateKeys()
+      if enabled && replaceVolume && !replacingVolume { Permission.accessibility.request {} }
     }
   }
   @Published var showPower: Bool { didSet { defaults.set(showPower, forKey: "notchPower") } }
-  @Published private(set) var showCalendar: Bool
   @Published var tab: NotchTab {
     didSet {
       defaults.set(tab.rawValue, forKey: "notchTab")
@@ -87,10 +113,13 @@ enum NotchFlash: Equatable {
     }
   }
 
-  private let volume = NotchVolume()
-  private let keys = VolumeKeys()
+  private let levels = LevelControl()
+  private var volume: NotchVolume { levels.volume }
+  private var hud: LevelHUD?
+  /// Shown for a moment on an island that is already open.
+  @Published private(set) var openLevel: SoundOrLight?
+  private var openLevelExpiry: DispatchWorkItem?
   private let power = NotchPower()
-  private lazy var calendar = NotchCalendar()
   private var enabled = false
   private var observation: AnyCancellable?
   private var changes: Set<AnyCancellable> = []
@@ -98,6 +127,8 @@ enum NotchFlash: Equatable {
   private var scrolls: Any?
   private var panel: Panel?
   private var expiry: DispatchWorkItem?
+  /// An agent that finished during quiet time.
+  private var held: AgentSession?
   private var hover: DispatchWorkItem?
   private var shrink: DispatchWorkItem?
   private var swipe: CGFloat = 0
@@ -107,16 +138,15 @@ enum NotchFlash: Equatable {
     self.defaults = defaults
     shelf = NotchShelf(defaults: defaults)
     showVolume = defaults.object(forKey: "notchVolume") as? Bool ?? true
-    replaceVolume = defaults.bool(forKey: "notchReplaceVolume")
+    replaceVolume = defaults.object(forKey: "notchReplaceVolume") as? Bool ?? true
     showPower = defaults.object(forKey: "notchPower") as? Bool ?? true
-    showCalendar = defaults.bool(forKey: "notchCalendar")
     tab = NotchTab(rawValue: defaults.string(forKey: "notchTab") ?? "") ?? .nook
     showAgents = defaults.object(forKey: "notchAgents") as? Bool ?? true
     arrangement = defaults.data(forKey: "notchLayout").flatMap { try? JSONDecoder().decode(NotchLayout.self, from: $0) }
       ?? NotchLayout()
   }
 
-  var replacingVolume: Bool { keys.running }
+  var replacingVolume: Bool { levels.running }
 
   // MARK: Lifecycle
 
@@ -132,34 +162,44 @@ enum NotchFlash: Equatable {
     enabled = on
     guard on else {
       changes = []
+      held = nil
       media.stop()
       agents.stop()
       Ambient.shared.stop()
       volume.stop()
-      keys.stop()
+      levels.takeKeys(false)
+      hud?.panel.orderOut(nil)
+      hud = nil
       power.stop()
       if let screens { NotificationCenter.default.removeObserver(screens) }
       screens = nil
       if let scrolls { NSEvent.removeMonitor(scrolls) }
       scrolls = nil
       expiry?.cancel()
+      openLevelExpiry?.cancel()
+      openLevel = nil
       hover?.cancel()
       beat?.invalidate()
+      beat = nil
+      sampler = nil
       expanded = false
       typing = false
       pinned = false
-      flash = nil
+      stack = IslandStack()
+      items = []
+      card = nil
+      holding = false
+      pointing = IslandHover()
+      asked = []
       panel?.orderOut(nil)
       panel = nil
       return
     }
     media.start()
-    volume.changed = { [weak self] level, muted in
-      guard let self, showVolume else { return }
-      present(.volume(level, muted: muted))
-    }
+    hud = LevelHUD()
+    levels.show = { [weak self] level, screen in self?.show(level, on: screen) }
+    levels.changed = { [weak self] in self?.objectWillChange.send() }
     volume.start()
-    keys.handle = { [weak self] key, down, fine in self?.press(key, down: down, fine: fine) ?? false }
     updateKeys()
     power.changed = { [weak self] state in
       guard let self, showPower else { return }
@@ -167,17 +207,28 @@ enum NotchFlash: Equatable {
     }
     power.start()
     FocusController.shared.$menuTitle.combineLatest(RemindersController.shared.$menuTitle)
-      .sink { [weak self] focus, reminder in
-        self?.timerText = focus ?? reminder
-        self?.scheduleLayout()
-      }.store(in: &changes)
+      .sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
+    DockMedia.shared.$sources.sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
     media.$track.removeDuplicates().sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
     screens = NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
     ) { [weak self] _ in MainActor.assumeIsolated { self?.layout() } }
     // Two fingers across the open notch skip tracks.
-    agents.finished = { [weak self] session in self?.present(.agent(session)) }
-    agents.$sessions.removeDuplicates().sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
+    agents.finished = { [weak self] session in
+      if QuietTime.now { self?.held = session } else { self?.present(.agent(session)) }
+    }
+    // The latest banner held back shows once it is no longer in the way.
+    FocusController.shared.$menuTitle.map { _ in }.merge(with: ShotRecorder.shared.$phase.map { _ in })
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] in
+        guard let self, let session = held, !QuietTime.now else { return }
+        held = nil
+        present(.agent(session))
+      }.store(in: &changes)
+    agents.$sessions.removeDuplicates().sink { [weak self] sessions in
+      self?.heed(sessions)
+      self?.scheduleLayout()
+    }.store(in: &changes)
     updateAgents()
     scrolls = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
       MainActor.assumeIsolated {
@@ -215,85 +266,78 @@ enum NotchFlash: Equatable {
     if new == .plugins { PluginStore.shared.refresh() }
   }
 
+  /// Opens on a page something was just sent to, and closes again if nobody comes to look.
+  func reveal(_ page: NotchTab) {
+    guard enabled else { return }
+    show(page)
+    setExpanded(true)
+    hover?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      guard let self, !inside else { return }
+      hovering(false)
+    }
+    hover = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+  }
+
   /// Starts writing in the notch, which needs the keyboard.
   func type() {
     typing = true
     panel?.makeKey()
   }
 
-  /// The banner under the camera, for news too long for the sides of it.
-  var banner: AgentSession? {
-    if !expanded, case .agent(let session) = flash { session } else { nil }
-  }
-
-  // MARK: Volume and power
+  // MARK: Volume, brightness and power
 
   private func updateKeys() {
-    if enabled && replaceVolume {
-      if !keys.start() {
-        _ = AXIsProcessTrustedWithOptions(
-          [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-      }
-    } else {
-      keys.stop()
-    }
+    levels.takeKeys(enabled && showVolume && replaceVolume)
     objectWillChange.send()
   }
 
-  private func press(_ key: VolumeKey, down: Bool, fine: Bool) -> Bool {
-    guard let level = volume.level else { return false }
-    guard down else { return true }
-    let step: Float = fine ? 1 / 64 : 1 / 16
-    var muted = volume.muted
-    var next = level
-    if key == .mute {
-      muted.toggle()
-    } else {
-      muted = false
-      next = min(1, max(0, level + (key == .up ? step : -step)))
-      volume.set(level: next)
+  /// The way in for every level: on the island if that screen has a notch, or else on glass
+  /// under the menu bar.
+  private func show(_ level: SoundOrLight, on screen: NSScreen) {
+    guard enabled, showVolume else { return }
+    let metrics = NotchMetrics.of(screen)
+    let open = (expanded || card != nil) && screen == self.screen
+    switch LevelRules.place(notch: metrics.physical, open: open) {
+    case .island:
+      hud?.hide(immediately: true)
+      present(.level(level))
+    case .openIsland:
+      hud?.hide(immediately: true)
+      showOpen(level)
+    case .pill:
+      clearIslandLevel()
+      hud?.show(level, on: screen.frame, below: open ? frameSize.height : metrics.height)
     }
-    volume.set(muted: muted)
-    present(.volume(next, muted: muted))
-    return true
   }
 
-  private func present(_ flash: NotchFlash) {
-    self.flash = flash
+  private func clearIslandLevel() {
+    openLevelExpiry?.cancel()
+    if openLevel != nil { openLevel = nil }
+    let wasShowingLevel: Bool = if case .level = flash { true } else { false }
+    stack.withdraw(source: "level", now: .now)
+    if wasShowingLevel {
+      layout()
+      pace()
+    }
+  }
+
+  func showOpen(_ level: SoundOrLight) {
+    openLevel = level
+    openLevelExpiry?.cancel()
+    let work = DispatchWorkItem { [weak self] in self?.openLevel = nil }
+    openLevelExpiry = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4, execute: work)
+  }
+
+  /// The way in for all news. One thing is shown at a time; the rest waits its turn.
+  func present(_ flash: NotchFlash) {
+    // An open agent already shows its own news.
+    if card != nil, let kind = flash.agent, stack.shown == .agent(kind) { return }
+    guard stack.post(flash, now: .now) else { return }
     layout()
-    expiry?.cancel()
-    let work = DispatchWorkItem { [weak self] in
-      self?.flash = nil
-      self?.layout()
-    }
-    expiry = work
-    let seconds: Double =
-      switch flash {
-      case .volume: 1.4
-      case .power: 3
-      case .agent: 4
-      }
-    DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
-  }
-
-  // MARK: Calendar
-
-  func setCalendar(_ on: Bool) {
-    calendarProblem = nil
-    guard on else {
-      showCalendar = false
-      defaults.set(false, forKey: "notchCalendar")
-      events = []
-      busy = []
-      return
-    }
-    Task {
-      let allowed = await calendar.requestAccess()
-      showCalendar = allowed
-      defaults.set(allowed, forKey: "notchCalendar")
-      readCalendar()
-      if !allowed { calendarProblem = "Allow Sweetmac in System Settings → Privacy & Security → Calendars." }
-    }
+    pace()
   }
 
   // MARK: Opening and closing
@@ -310,25 +354,55 @@ enum NotchFlash: Equatable {
     }
   }
 
-  func hovering(_ inside: Bool) {
-    self.inside = inside
-    hover?.cancel()
-    if !inside && (pinned || typing || dropping || sliding) { return }
-    // A short pause, so passing the pointer along the menu bar doesn't open it.
-    let work = DispatchWorkItem { [weak self] in self?.setExpanded(inside) }
-    hover = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? 0.18 : 0.3), execute: work)
+  /// Where the pointer is on the island, or nil once it is off it.
+  func pointer(at point: CGPoint?) { self.point(to: point.flatMap(island.hit)) }
+
+  private func hovering(_ inside: Bool) { point(to: inside ? .notch : nil, again: true) }
+
+  private func point(to target: IslandHover.Target?, again: Bool = false) {
+    inside = target != nil
+    if !inside && (pinned || typing || dropping || sliding) {
+      hover?.cancel()
+      return
+    }
+    if holding != (target == .news) {
+      holding.toggle()
+      if holding { expiry?.cancel() } else { pace(after: 0.8) }
+      layout()
+    }
+    switch pointing.move(to: target, again: again) {
+    case .same: break
+    case .settled: hover?.cancel()
+    case .after(let seconds):
+      hover?.cancel()
+      let work = DispatchWorkItem { [weak self] in self?.settle() }
+      hover = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+  }
+
+  private func settle() {
+    pointing.settle()
+    switch pointing.open {
+    case .panel: setExpanded(true)
+    case .card(let side): setCard(side)
+    case nil:
+      setExpanded(false)
+      setCard(nil)
+    }
   }
 
   func setExpanded(_ open: Bool) {
     guard open != expanded else { return }
+    pointing.set(open ? .panel : nil)
+    cover(open)
     beat?.invalidate()
     beat = nil
     if open {
-      readCalendar()
+      CalendarController.shared.checkAccess()
       NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-      tick()
       let beat = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+      beat.tolerance = 0.1
       RunLoop.main.add(beat, forMode: .common)
       self.beat = beat
     } else {
@@ -339,22 +413,31 @@ enum NotchFlash: Equatable {
     }
     expanded = open
     layout()
+    if open { refreshPanels() }
   }
 
-  /// Readings are only taken while there is someone to see them.
   private func tick() {
-    for reading in sampler.sample() {
-      guard let share = reading.fraction else { continue }
-      if reading.metric == .cpu && reading.value != "–" { cpu = Array((cpu + [share]).suffix(30)) }
-      if reading.metric == .battery { battery = Array((battery + [share]).suffix(30)) }
+    updateStats(periodic: true)
+    refreshPanels()
+  }
+
+  private func updateStats(periodic: Bool = false) {
+    guard enabled && expanded && page == .stats && panel != nil && screen != nil else {
+      sampler = nil
+      return
     }
+    guard periodic || sampler == nil else { return }
+    // Start a new history so the graphs omit time spent away from this page.
+    var next = sampler ?? SystemSampler()
+    var history = sampler == nil ? NotchStats() : stats
+    history.take(next.sample())
+    sampler = next
+    stats = history
+  }
+
+  private func refreshPanels() {
     DockMedia.shared.refresh()
     if page == .plugins { PluginStore.shared.refresh() }
-  }
-
-  private func readCalendar() {
-    events = showCalendar ? calendar.upcoming() : []
-    busy = showCalendar ? calendar.busyDays() : []
   }
 
   /// The buttons on one side of the open notch.
@@ -388,6 +471,7 @@ enum NotchFlash: Equatable {
   }
 
   private func scroll(_ event: NSEvent) {
+    guard expanded else { return turn(event) }
     if let slide { return slide(event) }
     // Elsewhere, sideways scrolling belongs to the page.
     guard page == .nook || page == .music else { return }
@@ -403,36 +487,212 @@ enum NotchFlash: Equatable {
     DockMedia.shared.skip(left ? .next : .previous)
   }
 
+  // MARK: The island
+
+  /// Where everything goes just now. The panel's window also holds the bar of pages.
+  var island: IslandLayout {
+    let item = shownItem
+    let news = stack.current
+    let face: IslandLayout.Face =
+      if expanded {
+        .panel(size, window: CGSize(width: max(size.width + sides, 520), height: size.height + 46))
+      } else if card != nil {
+        .tucked
+      } else if let news, !news.flash.droplet {
+        if case .level = news.flash { .level } else { .banner }
+      } else if let item {
+        .compact(wing: item.wing + (stack.order.count > 1 ? 7 : 0))
+      } else {
+        .bare
+      }
+    var layout = IslandLayout(metrics: metrics, screen: screen?.frame.width ?? 1440, face: face)
+    layout.side = side
+    layout.cardHeight = item?.cardHeight ?? 112
+    if let news, news.flash.droplet, !stack.rejoining { layout.bead = holding ? .wide : .ball }
+    return layout
+  }
+
+  var shownItem: LiveItem? { items.first { $0.kind == stack.shown } }
+
+  /// The side a card opened on, remembered while it closes.
+  private var side = IslandHover.Side.left
+
+  private func refreshItems() {
+    let found = sample?() ?? liveItems()
+    if found != items { items = found }
+    if let kept = stack.kept, !found.contains(where: { $0.kind == kept }) { return setCard(nil) }
+    var next = stack
+    let joined = next.sync(
+      found.filter { $0.active || $0.kind == stack.kept }.map { ($0.kind, $0.needsYou) }, now: .now)
+    if next != stack { stack = next }
+    joined.forEach { present(.joined($0)) }
+  }
+
+  private func liveItems() -> [LiveItem] {
+    var found = LiveItem.agents(agents.sessions)
+    let focus = FocusController.shared
+    if UtilityStore.shared.isEnabled(.focus), focus.store.clock.started {
+      found.append(.focus(LiveTimer(
+        title: focus.store.clock.phase.title, detail: "\(Int(focus.store.length / 60)) minutes",
+        time: focus.menuTitle ?? focus.store.time(), left: focus.store.progress(), running: focus.menuTitle != nil)))
+    }
+    let reminders = RemindersController.shared
+    if let time = reminders.menuTitle, let next = reminders.store.active.first {
+      found.append(.reminder(LiveTimer(
+        title: next.title, detail: "\(next.minutes) minute timer", time: time, left: next.progress())))
+    }
+    let track = media.track.map { LiveTrack(title: $0.title, artist: $0.artist, playing: $0.playing) }
+    if let track, track.playing {
+      found.append(.music(track))
+    } else if watching, let source = DockMedia.shared.current, source.playing == true || track == nil {
+      // A video in a browser, say, which only Dock Shelf looks for.
+      found.append(.music(LiveTrack(
+        title: source.title, artist: source.detail, playing: source.playing == true, source: source)))
+    } else if let track {
+      found.append(.music(track))
+    }
+    return found
+  }
+
+  /// Dock Shelf is keeping up with what plays. Otherwise what it last found may be long over.
+  private var watching: Bool {
+    let config = DockShelfStore.shared.config
+    return UtilityStore.shared.isEnabled(.dockshelf) && (config.hasPlayer || config.showsDockPlayer)
+  }
+
+  /// Notices agents that have started or stopped waiting for an answer.
+  private func heed(_ sessions: [AgentSession]) {
+    let waiting = sessions.filter { $0.question != nil }
+    let known = asked
+    asked = Set(waiting.map(\.id))
+    let answered = known.subtracting(asked)
+    for id in answered { stack.withdraw(source: "agent-\(id)", now: .now) }
+    if !answered.isEmpty { pace() }
+    if !QuietTime.now { waiting.filter { !known.contains($0.id) }.forEach { present(.asks($0)) } }
+  }
+
+  /// Runs the clock for the news on show, unless the pointer is holding it.
+  private func pace(after seconds: Double? = nil) {
+    expiry?.cancel()
+    guard !holding, let wait = stack.wait else { return }
+    let work = DispatchWorkItem { [weak self] in
+      guard let self else { return }
+      if stack.expire(now: .now) { merges += 1 }
+      layout()
+      pace()
+    }
+    expiry = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + (seconds ?? wait), execute: work)
+  }
+
+  /// Something is open, so news waits until it has closed.
+  private func cover(_ open: Bool) {
+    openLevel = nil
+    card = nil
+    stack.kept = nil
+    holding = false
+    if open {
+      expiry?.cancel()
+      stack.cover()
+    } else {
+      stack.blocked = false
+      stack.advance(now: .now)
+      pace()
+    }
+  }
+
+  /// Opens the activity on the island on one side of the camera, or closes it.
+  func setCard(_ new: IslandHover.Side?) {
+    guard new != card, !expanded else { return }
+    let shown = stack.shown
+    if new != nil && shownItem == nil { return }
+    cover(new != nil)
+    pointing.set(new.map { .card($0) })
+    if let new {
+      stack.kept = shown
+      side = new
+    }
+    card = new
+    layout()
+  }
+
+  /// The whole notch, on the page about what the island is showing.
+  func openPage() {
+    var kind = stack.shown
+    switch flash {
+    case .agent(let session), .asks(let session):
+      kind = .agent(session.kind)
+      agentPicked = session.id
+    case .joined(let new): kind = new
+    case .power: kind = nil
+    case .level, nil:
+      if case .agent(_, let sessions)? = shownItem { agentPicked = sessions.first?.id }
+    }
+    // Clicking a notice has already shown its destination.
+    if let flash { stack.withdraw(source: flash.source, now: .now) }
+    visiting =
+      switch kind {
+      case .agent: .agents
+      case .music: .music
+      case .focus, .reminder: .nook
+      case nil: nil
+      }
+    setExpanded(true)
+  }
+
+  func perform(_ action: LiveAction) {
+    let video = if case .music(let track)? = shownItem { track.source != nil } else { false }
+    switch action {
+    case .previous: if video { DockMedia.shared.skip(.previous) } else { media.previous() }
+    case .playPause: if video { DockMedia.shared.toggle() } else { media.playPause() }
+    case .next: if video { DockMedia.shared.skip(.next) } else { media.next() }
+    case .focusToggle: FocusController.shared.toggle()
+    case .focusSkip: FocusController.shared.skip()
+    case .focusStop: FocusController.shared.reset()
+    case .reminderCancel:
+      if let next = RemindersController.shared.store.active.first { RemindersController.shared.delete(next.id) }
+    }
+    scheduleLayout()
+  }
+
+  /// Two fingers or a wheel over the closed island turn to the next thing in the stack.
+  private func turn(_ event: NSEvent) {
+    guard event.momentumPhase.isEmpty, flash == nil else { return }
+    if event.phase == .began {
+      swipe = 0
+      swiped = false
+    }
+    let delta = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) ? event.scrollingDeltaY : event.scrollingDeltaX
+    if event.hasPreciseScrollingDeltas {
+      swipe += delta
+      guard !swiped, abs(swipe) > 24 else { return }
+      swiped = true
+    } else {
+      swipe = delta
+    }
+    guard swipe != 0, stack.step(swipe < 0 ? 1 : -1) else { return }
+    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    layout()
+  }
+
   // MARK: Window
 
   /// The black shape.
   var size: CGSize {
     if expanded {
-      let body = page == .nook ? arrangement.nookSize : page.body
+      var body = page == .nook ? arrangement.nookSize : page.body
+      if page == .music { body.height += musicRoom }
       let scale = arrangement.scale
       let room = (screen?.frame.width ?? 1440) - 24 - sides
       return CGSize(width: min((body.width + 72) * scale, room), height: metrics.height + (body.height + 18) * scale)
     }
-    if banner != nil { return CGSize(width: max(380, metrics.width + 120), height: metrics.height + 56) }
-    let wing: CGFloat =
-      if flash != nil { 98 }
-      else if timerText != nil { 68 }
-      else if !agents.working.isEmpty { 46 }
-      else if media.track?.playing == true { 46 }
-      else { 0 }
-    return CGSize(width: metrics.width + wing * 2, height: metrics.height)
+    return island.body
   }
 
   /// Room for the side buttons, the same on both so the notch stays centred.
   var sides: CGFloat { actions(left: true).isEmpty && actions(left: false).isEmpty ? 0 : 104 }
 
-  /// The window also holds the bar of pages and room for the shadow.
-  private var frameSize: CGSize {
-    let size = size
-    if expanded { return CGSize(width: max(size.width + sides, 520) + 24, height: size.height + 8 + 38 + 22) }
-    if banner != nil { return CGSize(width: size.width + 24, height: size.height + 22) }
-    return size
-  }
+  private var frameSize: CGSize { island.window }
 
   /// Room for the largest page with its bar of pages.
   static let canvas: CGSize = {
@@ -443,10 +703,7 @@ enum NotchFlash: Equatable {
   }()
 
   /// Nothing to show and no notch to sit behind.
-  private var hidden: Bool {
-    !metrics.physical && !expanded && flash == nil && timerText == nil && media.track?.playing != true
-      && agents.working.isEmpty
-  }
+  private var hidden: Bool { !metrics.physical && island.face == .bare && island.bead == nil }
 
   private var screen: NSScreen? {
     NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first
@@ -470,7 +727,8 @@ enum NotchFlash: Equatable {
     // the view along with the window made SwiftUI animate the jump, so the notch came loose.
     let canvas = Self.canvas
     host.frame = CGRect(origin: .zero, size: canvas)
-    let holder = NSView(frame: host.frame)
+    let holder = IslandTracker(frame: host.frame)
+    holder.moved = { [weak self] in self?.pointer(at: $0) }
     holder.clipsToBounds = true
     holder.addSubview(host)
     panel.contentView = holder
@@ -485,6 +743,8 @@ enum NotchFlash: Equatable {
 
   /// Grows at once and shrinks after the spring settles, so nothing is clipped on the way.
   private func layout() {
+    refreshItems()
+    updateStats()
     guard let panel, let screen else { return }
     let metrics = NotchMetrics.of(screen)
     if metrics != self.metrics { self.metrics = metrics }
@@ -515,7 +775,7 @@ enum NotchFlash: Equatable {
     if roomy != target {
       let work = DispatchWorkItem { place(target) }
       shrink = work
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
     }
   }
 }

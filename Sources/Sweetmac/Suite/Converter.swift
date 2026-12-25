@@ -22,6 +22,9 @@ enum VideoSize: String, CaseIterable, Identifiable {
   var compact = false
   @Published var size = VideoSize.full
   @Published var imageFormat = ImageFormat.jpg
+  @Published var audioFormat = AudioFormat.m4a
+  /// Saves the sound of a video, in the audio format, instead of the video.
+  @Published var audioOnly = false
   @Published private(set) var source: URL?
   @Published private(set) var output: URL?
   @Published private(set) var busy = false
@@ -35,6 +38,14 @@ enum VideoSize: String, CaseIterable, Identifiable {
     Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
   }
 
+  /// Beside the original, unless that is in Sweetmac's own hidden folder, where nobody would look.
+  static func home(for input: URL) -> URL {
+    let beside = input.deletingLastPathComponent()
+    let hidden = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".sweet").path + "/"
+    guard input.standardizedFileURL.path.hasPrefix(hidden) else { return beside }
+    return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? beside
+  }
+
   static func destination(for input: URL, in folder: URL, extension ext: String = "mp4") -> URL {
     let name = input.deletingPathExtension().lastPathComponent
     var i = 0
@@ -44,6 +55,10 @@ enum VideoSize: String, CaseIterable, Identifiable {
       if !FileManager.default.fileExists(atPath: url.path) { return url }
       i += 1
     }
+  }
+
+  func makesAudio(from input: URL) -> Bool {
+    AudioConverter.recognizes(input) || (audioOnly && !ImageConverter.recognizes(input))
   }
 
   func start(_ input: URL, completion: ((URL?, String?) -> Void)? = nil) {
@@ -64,10 +79,10 @@ enum VideoSize: String, CaseIterable, Identifiable {
         guard input.isFileURL,
           try input.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
         else {
-          error = "Drop an image or video file from Finder."
+          error = "Drop an image, video or audio file from Finder."
           return
         }
-        let parent = folder ?? input.deletingLastPathComponent()
+        let parent = folder ?? Self.home(for: input)
         // AVFoundation can leave auxiliary files behind after cancellation.
         let staging = parent.appendingPathComponent(
           ".sweetmac-\(UUID().uuidString)", isDirectory: true)
@@ -76,10 +91,19 @@ enum VideoSize: String, CaseIterable, Identifiable {
           attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: staging) }
         let image = ImageConverter.recognizes(input)
-        let ext = image ? imageFormat.rawValue.lowercased() : (movieType == .mov ? "mov" : "mp4")
+        let audio = makesAudio(from: input)
+        let ext =
+          image ? imageFormat.rawValue.lowercased() : audio ? audioFormat.ext : (movieType == .mov ? "mov" : "mp4")
         let temp = staging.appendingPathComponent("export." + ext)
         if image {
           try await ImageConverter.export(input, as: imageFormat, to: temp, compact: compact)
+        } else if audio {
+          try await AudioConverter.export(input, as: audioFormat, to: temp) { value in
+            Task { @MainActor [weak self] in
+              // One that arrives late must not move the bar back.
+              if let self, self.busy, value > self.progress { self.progress = min(value, 1) }
+            }
+          }
         } else {
           try await exportVideo(input, to: temp)
           guard error == nil else { return }
@@ -101,7 +125,7 @@ enum VideoSize: String, CaseIterable, Identifiable {
       let encoder = AVAssetExportSession(asset: asset, presetName: size.preset),
       encoder.supportedFileTypes.contains(movieType)
     else {
-      error = "Choose an image or video macOS can open."
+      error = "Choose a file macOS can open."
       return
     }
     try Task.checkCancellation()
@@ -142,7 +166,7 @@ enum VideoSize: String, CaseIterable, Identifiable {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = folderOnly
     panel.canChooseFiles = !folderOnly
-    if !folderOnly { panel.allowedContentTypes = [.image, .movie, .video] }
+    if !folderOnly { panel.allowedContentTypes = [.image, .movie, .video, .audio] }
     panel.prompt = folderOnly ? "Choose Folder" : "Convert"
     guard panel.runModal() == .OK, let url = panel.url else { return }
     if folderOnly { folder = url } else { start(url) }
@@ -180,6 +204,17 @@ struct ConverterView: View {
   @AppStorage("disableConverterWheel") private var wheelDisabled = false
   @State private var hovering = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  /// A size, or none for only the sound.
+  private var preset: Binding<VideoSize?> {
+    Binding {
+      model.audioOnly ? nil : model.size
+    } set: { size in
+      model.audioOnly = size == nil
+      if let size { model.size = size }
+    }
+  }
+
   var body: some View {
     ScrollView {
       VStack(spacing: 18) {
@@ -188,21 +223,30 @@ struct ConverterView: View {
           Spacer()
           Picker("Format", selection: $model.imageFormat) {
             ForEach(ImageFormat.allCases) { format in Text(format.rawValue).tag(format) }
-          }.pickerStyle(.segmented).frame(maxWidth: 380)
+          }.pickerStyle(.segmented).frame(maxWidth: 380, alignment: .trailing)
         }.disabled(model.busy)
         HStack {
-          Label("MP4 · H.264", systemImage: "film").font(.headline)
+          Label(model.audioOnly ? "Video" : "MP4 · H.264", systemImage: "film").font(.headline)
           Spacer()
-          Picker("Preset", selection: $model.size) {
-            ForEach(VideoSize.allCases) { size in Text(size.rawValue).tag(size) }
-          }.pickerStyle(.segmented).frame(maxWidth: 380)
+          Picker("Preset", selection: preset) {
+            ForEach(VideoSize.allCases) { size in Text(size.rawValue).tag(Optional(size)) }
+            Text("Audio only").tag(VideoSize?.none)
+          }.pickerStyle(.segmented).frame(maxWidth: 380, alignment: .trailing)
+        }.disabled(model.busy)
+        HStack {
+          Label("Audio", systemImage: "waveform").font(.headline)
+          Spacer()
+          Picker("Format", selection: $model.audioFormat) {
+            ForEach(AudioFormat.allCases) { format in Text(format.rawValue).tag(format) }
+          }.pickerStyle(.segmented).frame(maxWidth: 380, alignment: .trailing)
         }.disabled(model.busy)
         VStack(spacing: 12) {
           if let source = model.source {
             let isImage = ImageConverter.recognizes(source)
+            let isAudio = model.makesAudio(from: source)
             Image(
               systemName: model.busy
-                ? (isImage ? "photo" : "film")
+                ? (isImage ? "photo" : isAudio ? "waveform" : "film")
                 : model.output == nil ? "exclamationmark.triangle" : "checkmark.circle.fill"
             )
             .font(.system(size: 36)).foregroundStyle(
@@ -214,7 +258,8 @@ struct ConverterView: View {
                 ProgressView("Converting to \(model.imageFormat.rawValue)…")
               } else {
                 ProgressView(value: model.progress).frame(maxWidth: 340)
-                Text("Converting to MP4 · \(Int(model.progress * 100))%").monospacedDigit()
+                Text("Converting to \(isAudio ? model.audioFormat.rawValue : "MP4") · \(Int(model.progress * 100))%")
+                  .monospacedDigit()
               }
               Button("Cancel") { model.cancel() }.secondaryAction()
             } else if let output = model.output {
@@ -225,6 +270,7 @@ struct ConverterView: View {
                 Button("Show in Finder") {
                   NSWorkspace.shared.activateFileViewerSelecting([output])
                 }.primaryAction()
+                SendToMenu(.files([output])).fixedSize()
                 Button("Convert Another") { model.reset() }.secondaryAction()
               }
             } else {
@@ -236,9 +282,9 @@ struct ConverterView: View {
             }
           } else {
             ConverterArtwork(active: hovering, format: model.imageFormat)
-            Text(hovering ? "Release to convert" : "Drop an image or video here").font(
+            Text(hovering ? "Release to convert" : "Drop an image, video or audio file here").font(
               .title2.bold())
-            Text("HEIC, JPG, PNG, WebP, MOV, MP4 and more").foregroundStyle(.secondary)
+            Text("HEIC, JPG, PNG, WebP, MOV, MP4, MP3, WAV and more").foregroundStyle(.secondary)
             Button("Choose File…") { model.choose(folderOnly: false) }.primaryAction().controlSize(
               .large)
           }
@@ -275,6 +321,7 @@ struct ConverterView: View {
             "While dragging an image or video, hold ⌥ or shake left and right. Drop on a preset to convert."
           )
         }.toggleStyle(.switch).frame(maxWidth: .infinity, alignment: .leading)
+        WatchedFoldersView()
         Text("Keeps the original. Images retain their dimensions.").font(.callout)
           .foregroundStyle(.secondary)
       }.padding(.horizontal, 28).padding(.vertical, 18)

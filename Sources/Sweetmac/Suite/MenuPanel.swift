@@ -100,97 +100,16 @@ struct MenuTools: View {
   @ObservedObject private var reminders = RemindersController.shared
   @ObservedObject private var focus = FocusController.shared
   @ObservedObject private var recorder = ShotRecorder.shared
-
-  private struct Action: Identifiable {
-    let title: String
-    let symbol: String
-    let tool: SuitePage
-    var shortcut = ""
-    let run: @MainActor () -> Void
-    var id: String { title }
-  }
-
-  private var actions: [Action] {
-    var list: [Action] = []
-    if store.isEnabled(.clipboard) {
-      list.append(.init(title: "Clipboard", symbol: "doc.on.clipboard", tool: .clipboard, shortcut: ClipboardShortcut.shared.key.label) {
-        app.toggle()
-      })
-    }
-    if store.isEnabled(.screenshot) {
-      let keys = ShotShortcuts.shared.keys
-      func shot(_ title: String, _ symbol: String, _ command: ShotCommand) {
-        list.append(.init(title: title, symbol: symbol, tool: .screenshot, shortcut: keys[command]?.label ?? "") {
-          ScreenshotController.shared.run(command)
-        })
-      }
-      shot("Capture Area", "rectangle.dashed", .area)
-      shot("Window", "macwindow", .window)
-      shot("Full Screen", "display", .display)
-      shot(recorder.isActive ? "Stop" : "Record", recorder.isActive ? "stop.circle.fill" : "record.circle", .record)
-      shot("Copy Text", "text.viewfinder", .text)
-      shot("Captures", "photo.stack", .history)
-    }
-    if store.isEnabled(.notes) {
-      list.append(.init(title: "Quick Note", symbol: "note.text", tool: .notes,
-        shortcut: NotesController.shared.shortcut.label) { app.showNotes() })
-    }
-    if store.isEnabled(.reminders) {
-      list.append(.init(title: "New Timer", symbol: "plus.circle", tool: .reminders,
-        shortcut: reminders.shortcut.label) { reminders.newReminder() })
-    }
-    if store.isEnabled(.cleaning) {
-      list.append(.init(title: "Clean Keys", symbol: "keyboard", tool: .cleaning) {
-        CleaningController.shared.start()
-        // A refusal is explained on the page.
-        if !CleaningController.shared.locked {
-          NotificationCenter.default.post(name: .openPage, object: SuitePage.cleaning)
-        }
-      })
-    }
-    if store.isEnabled(.float) {
-      list.append(.init(title: "Float Window", symbol: "pip.enter", tool: .float,
-        shortcut: FloatController.shared.shortcuts[0].label) { FloatController.shared.floatFront() })
-      list.append(.init(title: "Float Video", symbol: "play.rectangle", tool: .float,
-        shortcut: FloatController.shared.shortcuts[2].label) { FloatController.shared.floatVideo() })
-      list.append(.init(title: "Float Screen", symbol: "display", tool: .float,
-        shortcut: FloatController.shared.shortcuts[3].label) { FloatController.shared.floatScreen() })
-    }
-    if store.isEnabled(.orbit) {
-      list.append(.init(title: "Orbit", symbol: "circle.hexagongrid", tool: .orbit,
-        shortcut: OrbitController.shared.shortcut.label) { OrbitController.shared.show() })
-    }
-    if store.isEnabled(.video) {
-      list.append(.init(title: "Get Video", symbol: "arrow.down.circle", tool: .video) {
-        // A copied link starts straight away; the page shows how it is going.
-        if let link = VideoController.copiedLink(), VideoCommand.isYouTube(link) {
-          VideoController.shared.download(link.absoluteString)
-        }
-        NotificationCenter.default.post(name: .openPage, object: SuitePage.video)
-      })
-    }
-    if store.isEnabled(.converter) {
-      list.append(.init(title: "Convert", symbol: "arrow.triangle.2.circlepath", tool: .converter) {
-        NotificationCenter.default.post(name: .openPage, object: SuitePage.converter)
-      })
-    }
-    if store.isEnabled(.dockshelf) {
-      list.append(.init(title: "Dock Shelf", symbol: "dock.rectangle", tool: .dockshelf) {
-        NotificationCenter.default.post(name: .openPage, object: SuitePage.dockshelf)
-      })
-    }
-    if store.isEnabled(.care) {
-      list.append(.init(title: "Mac Care", symbol: "sparkles", tool: .care) { app.openCare() })
-    }
-    return list
-  }
+  @ObservedObject private var calendar = CalendarController.shared
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    let actions = SuiteAction.available(app)
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 4) {
         Text("Sweetmac").font(.headline)
         Spacer()
+        icon("magnifyingglass", "Quick Find  \(GlobalShortcut.find.key.label)") { run { app.find.open() } }
         icon("macwindow", "Open Sweetmac") { run { app.openSuite() } }
         icon("gearshape", "Settings") { run { app.settings() } }
         icon("power", "Quit Sweetmac") { app.quit() }
@@ -205,6 +124,13 @@ struct MenuTools: View {
       if actions.isEmpty {
         Text("Turn on a utility in Sweetmac to see its actions here.")
           .font(.callout).foregroundStyle(.secondary)
+      }
+      if calendar.shows(.menuBar), let event = calendar.soon {
+        Divider()
+        EventRow(event: event, day: event.start, now: calendar.now, clock: calendar.clock) {
+          close()
+          calendar.join($0)
+        }.padding(.horizontal, 4)
       }
       if store.isEnabled(.switches) {
         Divider()

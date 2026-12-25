@@ -31,7 +31,9 @@ struct ShotVideoOptions {
     case idle, preparing, countdown(Int), recording, paused, finishing
   }
 
-  @Published private(set) var phase = Phase.idle
+  @Published private(set) var phase = Phase.idle {
+    didSet { KeepAwake.shared.hold(.recording, isActive) }
+  }
   @Published var options = ShotVideoOptions()
 
   private var onRecorded: ((URL) -> Void)?

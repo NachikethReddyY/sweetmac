@@ -6,48 +6,88 @@ import SwiftUI
 /// feature holds would run it, and the field would never see them.
 @MainActor enum ShortcutKeys {
   static func suspend() {
-    ClipboardShortcut.shared.suspend()
+    GlobalShortcut.clipboard.suspend()
+    GlobalShortcut.find.suspend()
+    GlobalShortcut.skyHigh.suspend()
+    GlobalShortcut.appRing.suspend()
+    AppShortcuts.shared.suspend()
     NotesController.shared.suspendShortcut()
     ShotShortcuts.shared.suspend()
     RemindersController.shared.suspendShortcut()
     FocusController.shared.suspendShortcut()
+    BackdropController.shared.suspendShortcuts()
     FloatController.shared.suspendShortcuts()
     OrbitController.shared.suspendShortcut()
     DesktopShortcuts.shared.suspend()
     WindowShortcuts.shared.suspend()
     DictationShortcuts.shared.suspend()
+    AppKeys.shared.suspend()
   }
 
   static func resume() {
-    ClipboardShortcut.shared.resume()
+    GlobalShortcut.clipboard.resume()
+    GlobalShortcut.find.resume()
+    GlobalShortcut.skyHigh.resume()
+    GlobalShortcut.appRing.resume()
+    AppShortcuts.shared.resume()
     NotesController.shared.resumeShortcut()
     ShotShortcuts.shared.resume()
     RemindersController.shared.resumeShortcut()
     FocusController.shared.resumeShortcut()
+    BackdropController.shared.resumeShortcuts()
     FloatController.shared.resumeShortcuts()
     OrbitController.shared.resumeShortcut()
     DesktopShortcuts.shared.resume()
     WindowShortcuts.shared.resume()
     DictationShortcuts.shared.resume()
+    AppKeys.shared.resume()
   }
 }
 
-/// The keys that bring up the clipboard history.
-@MainActor final class ClipboardShortcut: ObservableObject {
-  static let shared = ClipboardShortcut()
-  static let standard = NoteShortcut(key: UInt32(kVK_ANSI_V), flags: UInt32(cmdKey | shiftKey), label: "⇧⌘V")
+/// Keys that bring up one thing from anywhere: the clipboard history, Quick Find or Sky High.
+@MainActor final class GlobalShortcut: ObservableObject {
+  static let clipboard = GlobalShortcut(
+    id: 1, name: "clipboardShortcut",
+    standard: NoteShortcut(key: UInt32(kVK_ANSI_V), flags: UInt32(cmdKey | shiftKey), label: "⇧⌘V"))
+  static let findID: UInt32 = 63
+  static let find = GlobalShortcut(
+    id: findID, name: "findShortcut",
+    standard: NoteShortcut(key: UInt32(kVK_ANSI_Q), flags: UInt32(controlKey | optionKey), label: "⌃⌥Q"))
+  static let skyHighID: UInt32 = 64
+  static let skyHigh = GlobalShortcut(
+    id: skyHighID, name: "skyHighShortcut",
+    standard: NoteShortcut(key: UInt32(kVK_ANSI_A), flags: UInt32(controlKey | optionKey), label: "⌃⌥A"))
+  static let appRingID: UInt32 = 65
+  static let appRing = GlobalShortcut(
+    id: appRingID, name: "appRingShortcut",
+    standard: NoteShortcut(key: UInt32(kVK_ANSI_W), flags: UInt32(controlKey | optionKey), label: "⌃⌥W"))
 
   @Published private(set) var key: NoteShortcut
   @Published private(set) var problem: String?
+  private let id: UInt32
+  private let name: String
   private let defaults: UserDefaults
   private var hotKey: EventHotKeyRef?
   private var enabled = false
 
-  init(defaults: UserDefaults = .standard) {
+  /// An event tap in front of Carbon can leave this chord for its registered shortcut.
+  func claims(key code: Int, flags: CGEventFlags) -> Bool {
+    guard hotKey != nil, code == Int(key.key) else { return false }
+    let mapping: [(CGEventFlags, Int)] = [
+      (.maskCommand, cmdKey), (.maskAlternate, optionKey), (.maskControl, controlKey), (.maskShift, shiftKey),
+    ]
+    let modifiers = mapping.reduce(UInt32(0)) { result, pair in
+      flags.contains(pair.0) ? result | UInt32(pair.1) : result
+    }
+    return modifiers == key.flags
+  }
+
+  init(id: UInt32, name: String, standard: NoteShortcut, defaults: UserDefaults = .standard) {
+    self.id = id
+    self.name = name
     self.defaults = defaults
     key =
-      defaults.data(forKey: "clipboardShortcut").flatMap { try? JSONDecoder().decode(NoteShortcut.self, from: $0) }
-      ?? Self.standard
+      defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(NoteShortcut.self, from: $0) } ?? standard
   }
 
   /// False when another app holds the keys.
@@ -60,7 +100,7 @@ import SwiftUI
   private func claim(_ value: NoteShortcut) -> EventHotKeyRef? {
     var ref: EventHotKeyRef?
     let status = RegisterEventHotKey(
-      value.key, value.flags, EventHotKeyID(signature: 0x5357_4D43, id: 1), GetApplicationEventTarget(), 0, &ref)
+      value.key, value.flags, EventHotKeyID(signature: 0x5357_4D43, id: id), GetApplicationEventTarget(), 0, &ref)
     return status == noErr ? ref : nil
   }
 
@@ -76,7 +116,7 @@ import SwiftUI
     }
     problem = nil
     key = value
-    defaults.set(try? JSONEncoder().encode(value), forKey: "clipboardShortcut")
+    defaults.set(try? JSONEncoder().encode(value), forKey: name)
   }
 
   func suspend() {

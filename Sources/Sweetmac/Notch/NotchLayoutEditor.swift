@@ -330,9 +330,7 @@ struct NotchWidgets: View {
       }
       switch selected {
       case .calendar:
-        Toggle(
-          "Show your calendar", isOn: Binding(get: { controller.showCalendar }, set: { controller.setCalendar($0) }))
-        if let problem = controller.calendarProblem { Text(problem).font(.caption).foregroundStyle(.red) }
+        CalendarToggle(place: .notch)
       case .mirror:
         Text("The camera is off until you click the block, and stops when the notch closes.")
           .font(.caption).foregroundStyle(.secondary)

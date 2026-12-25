@@ -11,8 +11,15 @@ enum DockTone {
   private static let scale: CGFloat = 0.125
   private static var cache: [String: CGContext] = [:]
 
-  /// Perceived brightness, 0 to 1, of the wallpaper under `rect`. Nil if it can't be read.
-  static func brightness(under rect: CGRect, on screen: NSScreen) -> Double? {
+  /// The brightest wallpaper under any of these, 0 to 1. One that can't be read counts as a half.
+  /// Finding the picture asks other programs and is slow, so it is done once for all of them.
+  static func brightest(under areas: [CGRect], on screen: NSScreen) -> Double {
+    guard !areas.isEmpty else { return 0 }
+    let picture = picture(on: screen)
+    return areas.map { area in picture.flatMap { brightness(of: $0, under: area, on: screen) } ?? 0.5 }.max() ?? 0
+  }
+
+  private static func picture(on screen: NSScreen) -> CGContext? {
     guard let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
     // The file is replaced in place when some apps set a new picture.
     let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
@@ -21,7 +28,11 @@ enum DockTone {
       if cache.count > 4 { cache = [:] }
       cache[key] = render(url, size: screen.frame.size)
     }
-    guard let context = cache[key], let data = context.data else { return nil }
+    return cache[key]
+  }
+
+  private static func brightness(of context: CGContext, under rect: CGRect, on screen: NSScreen) -> Double? {
+    guard let data = context.data else { return nil }
     let area = rect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
       .applying(CGAffineTransform(scaleX: scale, y: scale)).integral
       .intersection(CGRect(x: 0, y: 0, width: context.width, height: context.height))

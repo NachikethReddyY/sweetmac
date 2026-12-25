@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ClipboardSettings: View {
   @ObservedObject var history: History
-  @ObservedObject private var shortcut = ClipboardShortcut.shared
+  @ObservedObject private var shortcut = GlobalShortcut.clipboard
   @State private var clearing = false
   @State private var trusted = AXIsProcessTrusted()
 

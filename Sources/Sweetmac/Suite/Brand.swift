@@ -14,7 +14,14 @@ enum Brand {
     return path
   }
 
-  static func menuPill(time: String?, focusing: Bool = false) -> NSImage {
+  /// What the menu bar item shows: one thing at a time.
+  static func menu(focus: String?, reminder: String?) -> (text: String?, label: String, focusing: Bool) {
+    if let focus { return (focus, "Sweetmac, focusing, \(focus) left", true) }
+    if let reminder { return (reminder, "Sweetmac, next timer in \(reminder)", false) }
+    return (nil, "Sweetmac", false)
+  }
+
+  static func menuPill(time: String?, label: String = "Sweetmac", focusing: Bool = false) -> NSImage {
     guard let time else { return menuIcon() }
     let mark = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
       if focusing {
@@ -40,7 +47,7 @@ enum Brand {
       text.draw(at: NSPoint(x: 32, y: (22 - text.size(withAttributes: font).height) / 2), withAttributes: font)
       return true
     }
-    image.accessibilityDescription = focusing ? "Sweetmac, focusing, \(time) left" : "Sweetmac, next timer in \(time)"
+    image.accessibilityDescription = label
     return image
   }
 

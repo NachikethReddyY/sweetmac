@@ -9,14 +9,20 @@ enum SuitePage: String, CaseIterable, Identifiable {
   case care = "Mac Care"
   case reminders = "Reminders"
   case focus = "Focus"
+  case backdrop = "Backdrop"
+  case calendar = "Calendar"
   case cleaning = "Clean Keyboard"
   case dictation = "Dictation"
+  case skyhigh = "Sky High"
   case notch = "Notch"
   case studio = "Studio"
   case switches = "Switches"
+  case battery = "Battery"
   case windows = "Window Snap"
+  case appkeys = "App Keys"
   case float = "Float"
   case orbit = "Orbit"
+  case appring = "App Ring"
   case video = "Video Downloader"
   case converter = "Converter"
   case dockshelf = "Dock Shelf"
@@ -25,7 +31,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
   case permissions = "Permissions"
   case general = "Settings"
   var id: Self { self }
-  static var tools: [Self] { allCases.filter { ![.library, .permissions, .general].contains($0) } }
+  static var tools: [Self] { allCases.filter { ![.library, .permissions, .general].contains($0) && ($0 != .battery || BatteryReading.hasBattery) } }
   var symbol: String {
     switch self {
     case .library: return "square.grid.2x2.fill"
@@ -35,15 +41,21 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .care: return "sparkles"
     case .reminders: return "timer"
     case .focus: return "rhombus.fill"
+    case .backdrop: return "square.stack.3d.down.right"
     case .float: return "pip"
     case .orbit: return "circle.hexagongrid"
+    case .appring: return "circle.dashed"
     case .video: return "arrow.down.circle"
     case .windows: return "rectangle.split.2x1"
+    case .appkeys: return "a.square"
     case .notch: return "macbook"
     case .studio: return "wand.and.stars"
     case .switches: return "switch.2"
+    case .battery: return "battery.75percent"
+    case .calendar: return "calendar"
     case .cleaning: return "keyboard"
     case .dictation: return "mic"
+    case .skyhigh: return "text.bubble"
     case .converter: return "film"
     case .dockshelf: return "dock.rectangle"
     case .glance: return "faceid"
@@ -61,15 +73,21 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .care: return .purple
     case .reminders: return .green
     case .focus: return FocusStyle.tint
+    case .backdrop: return .teal
     case .float: return .mint
     case .orbit: return .pink
+    case .appring: return .purple
     case .video: return .red
     case .windows: return .indigo
+    case .appkeys: return .teal
     case .notch: return .gray
     case .studio: return .purple
     case .switches: return .blue
+    case .battery: return .green
+    case .calendar: return .red
     case .cleaning: return .cyan
     case .dictation: return .blue
+    case .skyhigh: return .indigo
     case .converter: return .teal
     case .dockshelf: return .brown
     case .glance: return .indigo
@@ -87,15 +105,21 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .reminders: return "Set short timers that are hard to miss."
     case .cleaning: return "Lock your keyboard while you wipe it clean."
     case .dictation: return "Hold a key, talk, and clean text is typed where you are."
+    case .skyhigh: return "Ask Claude about the window in front of you."
     case .notch: return "Music, timers and alerts around the camera notch."
     case .studio: return "Arrange the notch, add plugins and build your own."
     case .switches: return "Keep awake, Dark Mode, desktop icons and more."
+    case .battery: return "See where the power goes and how your battery is doing."
+    case .calendar: return "Today’s events in the menu bar, the notch and beside the Dock."
     case .windows: return "Arrange windows by holding one key."
+    case .appkeys: return "Hold one key and press a letter to go to an app."
     case .float: return "Keep any window in view as a floating picture."
     case .orbit: return "Open and drop onto favorites around your pointer."
+    case .appring: return "Switch apps from a ring around your pointer."
     case .video: return "Save a video or its sound from a link."
     case .focus: return "Work in Pomodoro sessions, with breaks and blocking."
-    case .converter: return "Convert images and compress videos into MP4."
+    case .backdrop: return "Soften everything behind the window you are using."
+    case .converter: return "Convert images and audio, and compress videos into MP4."
     case .dockshelf: return "Put files, stats and your own widgets on both sides of the Dock."
     case .hyperkey: return "Turn Caps Lock into one key that holds ⌃⌥⇧⌘."
     case .glance: return "Use camera presence to hide clipboard history when you leave."
@@ -156,7 +180,7 @@ struct SuiteView: View {
           case .library: library
           case .general: general
           case .permissions: PermissionsView()
-          case .clipboard, .reminders, .focus, .cleaning, .notch, .studio, .switches, .windows, .float, .orbit, .video, .care, .glance, .converter, .notes, .screenshot, .hyperkey, .dockshelf, .dictation:
+          case .clipboard, .reminders, .focus, .backdrop, .cleaning, .notch, .studio, .switches, .battery, .calendar, .windows, .appkeys, .float, .orbit, .appring, .video, .care, .glance, .converter, .notes, .screenshot, .hyperkey, .dockshelf, .dictation, .skyhigh:
             GeometryReader { pane in
               detail(navigation.page)
                 .frame(width: pane.size.width, height: pane.size.height, alignment: .top)
@@ -279,7 +303,7 @@ struct SuiteView: View {
     if !store.isEnabled(tool) {
       Text("Off").font(.caption).foregroundStyle(.tertiary).help("\(tool.rawValue) is turned off")
     } else if tool == .converter && converter.busy {
-      ProgressView().controlSize(.mini).accessibilityLabel("Converting video")
+      ProgressView().controlSize(.mini).accessibilityLabel("Converting")
     } else if tool == .care && care.busy {
       ProgressView().controlSize(.mini).accessibilityLabel(care.activity)
     } else if tool == .clipboard && history.paused {
@@ -347,17 +371,23 @@ struct SuiteView: View {
             case .hyperkey: HyperView()
             case .reminders: RemindersPage()
             case .focus: FocusPage()
+            case .backdrop: BackdropPage()
             case .float: FloatSettings()
             case .orbit: OrbitSettings()
+            case .appring: AppRingPage()
             case .video: VideoPage()
             case .windows: WindowSettings()
+            case .appkeys: AppKeysPage()
             case .notch: NotchSettings()
             case .studio: StudioView()
             case .switches: SwitchesView()
+            case .battery: BatteryPage()
+            case .calendar: CalendarPage()
             case .cleaning: CleaningPage()
             case .dictation:
               Dictation.shared.page(
                 isOn: { store.isEnabled(.dictation) }, setOn: { store.setEnabled($0, for: .dictation) })
+            case .skyhigh: SkyHighPage()
             case .care: CareView(model: care)
             case .dockshelf: DockShelfSettings()
             default: EmptyView()
@@ -392,7 +422,7 @@ struct SuiteView: View {
           }
           if tool == .clipboard && state == .enabled {
             Button("Open Shelf") { perform(tool) }.primaryAction().controlSize(.large)
-              .help(ClipboardShortcut.shared.key.label)
+              .help(GlobalShortcut.clipboard.key.label)
           }
           Toggle(
             "\(tool.rawValue) On",
@@ -434,11 +464,11 @@ struct SuiteView: View {
       Text("\(tool.rawValue) is off").font(.title3.weight(.semibold))
       Text(
         tool == .clipboard
-          ? "Sweetmac isn’t saving new copies and \(ClipboardShortcut.shared.key.label) does nothing. Your history is kept."
+          ? "Sweetmac isn’t saving new copies and \(GlobalShortcut.clipboard.key.label) does nothing. Your history is kept."
           : tool == .notes
             ? "Your notes stay on this Mac. Turn on Notes to use your shortcut."
             : tool == .converter
-              ? "Turn on Converter to export images and videos."
+              ? "Turn on Converter to export images, videos and audio."
               : tool == .screenshot
                 ? "Turn on Screenshot to capture your screen and use the shortcut."
               : tool == .glance
@@ -449,12 +479,22 @@ struct SuiteView: View {
                 ? "Floating pictures are closed. Your settings are kept."
               : tool == .video
                 ? "Downloads are stopped. Saved videos stay where they are."
+              : tool == .backdrop
+                ? "Nothing is softened, and the shake and the shortcuts do nothing. Your settings are kept."
               : tool == .orbit
                 ? "The shortcut and the shake do nothing. Your destinations are kept."
+              : tool == .appring
+                ? "The shortcut and the mouse button do nothing here. Your settings are kept."
               : tool == .windows
                 ? "Windows stay where you put them. Your settings are kept."
+              : tool == .appkeys
+                ? "The key works normally. Your letters are kept."
               : tool == .switches
                 ? "Keep Awake is off and nothing is changed."
+              : tool == .battery
+                ? "Nothing is read and there are no reminders. Your settings and the last day are kept."
+              : tool == .calendar
+                ? "Your calendar isn’t read and shows nowhere. Your choices are kept."
               : tool == .studio
                 ? "Plugins are stopped. Your plugins and layout are kept."
               : tool == .notch
@@ -469,6 +509,8 @@ struct SuiteView: View {
                 ? "Your keyboard works normally. Turn on Hyper Key to use it again."
               : tool == .dictation
                 ? "The dictation key does nothing. Your history and dictionary are kept."
+              : tool == .skyhigh
+                ? "The shortcut does nothing and no window is read. Your settings are kept."
                 : "Mac Care won’t scan or check for updates until you turn it on."
       )
       .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 340)
@@ -493,7 +535,10 @@ struct SuiteView: View {
             Color.primary.opacity(0.07)))
         Text(tool.tagline).font(.title3.weight(.semibold))
         featureGrid(tool)
-        Label("Included with Sweetmac. Runs entirely on this Mac.", systemImage: "checkmark.seal")
+        Label(
+          tool == .skyhigh
+            ? "Included with Sweetmac. Needs Claude Code, which sends what you ask about to Anthropic."
+            : "Included with Sweetmac. Runs entirely on this Mac.", systemImage: "checkmark.seal")
           .font(.callout).foregroundStyle(.secondary)
       }.padding(26)
     }
@@ -616,13 +661,17 @@ struct SuiteView: View {
         } header: {
           Text("Privacy")
         }
+        FindSettings()
+        AppShortcutSettings()
         Section("Menu Bar") {
           LabeledContent("Open Sweetmac") { Text("Click the menu bar icon") }
           LabeledContent("Quick actions") { Text("Right-click the menu bar icon") }
           LabeledContent("Clipboard history") {
-            Text(ClipboardShortcut.shared.key.label)
+            Text(GlobalShortcut.clipboard.key.label)
           }
+          CalendarToggle(place: .menuBar)
         }
+        HiddenIconsSettings()
         Section {
           HStack(spacing: 12) {
             AppIconView(size: 52)

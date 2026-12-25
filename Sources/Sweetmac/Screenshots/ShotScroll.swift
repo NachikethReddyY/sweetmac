@@ -2,9 +2,11 @@ import Carbon.HIToolbox
 import ScreenCaptureKit
 import SwiftUI
 
-/// Captures a selected region while the person scrolls it, then joins the frames into one image.
+/// Captures a selected region while it scrolls, then joins the frames into one image. The person
+/// scrolls it, or auto scroll does; each can take over from the other at any time.
 ///
-/// Needs Screen Recording permission only. The caller checks it and hides its own windows first.
+/// Needs Screen Recording permission, which the caller checks after hiding its own windows. Auto
+/// scroll also needs Accessibility, and asks for it only when it is turned on.
 @MainActor final class ShotScroll {
   static let shared = ShotScroll()
 
@@ -50,6 +52,11 @@ import SwiftUI
 
   func cancel() { finish(nil) }
 
+  /// Escape gives up a capture by hand, but ends auto scroll with what it has.
+  private func escapePressed() {
+    if let status, status.autoStarted { status.finishing = true } else { cancel() }
+  }
+
   private func finish(_ image: NSImage?) {
     guard let done = completion else { return }
     completion = nil
@@ -84,7 +91,13 @@ import SwiftUI
 
     let view = ShotScrollHost(
       rootView: ShotScrollControls(
-        status: status, cancel: { [weak self] in self?.cancel() },
+        status: status,
+        turnOn: {
+          if Self.askForAccess() { status.auto = .waiting }
+        },
+        pause: { status.auto = .paused(.stopped) },
+        resume: { status.auto = .waiting },
+        cancel: { [weak self] in self?.cancel() },
         done: { status.finishing = true }))
     let size = view.fittingSize
     let controls = makePanel(
@@ -96,15 +109,24 @@ import SwiftUI
     panels = [frame, controls]
 
     let own = Set(panels.map { CGWindowID($0.windowNumber) })
+    let bar = controls.frame
     work = Task { [weak self] in
-      let image = await Self.capture(local, on: screen, excluding: own, status: status)
+      let image = await Self.capture(
+        local, region: region, bar: bar, on: screen, excluding: own, status: status)
       guard !Task.isCancelled else { return }
       self?.finish(image)
     }
   }
 
+  /// Shows the system's own request the first time. Granting it is noticed without starting again.
+  private static func askForAccess() -> Bool {
+    AXIsProcessTrustedWithOptions(
+      [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+  }
+
   private static func capture(
-    _ local: NSRect, on screen: NSScreen, excluding own: Set<CGWindowID>, status: ShotScrollStatus
+    _ local: NSRect, region: NSRect, bar: NSRect, on screen: NSScreen,
+    excluding own: Set<CGWindowID>, status: ShotScrollStatus
   ) async -> NSImage? {
     let key = NSDeviceDescriptionKey("NSScreenNumber")
     guard let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value else { return nil }
@@ -136,17 +158,33 @@ import SwiftUI
       screen.canRepresent(.p3) ? CGColorSpace.displayP3 : CGColorSpace.sRGB
 
     let engine = ShotScrollEngine()
+    let settings = ShotScrollSettings.shared
+    let stage = ShotScrollScreen(
+      region: region, bar: bar, own: own, scale: scale,
+      capture: {
+        try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+      },
+      stopped: { status.finishing || status.auto == .paused(.stopped) },
+      turnedOff: { !settings.auto })
+    let auto = ShotAutoScroll(stage: stage, engine: engine)
+    defer { stage.end() }
     var failures = 0
     while !Task.isCancelled {
+      if !status.finishing, isReady(status, settings, stage) {
+        await scroll(auto, stage, status, settings)
+        if status.auto == .reachedLimit { break }
+        continue
+      }
+      // Otherwise the person scrolls, also while auto scroll is paused.
       // Read before capturing so Done always includes one last, current frame.
       let last = status.finishing
       do {
-        let image = try await SCScreenshotManager.captureImage(
-          contentFilter: filter, configuration: config)
+        let image = try await stage.frame()
         failures = 0
-        let (update, rows) = await engine.add(image)
+        let result = await engine.add(image)
+        let update = result.update
         guard !Task.isCancelled else { return nil }
-        status.show(update, points: Int(CGFloat(rows) / scale))
+        status.show(update, points: Int(CGFloat(result.rows) / scale))
         if update == .full { status.finishing = true }
         if last || update == .full { break }
       } catch {
@@ -159,6 +197,69 @@ import SwiftUI
     return NSImage(
       cgImage: result,
       size: NSSize(width: CGFloat(result.width) / scale, height: CGFloat(result.height) / scale))
+  }
+
+  // MARK: Auto scroll
+
+  /// Keeps the bar in step with the settings, and says when scrolling can begin.
+  private static func isReady(
+    _ status: ShotScrollStatus, _ settings: ShotScrollSettings, _ stage: ShotScrollScreen
+  ) -> Bool {
+    guard settings.auto else {
+      if status.auto != .off { status.auto = .off }
+      return false
+    }
+    switch status.auto {
+    case .off, .needsAccess:
+      let next: ShotScrollStatus.Auto =
+        !AXIsProcessTrusted() ? .needsAccess : stage.hasTarget ? .waiting : .noWindow
+      if status.auto != next { status.auto = next }
+      return false
+    case .waiting where !stage.hasTarget:
+      status.auto = .noWindow
+      return false
+    case .paused(.pointerLeft) where stage.appChanged:
+      status.auto = .paused(.appChanged)
+      return false
+    case .waiting, .paused(.pointerLeft): return stage.pointerIsReady()
+    default: return false
+    }
+  }
+
+  private static func scroll(
+    _ auto: ShotAutoScroll, _ stage: ShotScrollScreen, _ status: ShotScrollStatus,
+    _ settings: ShotScrollSettings
+  ) async {
+    // Going to the top throws away what is there, so only do it before anything was scrolled.
+    let fromTop =
+      settings.fromTop && !status.autoCaptured && status.points <= Int(stage.region.height)
+    status.autoStarted = true
+    status.auto = .scrolling
+    stage.begin()
+    let outcome = await auto.run(
+      fromTop: fromTop, limitRows: settings.limitRows(scale: stage.scale),
+      pace: { settings.pace },
+      seekingTop: { up in
+        // Leave a pause that arrived meanwhile alone.
+        if status.isScrolling { status.auto = up ? .goingToTop : .scrolling }
+      },
+      progress: { result in
+        status.autoCaptured = true
+        status.show(result.update, points: Int(CGFloat(result.rows) / stage.scale))
+      })
+    stage.end()
+    guard !Task.isCancelled else { return }
+    switch outcome {
+    case .end, .failed: status.finishing = true
+    case .limit:
+      status.auto = .reachedLimit
+      status.finishing = true
+      try? await Task.sleep(for: .seconds(1))
+    case .cannotScroll: status.auto = .cannotScroll
+    case .lost: status.auto = .lost
+    case .paused(.turnedOff): status.auto = .off
+    case .paused(let why): status.auto = .paused(why)
+    }
   }
 
   // MARK: Windows and keys
@@ -212,37 +313,13 @@ import SwiftUI
             event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
             MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr, key.signature == 0x5357_5343
         else { return OSStatus(eventNotHandledErr) }
-        // Leave the handler before cancelling removes it.
-        DispatchQueue.main.async { MainActor.assumeIsolated { ShotScroll.shared.cancel() } }
+        // Leave the handler before ending the capture removes it.
+        DispatchQueue.main.async { MainActor.assumeIsolated { ShotScroll.shared.escapePressed() } }
         return noErr
       }, 1, &type, nil, &handler)
     RegisterEventHotKey(
       UInt32(kVK_Escape), 0, EventHotKeyID(signature: signature, id: 1),
       GetApplicationEventTarget(), 0, &escape)
-  }
-}
-
-/// Keeps image comparison off the main thread.
-private actor ShotScrollEngine {
-  private let stitcher = ShotScrollStitcher()
-  func add(_ image: CGImage) -> (ShotScrollStitcher.Update, Int) {
-    let update = stitcher.add(image)
-    return (update, stitcher.rows)
-  }
-  func image() -> CGImage? { stitcher.image() }
-}
-
-@MainActor final class ShotScrollStatus: ObservableObject {
-  @Published var finishing = false
-  @Published private(set) var points = 0
-  @Published private(set) var lost = false
-  private var misses = 0
-
-  func show(_ update: ShotScrollStitcher.Update, points: Int) {
-    if self.points != points { self.points = points }
-    misses = update == .lost ? misses + 1 : 0
-    // One odd frame is normal while a page redraws.
-    if lost != (misses > 3) { lost = misses > 3 }
   }
 }
 
@@ -259,42 +336,6 @@ private final class ShotScrollHost<Content: View>: NSHostingView<Content> {
 }
 
 // MARK: - Views
-
-struct ShotScrollControls: View {
-  @ObservedObject var status: ShotScrollStatus
-  let cancel: () -> Void
-  let done: () -> Void
-
-  var body: some View {
-    HStack(spacing: 12) {
-      Image(systemName: status.lost ? "exclamationmark.triangle.fill" : "arrow.down")
-        .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(status.lost ? Color.orange : Color.accentColor)
-        .frame(width: 20)
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(title).font(.headline)
-        Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-      }
-      .frame(width: 210, alignment: .leading)
-      Button("Cancel", action: cancel).help("Cancel (Esc)")
-      Button("Done", action: done).buttonStyle(.borderedProminent).disabled(status.finishing)
-    }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 12)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    .fixedSize()
-  }
-
-  private var title: String {
-    if status.finishing { return "Finishing…" }
-    return status.lost ? "Lost the page" : "Scroll down slowly"
-  }
-  private var detail: String {
-    if status.lost && !status.finishing { return "Scroll back up a little to continue." }
-    return status.points == 0 ? "Getting ready…" : "\(status.points) pt captured"
-  }
-}
 
 /// Dims everything around the region and outlines it. Nothing is drawn inside.
 private final class ShotScrollFrame: NSView {

@@ -4,6 +4,7 @@ enum AgentStyle {
   static func tint(_ kind: AgentSession.Kind) -> Color {
     kind == .claude ? Color(red: 0.91, green: 0.52, blue: 0.34) : Color(red: 0.45, green: 0.75, blue: 1)
   }
+  static func name(_ kind: AgentSession.Kind) -> String { kind == .claude ? "Claude Code" : kind.rawValue }
   static func mark(_ kind: AgentSession.Kind) -> AgentLogo.Mark { kind == .claude ? .claude : .codex }
 }
 
@@ -33,7 +34,7 @@ struct AgentsView: View {
           }
         }.font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).frame(height: 26)
         HStack(spacing: 8) {
-          AgentLogo(mark: AgentStyle.mark(session.kind), side: 15).foregroundStyle(tint)
+          AgentCharacter(mark: AgentStyle.mark(session.kind)).frame(height: 18).accessibilityHidden(true)
           Text(session.kind.rawValue).font(.system(size: 15, weight: .bold))
           Circle().fill(tint).frame(width: 5, height: 5)
           Text(session.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint).lineLimit(1)

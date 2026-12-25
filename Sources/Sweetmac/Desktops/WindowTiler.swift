@@ -206,7 +206,10 @@ enum TilingMath {
       guard window[kCGWindowLayer as String] as? Int == 0,
         let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid)
       else { return nil }
-      return window[kCGWindowNumber as String] as? Int
+      // Windows of other desktops are out of sight, not here to be arranged.
+      guard let id = window[kCGWindowNumber as String] as? CGWindowID, !DesktopController.shared.isTucked(id)
+      else { return nil }
+      return Int(id)
     }.sorted()
   }
 
@@ -229,7 +232,8 @@ enum TilingMath {
       guard let frame = WindowController.frame(of: window),
         let screen = screens.firstIndex(where: { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) })
       else { continue }
-      originals.append((window, frame))
+      // One back from another desktop keeps the place it first had.
+      if !originals.contains(where: { CFEqual($0.window, window) }) { originals.append((window, frame)) }
       // A new window opens to the right of the one you were on.
       let after = focused.flatMap { last in tiles.firstIndex { CFEqual($0.window, last) } }
       tiles.insert(Tile(window: window, screen: screen), at: after.map { $0 + 1 } ?? tiles.endIndex)
@@ -273,11 +277,14 @@ enum TilingMath {
         && WindowController.value(window, kAXSubroleAttribute) as? String == kAXStandardWindowSubrole
         && WindowController.value(window, kAXMinimizedAttribute) as? Bool != true
         && WindowController.value(window, "AXFullScreen") as? Bool != true
+        && WindowMover.id(of: window).map(DesktopController.shared.isTucked) != true
     }
   }
 
   private func restore() {
-    for original in originals { WindowController.set(original.frame, of: original.window) }
+    for original in originals where !DesktopController.shared.putBack(original.window, to: original.frame) {
+      WindowController.set(original.frame, of: original.window)
+    }
     originals = []
     tiles = []
     offsets = [:]

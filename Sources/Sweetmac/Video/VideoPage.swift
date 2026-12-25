@@ -150,6 +150,7 @@ private struct VideoRow: View {
         Button("Cancel", systemImage: "xmark.circle.fill") { controller.cancel(item.id) }
           .labelStyle(.iconOnly).buttonStyle(.borderless)
       } else if case .done(let file) = item.state {
+        SendToMenu(.files([file])).fixedSize()
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
       }
     }

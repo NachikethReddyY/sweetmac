@@ -91,6 +91,20 @@ struct ToolArtwork: View {
       }.foregroundStyle(tool.gradient[1]).padding(.horizontal, 20).frame(height: 56)
         .background(.background, in: Capsule()).shadow(color: .black.opacity(0.15), radius: 8, y: 5)
         .accessibilityHidden(true)
+    case .skyhigh:
+      RoundedRectangle(cornerRadius: 12).fill(.background).frame(width: 156, height: 104)
+        .overlay(alignment: .topLeading) {
+          VStack(alignment: .leading, spacing: 8) {
+            ForEach([84, 112, 62], id: \.self) { width in
+              Capsule().fill(tool.gradient[1].opacity(0.22)).frame(width: width, height: 7)
+            }
+          }.padding(16)
+        }
+        .overlay(alignment: .bottomTrailing) {
+          Image(systemName: "text.bubble.fill").font(.system(size: 46))
+            .foregroundStyle(LinearGradient(colors: tool.gradient, startPoint: .top, endPoint: .bottom))
+            .offset(x: spread ? 18 : 8, y: spread ? 14 : 8)
+        }.shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
     case .reminders:
       HStack(spacing: 10) {
         Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 46, height: 46)
@@ -112,6 +126,21 @@ struct ToolArtwork: View {
         Text("25:00").font(.system(size: 24, weight: .semibold, design: .rounded)).monospacedDigit()
       }.frame(width: 116, height: 116).shadow(color: .black.opacity(0.15), radius: 8, y: 5)
         .accessibilityHidden(true)
+    case .backdrop:
+      ZStack {
+        ForEach([-1.0, 1], id: \.self) { side in
+          RoundedRectangle(cornerRadius: 12).fill(tool.gradient[0]).frame(width: 88, height: 74)
+            .offset(x: side * 44, y: side * 14).blur(radius: spread ? 7 : 4)
+        }
+        RoundedRectangle(cornerRadius: 12).fill(.background).frame(width: 112, height: 82)
+          .overlay(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 8) {
+              ForEach([46, 78, 62], id: \.self) { width in
+                Capsule().fill(tool.gradient[1].opacity(0.4)).frame(width: width, height: 7)
+              }
+            }.padding(15)
+          }.shadow(color: .black.opacity(0.2), radius: 9, y: 5)
+      }.accessibilityHidden(true)
     case .cleaning:
       Image(systemName: "keyboard").font(.system(size: 84)).foregroundStyle(tool.gradient[1])
         .overlay(alignment: .topTrailing) {
@@ -121,6 +150,31 @@ struct ToolArtwork: View {
     case .switches:
       Image(systemName: "switch.2").font(.system(size: spread ? 88 : 80)).foregroundStyle(tool.gradient[1])
         .accessibilityHidden(true)
+    case .battery:
+      RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.background).frame(width: 148, height: 76)
+        .overlay(alignment: .leading) {
+          RoundedRectangle(cornerRadius: 13, style: .continuous)
+            .fill(LinearGradient(colors: tool.gradient, startPoint: .top, endPoint: .bottom))
+            .frame(width: spread ? 104 : 78).padding(8)
+        }
+        .overlay(alignment: .trailing) {
+          Capsule().fill(.background).frame(width: 7, height: 28).offset(x: 11)
+        }
+        .overlay { Image(systemName: "bolt.fill").font(.system(size: 26)).foregroundStyle(.white).offset(x: -18) }
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
+    case .calendar:
+      VStack(spacing: 0) {
+        Rectangle().fill(tool.gradient[1]).frame(height: 24)
+        VStack(alignment: .leading, spacing: spread ? 11 : 8) {
+          ForEach([Color.blue, .orange, .green], id: \.self) { color in
+            HStack(spacing: 6) {
+              Circle().fill(color).frame(width: 7, height: 7)
+              Capsule().fill(.secondary.opacity(0.35)).frame(width: color == .orange ? 58 : 76, height: 6)
+            }
+          }
+        }.frame(width: 124, height: 78)
+      }.background(.background).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
     case .studio:
       Image(systemName: "wand.and.stars").font(.system(size: spread ? 88 : 80)).foregroundStyle(tool.gradient[1])
         .accessibilityHidden(true)
@@ -139,6 +193,11 @@ struct ToolArtwork: View {
           RoundedRectangle(cornerRadius: 8).fill(tool.gradient[0].opacity(0.55))
         }.frame(width: 74)
       }.frame(height: 100).accessibilityHidden(true)
+    case .appkeys:
+      HStack(spacing: spread ? 12 : 7) {
+        HyperKeycap(title: "⌥", lit: spread)
+        ForEach(["S", "N", "M"], id: \.self) { HyperKeycap(title: $0) }
+      }.frame(height: 100).accessibilityHidden(true)
     case .float:
       RoundedRectangle(cornerRadius: 12).fill(.background).frame(width: 164, height: 108)
         .overlay(alignment: .bottomTrailing) {
@@ -146,6 +205,7 @@ struct ToolArtwork: View {
             .overlay(Image(systemName: "play.fill").foregroundStyle(.white))
             .offset(x: spread ? 16 : -8, y: spread ? 12 : -8)
         }.shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
+    case .appring: RingArtwork(colors: tool.gradient, spread: spread)
     case .orbit:
       ZStack {
         Circle().fill(tool.gradient[1]).frame(width: 44, height: 44)
@@ -219,7 +279,7 @@ struct FeaturedBanner: View {
             .controlSize(.large)
           Button("Details", action: details).secondaryAction().controlSize(.large)
           if action == .openHistory {
-            Text("or press \(ClipboardShortcut.shared.key.label)").font(.callout).foregroundStyle(.tertiary)
+            Text("or press \(GlobalShortcut.clipboard.key.label)").font(.callout).foregroundStyle(.tertiary)
           }
         }.padding(.top, 20)
       }

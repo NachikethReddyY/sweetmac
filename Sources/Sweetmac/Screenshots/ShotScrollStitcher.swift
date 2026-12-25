@@ -35,7 +35,8 @@ final class ShotScrollStitcher {
   private var position = 0
   private var furthest = 0
   private var rest: Int?
-  private var canvas: [UInt8] = []
+  /// `Data` can be handed to the finished image without copying it, which matters at 240 MB.
+  private var canvas = Data()
   private var canvasBands: [Int32] = []
 
   private static let noise: Int32 = 12
@@ -48,8 +49,15 @@ final class ShotScrollStitcher {
 
   /// Height in pixels captured so far.
   var rows: Int { width == 0 ? 0 : canvas.count / (width * 4) }
+  /// Rows between any fixed bars, as seen the last time the view moved.
+  private(set) var bodyRows = 0
+  /// Rows of the last frame that replaced different ones already captured, such as a late picture.
+  private(set) var repaired = 0
 
-  func add(_ image: CGImage) -> Update {
+  /// Auto scroll passes the movement it asked for in `expected`. That settles which of several equal
+  /// rows is the right one, and lets content that finished loading replace its placeholder.
+  func add(_ image: CGImage, expected: Int? = nil) -> Update {
+    repaired = 0
     guard let previous = anchor else {
       width = image.width
       height = image.height
@@ -58,7 +66,8 @@ final class ShotScrollStitcher {
         ?? CGColorSpace(name: CGColorSpace.sRGB)
       guard let frame = read(image) else { return .lost }
       anchor = frame
-      canvas = frame.pixels
+      canvas = Data(frame.pixels)
+      bodyRows = height
       canvasBands = frame.bands
       return .started
     }
@@ -73,14 +82,27 @@ final class ShotScrollStitcher {
     var body = movingRows(frame, previous, active, tolerance: active.count / 8)
     if body.count < 16 { body = movingRows(frame, previous, active, tolerance: 0) }
     guard body.count >= 16 else { return settle() }
-    guard let shift = align(frame, previous, body, active) else { return .lost }
-    guard shift != 0 else { return settle() }
+    var found = align(frame, previous, body, active, expected: expected)
+    if found == nil, let expected {
+      // A picture that loaded since the last frame can outweigh the text around it.
+      found = matchingRows(frame, previous, body, active, near: expected)
+        ?? (mostlyStill(frame, previous) ? 0 : nil)
+    }
+    guard let shift = found else { return .lost }
+    guard shift != 0 else {
+      if expected != nil, position == furthest {
+        append(frame, at: position, body: body, active, refresh: true)
+        anchor = frame
+      }
+      return settle()
+    }
+    bodyRows = body.count
 
     let next = position + shift
     if next > furthest {
       let total = next + height
       guard total <= maxRows, total * width <= maxPixels else { return .full }
-      append(frame, at: next, body: body, active)
+      append(frame, at: next, body: body, active, refresh: expected != nil)
       furthest = next
       rest = nil
     }
@@ -89,10 +111,11 @@ final class ShotScrollStitcher {
     return .moved(shift)
   }
 
-  func image() -> CGImage? {
+  func image(limit: Int = .max) -> CGImage? {
     guard width > 0, let space else { return nil }
-    let count = trimmedRows()
-    let data = Data(canvas[0..<(count * width * 4)])
+    let count = min(trimmedRows(), limit)
+    guard count > 0 else { return nil }
+    let data = canvas.prefix(count * width * 4)
     guard let provider = CGDataProvider(data: data as CFData) else { return nil }
     return CGImage(
       width: width, height: count, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
@@ -198,7 +221,10 @@ final class ShotScrollStitcher {
     return top..<end
   }
 
-  private func align(_ frame: Frame, _ old: Frame, _ body: Range<Int>, _ active: [Int]) -> Int? {
+  private func align(
+    _ frame: Frame, _ old: Frame, _ body: Range<Int>, _ active: [Int], expected: Int?
+  ) -> Int? {
+    let likely = expected ?? 0
     let detail = body.map { row in
       active.reduce(0) { sum, band in
         let edge = frame.edges[row * bandCount + band]
@@ -254,7 +280,7 @@ final class ShotScrollStitcher {
     }.sorted {
       let a = Int(coarse[$0] * 50)
       let b = Int(coarse[$1] * 50)
-      return a == b ? abs($0 - reach) < abs($1 - reach) : a > b
+      return a == b ? abs($0 - reach - likely) < abs($1 - reach - likely) : a > b
     }.prefix(24)
     let rows = Array(body)
     let scored = candidates.map { index in
@@ -262,13 +288,75 @@ final class ShotScrollStitcher {
         score: score(index - reach, rows, minRows: 8, minMass: totalMass / 20))
     }
     guard let best = scored.map(\.score).max(), best >= 0.7 else { return nil }
-    // Repeating patterns fit several offsets equally well; the shortest movement is the likeliest.
-    return scored.filter { $0.score >= best - 0.02 }.min { abs($0.shift) < abs($1.shift) }?.shift
+    // Repeating patterns fit several offsets equally well. Take the movement asked for, or without one
+    // the shortest. A perfect match is no tie: rows of a table may differ by a single digit.
+    let margin = best > 0.9995 ? 0.0005 : 0.02
+    return scored.filter { $0.score >= best - margin }
+      .min { abs($0.shift - likely) < abs($1.shift - likely) }?.shift
+  }
+
+  /// Finds the movement from the rows that match exactly, ignoring any that changed meanwhile.
+  private func matchingRows(
+    _ frame: Frame, _ old: Frame, _ body: Range<Int>, _ active: [Int], near expected: Int
+  ) -> Int? {
+    var best: (shift: Int, share: Double)?
+    for shift in (expected - 12)...(expected + 12) where shift != 0 {
+      var detailed = 0
+      var same = 0
+      for row in body {
+        let other = row + shift
+        guard body.contains(other) else { continue }
+        var mass = 0
+        var cost = 0
+        for band in active {
+          let i = row * bandCount + band
+          let j = other * bandCount + band
+          let edge = max(frame.edges[i], old.edges[j])
+          guard edge > Self.noise else { continue }
+          mass += Int(min(edge, Self.cap))
+          cost += Int(min(abs(frame.bands[i] - old.bands[j]), Self.cap))
+        }
+        guard mass > 0 else { continue }
+        detailed += 1
+        if cost * 20 < mass { same += 1 }
+      }
+      let share = Double(same) / Double(max(detailed, 1))
+      if same >= 16, share >= 0.25, share > best?.share ?? 0 { best = (shift, share) }
+    }
+    return best?.shift
+  }
+
+  /// Whether most of the detail stayed where it was, so that only something on the page changed.
+  private func mostlyStill(_ a: Frame, _ b: Frame) -> Bool {
+    var detailed = 0
+    var still = 0
+    for row in 0..<height {
+      var detail = false
+      var same = true
+      for i in (row * bandCount)..<((row + 1) * bandCount) {
+        if b.edges[i] > Self.noise { detail = true }
+        if abs(a.bands[i] - b.bands[i]) > Self.noise { same = false }
+      }
+      guard detail else { continue }
+      detailed += 1
+      if same { still += 1 }
+    }
+    return detailed > 0 && still * 5 >= detailed * 2
   }
 
   // MARK: Joining
 
-  private func append(_ frame: Frame, at next: Int, body: Range<Int>, _ active: [Int]) {
+  private func append(
+    _ frame: Frame, at next: Int, body: Range<Int>, _ active: [Int], refresh: Bool = false
+  ) {
+    func mismatched(_ row: Int) -> Bool {
+      let count = active.reduce(0) { count, band in
+        let change = abs(
+          canvasBands[row * bandCount + band] - frame.bands[(row - next) * bandCount + band])
+        return change > Self.noise * 2 ? count + 1 : count
+      }
+      return count > active.count / 8
+    }
     let highest = next + body.lowerBound
     let lowest = max(highest, furthest + body.upperBound)
     // Join where both images agree. This climbs past translucent footers that are not identical.
@@ -276,12 +364,7 @@ final class ShotScrollStitcher {
     var agreed = 0
     var row = lowest - 1
     while row >= highest {
-      let mismatches = active.reduce(0) { count, band in
-        let change = abs(
-          canvasBands[row * bandCount + band] - frame.bands[(row - next) * bandCount + band])
-        return change > Self.noise * 2 ? count + 1 : count
-      }
-      if mismatches <= active.count / 8 {
+      if !mismatched(row) {
         agreed += 1
         if agreed == 6 { break }
       } else {
@@ -291,9 +374,18 @@ final class ShotScrollStitcher {
       row -= 1
     }
     if agreed < 6 { seam = lowest }
+    if refresh {
+      // Take everything from the first late change down. The upper part is left alone, because a
+      // translucent header differs there without the page having changed.
+      let from = max(highest, next + height * 2 / 5)
+      if from < seam, let changed = (from..<seam).first(where: mismatched) {
+        repaired = seam - changed
+        seam = changed
+      }
+    }
     let stride = width * 4
     canvas.removeLast(canvas.count - seam * stride)
-    canvas.append(contentsOf: frame.pixels[((seam - next) * stride)...])
+    frame.pixels.withUnsafeBytes { canvas.append(contentsOf: $0[((seam - next) * stride)...]) }
     canvasBands.removeLast(canvasBands.count - seam * bandCount)
     canvasBands.append(contentsOf: frame.bands[((seam - next) * bandCount)...])
   }

@@ -109,7 +109,7 @@ import SwiftUI
 
   private func tick() {
     let due = store.finishDue()
-    if !due.isEmpty { alerts.present(due, fullScreen: fullScreen, sound: sound) }
+    if !due.isEmpty { alerts.present(due, fullScreen: fullScreen && !QuietTime.now, sound: sound) }
     updateStatus()
   }
 
@@ -233,7 +233,7 @@ import SwiftUI
     }
   }
 
-  func newReminder() {
+  func newReminder(title: String = "") {
     guard enabled else { return }
     closeMenu?()
     presentWidget()
@@ -241,7 +241,7 @@ import SwiftUI
     // The + shows first, so the pill is seen growing out of it.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
       guard let self, widgetVisible else { return }
-      widgetModel.compose()
+      widgetModel.compose(title: title)
     }
   }
 
