@@ -80,6 +80,7 @@ enum OrbitGeometry {
   private var noticeTimer: Task<Void, Never>?
 
   private var timer: Timer?
+  private var pointerMonitors: [Any] = []
   private var tracker: DragGestureTracker
   private let board = NSPasteboard(name: .drag)
   private var changeAtRest = 0
@@ -152,10 +153,27 @@ enum OrbitGeometry {
   // MARK: Shaking
 
   private func watchPointer() {
-    timer?.invalidate()
-    timer = nil
+    stopPolling()
+    pointerMonitors.forEach(NSEvent.removeMonitor)
+    pointerMonitors = []
     changeAtRest = board.changeCount
     guard enabled, shake != .off else { return }
+    // Nothing is polled until a button goes down. Moves alone only matter when a bare shake does.
+    let events: NSEvent.EventTypeMask = shake == .always ? [.leftMouseDown, .mouseMoved] : .leftMouseDown
+    let heard: (NSEvent) -> Void = { [weak self] event in
+      let down = event.type == .leftMouseDown
+      MainActor.assumeIsolated {
+        if down { self?.startPolling() } else { self?.tick() }
+      }
+    }
+    pointerMonitors = [
+      NSEvent.addGlobalMonitorForEvents(matching: events, handler: heard),
+      NSEvent.addLocalMonitorForEvents(matching: events) { heard($0); return $0 },
+    ].compactMap { $0 }
+  }
+
+  private func startPolling() {
+    guard timer == nil else { return }
     let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.tick() }
     }
@@ -164,12 +182,18 @@ enum OrbitGeometry {
     self.timer = timer
   }
 
+  private func stopPolling() {
+    timer?.invalidate()
+    timer = nil
+  }
+
   private func tick() {
     let pressed = NSEvent.pressedMouseButtons & 1 != 0
     let dragging = pressed && board.changeCount != changeAtRest && board.types?.contains(.fileURL) == true
     if !pressed {
       changeAtRest = board.changeCount
       shaken = false
+      stopPolling()
     }
     // Selecting text or drawing also wiggles the pointer, so a press counts only with files.
     // A shake with Backdrop's own key held is meant for Backdrop.

@@ -1,0 +1,58 @@
+# Island, menu bar and studio pass
+
+Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** checked; the note says how.
+
+## Start
+- [x] Switch to the merged `main` and branch from it
+- [x] Baseline speed and memory (installed app at idle: ~180 MB footprint, 4.7% CPU, ~53 wakeups/s)
+- [x] Screenshot every screen (474 offscreen renders; full-screen reminder, Focus cover and recording controls could not be rendered)
+- [x] Codex (Astra) reviews the screenshots (21 fixes found, all four sheets "no")
+
+## Speed and memory
+- [x] Idle CPU and memory: 0.8% CPU, ~2.5 wakeups/s in a test build (ad-hoc, without permissions; re-measure after install)
+
+## Dynamic Island
+- [ ] Fix layout, animation and hover problems found in the screenshots and review
+- [ ] Droppy-style drop shelf: drag files onto the island, drag them out later
+- [ ] Choose which activities and pages show, and in what order
+
+## Menu bar
+- [ ] Redesigned panel with new icons
+- [ ] Customise it in place: drag, add and remove tiles
+
+## Keep Mac Awake (modelled on Vorssaint, our own code)
+- [ ] Keep running with the lid closed, without locking
+- [ ] Keep the display awake
+- [ ] Move the pointer at a chosen interval to stay online
+- [ ] Timers, and safe shut-off on low battery
+
+## Capture
+- [ ] Screenshot editor modelled on Shottr
+- [ ] Recording editor modelled on Screen Studio and Cap
+
+## Autocomplete (like Cotypist)
+- [ ] Suggestions while typing, from Apple's on-device model
+- [ ] Accept with Tab, off in password fields and chosen apps
+
+## More apps (from the approved backlog)
+- [ ] Bluetooth device alerts in the island
+- [ ] Hold ⌘, tap V to cycle through copies
+- [ ] Finder right-click tools: convert, new file, copy path
+
+## Sky High visuals
+- [ ] Draws on screen: points, circles and arrows
+- [ ] Animated character while listening, thinking and speaking
+- [ ] Spoken answers with the built-in Siri voice, no API key
+
+## Tie together
+- [ ] Every new feature reachable from Settings, Quick Find and the menu bar, and can be turned off
+- [ ] Apple Human Interface Guidelines pass
+- [ ] Full tests, release build, live check
+- [ ] Commit, merge into `main` and install on this Mac (approved)
+
+## ⏸ Pause here
+
+## Sky High testing (after you say go)
+- [ ] Connect Sky High to Codex with the Luna model
+- [ ] Test it live
+- [ ] Benchmark first-word and full-answer times

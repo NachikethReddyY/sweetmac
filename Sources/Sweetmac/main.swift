@@ -192,6 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let claimed = GlobalShortcut.clipboard.setEnabled(true)
     status.button?.toolTip = claimed ? "Open Sweetmac · Right-click for options" : "Shortcut unavailable · Right-click for Clipboard"
     captureTimer = Timer.scheduledTimer(withTimeInterval:0.45,repeats:true) { [weak self] _ in self?.poll() }
+    captureTimer?.tolerance = 0.1
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

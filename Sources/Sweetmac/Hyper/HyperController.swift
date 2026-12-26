@@ -67,6 +67,7 @@ import SwiftUI
     timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.refresh() }
     }
+    timer?.tolerance = 0.5
     for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
       wake.append(
         NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) {
