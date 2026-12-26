@@ -5,11 +5,13 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 ## Start
 - [x] Switch to the merged `main` and branch from it
 - [x] Baseline speed and memory (installed app at idle: ~180 MB footprint, 4.7% CPU, ~53 wakeups/s)
-- [x] Screenshot every screen (474 offscreen renders; full-screen reminder, Focus cover and recording controls could not be rendered)
+- [x] Capture the offscreen UI gallery (474 renders counted in the initial review, including intermediate states)
+- [ ] Capture the full-screen reminder, Focus cover, and recording controls in a live session.
 - [x] Codex (Astra) reviews the screenshots (21 fixes found, all four sheets "no")
 
 ## Speed and memory
-- [x] Idle CPU and memory: 0.8% CPU, ~2.5 wakeups/s in a test build (ad-hoc, without permissions; re-measure after install)
+- [x] Idle CPU and memory: 0.8% CPU and ~2.5 wakeups/s in the ad-hoc test build without permissions. The signed installed build measured 0.0% CPU and 42 MB of physical footprint in five lock-screen samples. The baseline was measured with the desktop unlocked.
+- [ ] Repeat the installed-build measurement with the desktop unlocked for a comparable baseline.
 
 ## Dynamic Island
 - [x] Fix layout, animation and hover problems (focused tests and re-rendered images)
@@ -47,8 +49,10 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 ## Tie together
 - [x] Every new feature reachable from Settings, Quick Find and the menu bar, and can be turned off (code review and renders)
 - [x] Apple Human Interface Guidelines pass (renders)
-- [ ] Full tests, release build, live check
-- [ ] Commit, merge into `main` and install on this Mac (approved)
+- [x] Full automated test run on merge `3364ddd` (734 passed, 48 skipped, zero failures)
+- [x] Release build, merge into `main`, and install on this Mac (PR #4, merge `3364ddd`; installed signature and executable verified)
+- [x] Confirm the installed release process is running
+- [ ] Exercise the live desktop interactions and record a screen clip (requires an unlocked desktop)
 
 ## ⏸ Pause here
 
