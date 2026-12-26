@@ -137,7 +137,7 @@ struct ShotStudio: View {
   private var transport: some View {
     HStack(spacing: 10) {
       Button { model.seek(model.edit.start) } label: { Image(systemName: "backward.end.fill") }
-        .accessibilityLabel("Go to start")
+        .help("Go to start").accessibilityLabel("Go to start")
       Button { model.togglePlay() } label: {
         Image(systemName: model.playing ? "pause.fill" : "play.fill").frame(width: 28)
       }.help("Play or pause (Space)").accessibilityLabel(model.playing ? "Pause" : "Play")

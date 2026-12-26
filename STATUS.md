@@ -1,7 +1,7 @@
 # Status of requested features
 
-Updated 25 Dec 2026. Installed build: 0.5.0 (6), without the rows marked **new**.
-Full test run: 310 XCTests (20 skipped, 0 failures), 142 Swift Testing tests passed.
+Updated 26 Dec 2026. The installed build, 0.5.0 (6), has neither the rows marked **new** nor today’s, at the end of the table.
+Full test run: 640 XCTests (48 skipped, 0 failures), 142 Swift Testing tests passed.
 
 **Live** = used in the installed app. **Render** = drawn off screen by a test and looked at. **Tests** = automated logic tests only.
 
@@ -56,13 +56,27 @@ Full test run: 310 XCTests (20 skipped, 0 failures), 142 Swift Testing tests pas
 | **New:** Sky High: ask about the window in front (⌃⌥A) | Yes | Tests: limits, stream, prompt, blocked apps, text limits, passwords, stopping, no process left behind; Render | Everything in the live app: opening it, clicking back to the app, Esc, dragging, follow-ups |
 | **New:** Sky High: answers from Claude Code | Yes | Live test with a made-up picture, Opus and Haiku: right answers, ignored an instruction on the picture, refused to make a file | Sonnet, usage limit, no network |
 | **New:** Sky High: reading a real window | Yes | Tests with made-up windows only | Text, picture and text recognition from real apps, each permission missing |
+| **Today:** Drop shelf in the notch, per-activity switches | Yes | Tests; Render | Dragging from real apps |
+| **Today:** Editable menu bar panel | Yes | Render; synthetic mouse tests | Editing it in the live app |
+| **Today:** Keep running with the lid closed | Yes | Tests with stand-ins; never run with a real password | The whole session, restore after quit and crash, lock delay |
+| **Today:** Move the pointer while away | Yes | Tests with stand-ins | On a real Mac, and with Teams |
+| **Today:** Screenshot editor rebuild | Yes | Tests; Render | Pinch, drag-out and clipboard in the live app |
+| **Today:** Recording studio rebuild | Yes | Tests with a synthetic movie; no live recording | Record, edit and export a real clip with sound and camera |
+| **Today:** Autocomplete | Yes | Tests with a stand-in model; Render | Suggestions and keys in other apps |
+| **Today:** Bluetooth device alerts | Yes | Tests; Render; no real device | Real devices, battery levels, the permission question |
+| **Today:** Paste recent copies (⌃⌘V) | Yes | Tests; Render | Holding, releasing and pasting in real apps |
+| **Today:** Finder right-click tools | Yes | Tests on temporary files | Whether the items appear and work in Finder |
+| **Today:** Sky High drawing and character | Yes | Tests; Render; never with a live model | Placement on real windows and displays |
+| **Today:** Sky High spoken answers and questions | Yes | Tests with stand-ins; never heard or spoken to | The voice, hold to talk, Escape |
+
+Default shortcuts that overlap: ⌃⌥3 to ⌃⌥6 are used both by Screenshot and by Dock Shelf desktops 3 to 6, so with both on, only one of each pair works. Change the screenshot keys on the Capture page.
 
 ## Not possible or not built
 
-- Closed-lid keep awake needs administrator rights.
+- Closed-lid keep awake needs an administrator’s password each session.
 - macOS has no way for an app to switch Do Not Disturb, so that button opens Focus settings.
 - OpenCode has no real sandbox.
-- Sky High only looks and answers, and only with Claude Code. Clicking, voice, on-screen hints and other agents are not built.
+- Sky High only looks and answers, and only with Claude Code. Clicking and other agents are not built.
 - Keep Awake triggers for Wi-Fi and downloads are not built.
 - Not built: Raycast extensions, playing copied videos in the clipboard, per-app volume, searching inside ZIPs, default apps manager, AI upscaling.
 - Not built: notch lyrics, voice-following prompter, WEBP, Reminders sync, Allow/Deny for Claude Code in the notch.

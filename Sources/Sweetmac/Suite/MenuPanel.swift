@@ -402,7 +402,7 @@ struct MenuTools: View {
                         .offset(x: 6, y: -5)
                     }
                   Text(control.title).font(.system(size: 10, weight: .medium)).multilineTextAlignment(.center)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(height: 28, alignment: .top)
+                    .lineLimit(2).minimumScaleFactor(0.8).frame(height: 28, alignment: .top)
                 }
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
               }

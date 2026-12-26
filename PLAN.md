@@ -45,8 +45,8 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 - [x] Spoken answers with the built-in Siri voice, no API key (tests; not heard yet)
 
 ## Tie together
-- [ ] Every new feature reachable from Settings, Quick Find and the menu bar, and can be turned off
-- [ ] Apple Human Interface Guidelines pass
+- [x] Every new feature reachable from Settings, Quick Find and the menu bar, and can be turned off (code review and renders)
+- [x] Apple Human Interface Guidelines pass (renders)
 - [ ] Full tests, release build, live check
 - [ ] Commit, merge into `main` and install on this Mac (approved)
 

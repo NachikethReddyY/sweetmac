@@ -131,6 +131,23 @@ import Dictation
       list.append(.init(title: "Don’t Autocomplete in \(front.localizedName ?? id)", symbol: "text.cursor",
         tool: .autocomplete) { complete.exclude(id) })
     }
+    func setting(_ title: String, _ symbol: String, _ tool: SuitePage, _ on: Bool, _ flip: @escaping @MainActor () -> Void) {
+      list.append(.init(title: "\(title): Turn \(on ? "Off" : "On")", symbol: symbol, tool: tool, run: flip))
+    }
+    if store.isEnabled(.clipboard) {
+      let cycling = ClipCycleController.shared
+      setting("Cycle Recent Copies", "arrow.triangle.2.circlepath", .clipboard, cycling.enabled) { cycling.enabled.toggle() }
+    }
+    if store.isEnabled(.notch) {
+      let notch = NotchController.shared
+      let on = notch.arrangement.announces(.devices)
+      setting("Bluetooth Device Alerts", "airpods", .notch, on) { notch.arrangement.announce(.devices, !on) }
+    }
+    if store.isEnabled(.skyhigh) {
+      let sky = SkyHigh.shared
+      setting("Speak Sky High Answers", "speaker.wave.2", .skyhigh, sky.speaksAnswers) { sky.speaksAnswers.toggle() }
+      setting("Sky High Drawing", "scribble", .skyhigh, sky.draws) { sky.draws.toggle() }
+    }
     if store.isEnabled(.focus) {
       let running = FocusController.shared.store.clock.running
       list.append(.init(title: running ? "Pause Focus" : "Start Focus", symbol: running ? "pause.fill" : "play.fill",

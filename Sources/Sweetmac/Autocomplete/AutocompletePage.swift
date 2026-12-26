@@ -45,7 +45,8 @@ struct AutocompletePage: View {
             Text(app.name)
             Spacer()
             Button("Remove", systemImage: "minus.circle") { complete.excluded.removeAll { $0 == app.id } }
-              .labelStyle(.iconOnly).buttonStyle(.borderless).help("Complete in \(app.name)")
+              .labelStyle(.iconOnly).buttonStyle(.borderless).help("Complete in \(app.name) again")
+              .accessibilityLabel("Remove \(app.name)")
           }
         }
         Button("Add App…") { picking = true }
