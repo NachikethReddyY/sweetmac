@@ -222,6 +222,9 @@ enum NotchFlash: Equatable {
     power.start()
     FocusController.shared.$menuTitle.combineLatest(RemindersController.shared.$menuTitle)
       .sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
+    let awake = KeepAwake.shared
+    awake.$reason.map { _ in }.merge(with: awake.$minutesLeft.map { _ in }, awake.$lid.map { _ in })
+      .sink { [weak self] in self?.scheduleLayout() }.store(in: &changes)
     DockMedia.shared.$sources.sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
     media.$track.removeDuplicates().sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
     screens = NotificationCenter.default.addObserver(
@@ -598,6 +601,14 @@ enum NotchFlash: Equatable {
       found.append(.reminder(LiveTimer(
         title: next.title, detail: "\(next.minutes) minute timer", time: time, left: next.progress())))
     }
+    let awake = KeepAwake.shared
+    // Focus and the recorder show themselves.
+    if arrangement.announces(.awake), let reason = awake.reason, reason != .focus, reason != .recording {
+      found.append(.awake(LiveTimer(
+        title: awake.lid == .on ? "Awake, lid may close" : "Keeping awake", detail: awake.status,
+        time: awake.minutesLeft.map { $0 < 60 ? "\($0)m" : "\($0 / 60)h\($0 % 60)" } ?? "On",
+        left: awake.minutesLeft == nil ? 1 : awake.share)))
+    }
     guard arrangement.announces(.music) else { return found }
     let track = media.track.map { LiveTrack(title: $0.title, artist: $0.artist, playing: $0.playing) }
     if let track, track.playing {
@@ -692,7 +703,7 @@ enum NotchFlash: Equatable {
       switch kind {
       case .agent: .agents
       case .music: .music
-      case .focus, .reminder: .nook
+      case .focus, .reminder, .awake: .nook
       case nil: nil
       }
     setExpanded(true)
@@ -707,6 +718,7 @@ enum NotchFlash: Equatable {
     case .focusToggle: FocusController.shared.toggle()
     case .focusSkip: FocusController.shared.skip()
     case .focusStop: FocusController.shared.reset()
+    case .awakeStop: KeepAwake.shared.stop()
     case .reminderCancel:
       if let next = RemindersController.shared.store.active.first { RemindersController.shared.delete(next.id) }
     }

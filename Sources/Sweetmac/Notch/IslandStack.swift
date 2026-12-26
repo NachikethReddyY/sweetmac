@@ -2,7 +2,7 @@ import Foundation
 
 /// Something under way that the island can show.
 enum LiveKind: Hashable {
-  case agent(AgentSession.Kind), focus, reminder, music
+  case agent(AgentSession.Kind), focus, reminder, music, awake
 }
 
 /// The one island and what waits behind it. Only one thing is ever shown: what is under way takes
@@ -41,7 +41,10 @@ struct IslandStack: Equatable {
 
   /// What needs you first, then whatever started last.
   var order: [LiveKind] {
-    entries.sorted { ($0.needsYou ? 1 : 0, $0.since) > ($1.needsYou ? 1 : 0, $1.since) }.map(\.kind)
+    // Keeping awake is a state more than an event, so it waits behind whatever else there is.
+    entries.sorted {
+      ($0.needsYou ? 1 : 0, $0.kind == .awake ? 0 : 1, $0.since) > ($1.needsYou ? 1 : 0, $1.kind == .awake ? 0 : 1, $1.since)
+    }.map(\.kind)
   }
   /// What the island shows when there is no news.
   var shown: LiveKind? { kept ?? picked ?? order.first }

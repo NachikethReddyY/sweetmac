@@ -159,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     CalendarController.shared.observe()
     KeySounds.shared.observe()
     SkyHigh.shared.observe()
+    KeepAwake.shared.recover()
     AppKeys.shared.find = { [weak self] in self?.find.open() }
     AppKeys.shared.observe()
     BatteryController.shared.observe()
@@ -336,6 +337,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     Dictation.shared.shutdown()
     ExtraBrightness.shared.stop()
     SkyHigh.shared.terminate()
+    KeepAwake.shared.terminate()
   }
 
   @MainActor @objc func shotAction(_ sender: NSMenuItem) {

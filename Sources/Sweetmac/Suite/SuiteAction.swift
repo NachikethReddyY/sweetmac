@@ -137,6 +137,22 @@ import Dictation
         let title = item.momentary ? item.rawValue : "\(item.rawValue): Turn \(switches.on.contains(item) ? "Off" : "On")"
         return .init(title: title, symbol: item.symbol, tool: .switches) { switches.flip(item) }
       }
+      let awake = KeepAwake.shared
+      func keep(_ title: String, _ symbol: String, _ run: @escaping @MainActor () -> Void) {
+        list.append(.init(title: title, symbol: symbol, tool: .switches, run: run))
+      }
+      for (name, minutes) in [("15 Minutes", 15), ("1 Hour", 60), ("2 Hours", 120), ("5 Hours", 300)] {
+        keep("Keep Awake for \(name)", MacSwitch.awake.symbol) { awake.start(minutes: minutes) }
+      }
+      keep("Keep Awake with Lid Closed: Turn \(awake.lid == .off ? "On" : "Off")", "laptopcomputer") {
+        awake.setLid(awake.lid == .off)
+        // Anything refused is explained on the page.
+        if awake.problem != nil { NotificationCenter.default.post(name: .openPage, object: SuitePage.switches) }
+      }
+      keep("Move Pointer While Away: Turn \(awake.rules.nudge ? "Off" : "On")", "cursorarrow.motionlines") {
+        awake.rules.nudge.toggle()
+        if awake.rules.nudge && !AXIsProcessTrusted() { Permission.accessibility.request {} }
+      }
     }
     list += SuitePage.allCases.filter { $0 != .library && (!SuitePage.tools.contains($0) || store.isInstalled($0)) }.map { page in
       .init(title: "Open \(page.rawValue)", symbol: page.symbol, tool: page) {

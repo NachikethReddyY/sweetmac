@@ -188,6 +188,22 @@ struct SliderTile: View {
   }
 }
 
+struct AwakeTile: View {
+  @ObservedObject var awake: KeepAwake
+  let size: TileSize
+  let colors: [Color]
+  let action: () -> Void
+
+  var body: some View {
+    ButtonTile(
+      title: MacSwitch.awake.short, subtitle: awake.brief, symbol: MacSwitch.awake.symbol, colors: colors, size: size,
+      on: awake.on, help: "\(MacSwitch.awake.rawValue) · \(awake.brief)", action: action
+    )
+    .accessibilityValue(awake.brief)
+    .accessibilityAddTraits(awake.on ? .isSelected : [])
+  }
+}
+
 struct PlayingTile: View {
   @ObservedObject var live: MenuLive
   let size: TileSize

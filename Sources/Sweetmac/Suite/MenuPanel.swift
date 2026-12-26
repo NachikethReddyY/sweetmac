@@ -344,10 +344,12 @@ struct MenuTools: View {
       ) { run(action.run) }
     case .group(let actions):
       GroupTile(actions: actions, colors: control.colors, size: size) { run($0.run) }
+    case .toggle(.awake):
+      AwakeTile(awake: .shared, size: size, colors: control.colors) { change { switches.flip(.awake) } }
     case .toggle(let item):
       let on = switches.on.contains(item)
       ButtonTile(
-        title: item.short, subtitle: item.momentary ? "" : item == .awake && on ? KeepAwake.shared.status : on ? "On" : "Off",
+        title: item.short, subtitle: item.momentary ? "" : on ? "On" : "Off",
         symbol: item.symbol, colors: control.colors, size: size, on: on, help: item.rawValue
       ) {
         // These leave the panel for somewhere else.

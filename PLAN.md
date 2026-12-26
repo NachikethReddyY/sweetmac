@@ -21,10 +21,10 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 - [x] Customise it in place: drag, add, remove and resize tiles (synthetic mouse tests)
 
 ## Keep Mac Awake (modelled on Vorssaint, our own code)
-- [ ] Keep running with the lid closed, without locking
-- [ ] Keep the display awake
-- [ ] Move the pointer at a chosen interval to stay online
-- [ ] Timers, and safe shut-off on low battery
+- [x] Keep running with the lid closed (tests with fakes; needs your admin password, and "Require password" set to Never to stay unlocked)
+- [x] Keep the display awake (tests)
+- [x] Move the pointer at a chosen interval to stay online (tests; Teams not tried)
+- [x] Timers, and safe shut-off on low battery (tests)
 
 ## Capture
 - [ ] Screenshot editor modelled on Shottr

@@ -102,7 +102,7 @@ struct AudioAccessory: Identifiable, Equatable {
       guard turningOn else { KeepAwake.shared.stop(); break }
       KeepAwake.shared.start()
       if KeepAwake.shared.lowBattery {
-        problem = "Battery is at 20% or less. Plug in, or turn off the low battery stop in Switches."
+        problem = "Battery is at \(KeepAwake.shared.rules.batteryLimit)% or less. Plug in, or turn off the low battery stop in Switches."
       }
     case .bright:
       guard turningOn else { ExtraBrightness.shared.stop(); break }

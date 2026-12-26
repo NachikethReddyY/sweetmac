@@ -203,7 +203,7 @@ struct IslandItem: View {
     switch item {
     case .agent: AgentCharacter.stage
     case .music: open ? CGSize(width: 50, height: 50) : CGSize(width: 22, height: 22)
-    case .focus, .reminder: CGSize(width: 24, height: 24)
+    case .focus, .reminder, .awake: CGSize(width: 24, height: 24)
     }
   }
 }
@@ -220,7 +220,7 @@ struct LiveIcon: View {
         mark: AgentStyle.mark(kind), act: sessions.first?.state == .working && !item.needsYou ? .pacing : .still)
         .accessibilityElement()
         .accessibilityLabel("\(AgentStyle.name(kind)) \(item.needsYou ? "needs you" : item.active ? "is working" : "has finished")")
-    case .focus, .reminder:
+    case .focus, .reminder, .awake:
       Image(systemName: item.symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(NotchStyle.orange)
         .scaleEffect(large ? 1 : 0.68).accessibilityHidden(true)
     case .music(let track):
@@ -254,6 +254,7 @@ extension LiveItem {
     case .agent: "sparkles"
     case .focus: "timer"
     case .reminder: "clock"
+    case .awake: "cup.and.saucer.fill"
     case .music(let track): track.source == nil ? "music.note" : "play.rectangle.fill"
     }
   }
@@ -262,7 +263,7 @@ extension LiveItem {
   var title: String {
     switch self {
     case .agent(let kind, let sessions): sessions.first?.name ?? AgentStyle.name(kind)
-    case .focus(let timer), .reminder(let timer): "\(timer.title) · \(timer.time)"
+    case .focus(let timer), .reminder(let timer), .awake(let timer): "\(timer.title) · \(timer.time)"
     case .music(let track): track.title
     }
   }
@@ -275,7 +276,7 @@ private struct LiveValue: View {
 
   var body: some View {
     switch item {
-    case .focus(let timer), .reminder(let timer):
+    case .focus(let timer), .reminder(let timer), .awake(let timer):
       // Drawn large and scaled down, so it can grow without jumping between sizes of type.
       Text(timer.time).font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
         .fixedSize().foregroundStyle(NotchStyle.orange.opacity(timer.running ? 1 : 0.55))
@@ -336,6 +337,11 @@ struct LiveCard: View {
         clock(timer) {
           Spacer()
           NotchPill(title: "Cancel Timer", symbol: "xmark", height: 26) { perform(.reminderCancel) }
+        }
+      case .awake(let timer):
+        clock(timer) {
+          Spacer()
+          NotchPill(title: "Stop", symbol: "xmark", height: 26) { perform(.awakeStop) }
         }
       }
     }
