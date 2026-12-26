@@ -11,7 +11,7 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 
 ## Speed and memory
 - [x] Idle CPU and memory: 0.8% CPU and ~2.5 wakeups/s in the ad-hoc test build without permissions. The signed installed build measured 0.0% CPU and 42 MB of physical footprint in five lock-screen samples. The baseline was measured with the desktop unlocked.
-- [ ] Repeat the installed-build measurement with the desktop unlocked for a comparable baseline.
+- [x] Sample the installed build with the desktop unlocked. After the capture workflows and closing Settings, CPU was 3.6–5.1% across five intervals and physical footprint settled at 257 MB. This session had already exercised both capture editors.
 
 ## Dynamic Island
 - [x] Fix layout, animation and hover problems (focused tests and re-rendered images)
@@ -57,15 +57,18 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 
 Run these checks on the installed build after the Mac is unlocked. Use disposable files, text, and recordings. Restore any Sweetmac settings changed during the checks.
 
-- [ ] Open and dismiss the Island by pointer. Change the visible activities and page order, then reopen it to confirm the layout persists.
-- [ ] Drag a test file from Finder to the Island shelf, then drag it back out. Check that both the pointer feedback and the resulting file are correct.
-- [ ] Open the menu bar panel. Add, drag, resize, and remove a tile. Reopen the panel to confirm the resulting layout persists.
-- [ ] Capture a screenshot, zoom and crop it, then confirm the clipboard and saved image reflect the edits. Capture the full-screen reminder and Focus cover for the UI review.
-- [ ] Record a short clip and capture the recording controls. Trim the clip, add a zoom, then play the export and compare it with the studio preview.
-- [ ] Check autocomplete in a scratch text field. Accept a suggestion with Tab and confirm suggestions stay off in an excluded app.
-- [ ] Try Finder’s copy-path and send-to-shelf services with a test file. Cycle two disposable clipboard entries and confirm the selected item pastes.
-- [ ] Start and stop a short Keep Awake session. Verify the timer, power assertion, and optional idle pointer nudge. Track physical lid-close behavior separately if the setup permits it.
-- [ ] Record outcomes and attach screenshots from the live checks. Remeasure idle footprint and CPU with the desktop unlocked.
+- [x] Open and dismiss the Island by pointer.
+- [x] Reorder the Island pages by dragging Plugins to the front. Turn off Bluetooth device activities, reopen Behavior to verify the setting persisted, and restore both settings.
+- [ ] Preserve the original Finder file on Island drop and verify drag-out. The Tray highlighted as expected, but two drops of the same `.txt` file each created a new file named after its contents. Dragging an item back into Finder did not produce a file in the test folder.
+- [x] Add, reorder by dragging, resize, and remove menu bar tiles. Changes persisted after reopening, and the starting layout was restored.
+- [x] Capture a screenshot in the installed app, open it from History, zoom and crop it. Clipboard and saved PNG both measured 776 × 500 and contained the expected test image.
+- [ ] Capture the full-screen reminder and Focus cover for the UI review.
+- [x] Record a 10.4-second area clip and capture the recording controls. Trim it to 6.6 seconds, add a 1.8× zoom, and export. The MP4 decoded all 199 frames at 1034 × 684 and showed the zoomed content.
+- [ ] Check autocomplete in a scratch text field, including Tab and an excluded app. Autocomplete was absent from the installed utility list during this pass.
+- [x] Verify Finder’s Copy Path and Send to Notch Shelf services with a disposable file. Both retained the original file path.
+- [ ] Verify clipboard cycling with disposable entries.
+- [x] Verify Keep Awake is blocked on a discharging Mac below its 20% cutoff. The live check observed 19% on battery.
+- [ ] Start and stop a short Keep Awake session with sufficient power. Verify the timer, power assertion, and optional idle pointer nudge. Check physical lid-close behavior separately.
 
 ## ⏸ Pause here
 
