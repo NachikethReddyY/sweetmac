@@ -41,7 +41,7 @@ enum Permission: String, CaseIterable, Identifiable {
   var purpose: String {
     switch self {
     case .screen: "Take screenshots, record your screen and show Sky High the window in front."
-    case .accessibility: "Use Hyper Key and App Keys, copy new screenshots with ⌘C, paste into other apps and let Sky High read the window in front."
+    case .accessibility: "Use Hyper Key and App Keys, copy new screenshots with ⌘C, paste into other apps, suggest words as you type and let Sky High read the window in front."
     case .microphone: "Record your voice in screen recordings."
     case .camera: "Show your camera in recordings, and hide history with Glance."
     case .reminders: "Sync timers to your iPhone and Apple Watch through Apple Reminders."
@@ -53,7 +53,7 @@ enum Permission: String, CaseIterable, Identifiable {
   var tools: [SuitePage] {
     switch self {
     case .screen: [.screenshot, .float, .skyhigh]
-    case .accessibility: [.hyperkey, .cleaning, .windows, .switches, .skyhigh, .appkeys]
+    case .accessibility: [.hyperkey, .cleaning, .windows, .switches, .skyhigh, .appkeys, .autocomplete]
     case .microphone, .camera, .reminders, .calendars, .disk: []
     }
   }

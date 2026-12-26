@@ -25,6 +25,11 @@ import Dictation
         SkyHigh.shared.open()
       })
     }
+    if store.isEnabled(.autocomplete) {
+      let complete = AutocompleteController.shared
+      list.append(.init(title: complete.paused ? "Resume Autocomplete" : "Pause Autocomplete", symbol: "text.cursor",
+        tool: .autocomplete, stableKey: "Autocomplete") { complete.paused.toggle() })
+    }
     if store.isEnabled(.screenshot) {
       let keys = ShotShortcuts.shared.keys
       let recording = ShotRecorder.shared.isActive
@@ -120,6 +125,12 @@ import Dictation
   /// What Quick Find adds: every page, the switches and what has no button in the panel.
   static func searchable(_ app: AppDelegate, store: UtilityStore = .shared) -> [SuiteAction] {
     var list = available(app, store: store)
+    let complete = AutocompleteController.shared
+    if store.isEnabled(.autocomplete), let front = NSWorkspace.shared.frontmostApplication,
+      let id = front.bundleIdentifier, id != Bundle.main.bundleIdentifier, complete.allows(id) {
+      list.append(.init(title: "Don’t Autocomplete in \(front.localizedName ?? id)", symbol: "text.cursor",
+        tool: .autocomplete) { complete.exclude(id) })
+    }
     if store.isEnabled(.focus) {
       let running = FocusController.shared.store.clock.running
       list.append(.init(title: running ? "Pause Focus" : "Start Focus", symbol: running ? "pause.fill" : "play.fill",

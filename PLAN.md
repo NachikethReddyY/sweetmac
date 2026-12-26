@@ -31,8 +31,8 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 - [x] Recording editor modelled on Screen Studio and Cap (tests with a synthetic movie; no live recording yet)
 
 ## Autocomplete (like Cotypist)
-- [ ] Suggestions while typing, from Apple's on-device model
-- [ ] Accept with Tab, off in password fields and chosen apps
+- [x] Suggestions while typing, from Apple's on-device model (0.24 s median; not yet tried in other apps)
+- [x] Accept with Tab, off in password fields and chosen apps (tests)
 
 ## More apps (from the approved backlog)
 - [ ] Bluetooth device alerts in the island

@@ -49,6 +49,7 @@ final class UtilityStore: ObservableObject {
     case .dictation: return "dictation"
     case .skyhigh: return "skyhigh"
     case .appkeys: return "appkeys"
+    case .autocomplete: return "autocomplete"
     case .general, .library, .permissions: return nil
     }
   }

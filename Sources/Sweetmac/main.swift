@@ -159,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     CalendarController.shared.observe()
     KeySounds.shared.observe()
     SkyHigh.shared.observe()
+    AutocompleteController.shared.observe()
     KeepAwake.shared.recover()
     AppKeys.shared.find = { [weak self] in self?.find.open() }
     AppKeys.shared.observe()
