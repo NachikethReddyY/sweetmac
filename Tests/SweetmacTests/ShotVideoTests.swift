@@ -196,6 +196,10 @@ final class ShotVideoTests: XCTestCase {
 
     var edit = source.initialEdit()
     XCTAssertEqual(edit.corner, .topLeft)
+    XCTAssertEqual(edit.background, "bloom")
+    edit.background = nil
+    edit.padding = 0
+    edit.corners = 0
     // Camera bubble top left, screen elsewhere.
     let first = try await image(source, edit, at: 0.5)
     try check(first, 18 + 47, 18 + 47, 0, 1, 0)
@@ -232,6 +236,7 @@ final class ShotVideoTests: XCTestCase {
   func testExports() async throws {
     let source = try await ShotVideoSource.load(try await record())
     var edit = source.initialEdit()
+    edit.padding = 0
     edit.start = 1
     edit.end = 3
     let movie = folder.appendingPathComponent("Out.mp4")
@@ -256,7 +261,9 @@ final class ShotVideoTests: XCTestCase {
     XCTAssertTrue(none.isEmpty)
 
     let gif = folder.appendingPathComponent("Out.gif")
-    try await ShotVideoExport.write(source, edit, as: .gif, longest: 320, to: gif) { _ in }
+    try await ShotVideoExport.write(source, edit, as: .gif, longest: 320, to: gif, frameRate: 13) {
+      _ in
+    }
     let file = try XCTUnwrap(CGImageSourceCreateWithURL(gif as CFURL, nil))
     XCTAssertEqual(CGImageSourceGetCount(file), 25)
     edit.start = 0
@@ -329,11 +336,12 @@ final class ShotVideoTests: XCTestCase {
     let model = ShotStudioModel(url: try await record())
     await model.load()
     XCTAssertNil(model.problem)
-    XCTAssertEqual(model.thumbnails.count, 10)
+    XCTAssertEqual(model.thumbnails.count, 14)
     model.setStart(99)
     XCTAssertEqual(model.edit.start, model.edit.end - 0.2, accuracy: 0.001)
     model.setStart(-1)
     XCTAssertEqual(model.edit.start, 0)
+    model.edit.padding = 0
     model.seek(1)
     model.addZoom()
     model.aim(at: CGPoint(x: 0.25, y: 0.75))
@@ -346,30 +354,260 @@ final class ShotVideoTests: XCTestCase {
     XCTAssertEqual(model.edit.zooms.count, 1)
   }
 
-  /// Set SHOT_VIDEO_RENDER to a folder to look at both screens.
-  @MainActor func testScreensRender() async throws {
+  func testCutsAndSpeedMapTime() {
+    var edit = ShotVideoEdit(end: 10)
+    edit.clips = [
+      ShotVideoClip(start: 1, end: 3), ShotVideoClip(start: 5, end: 9, speed: 2),
+    ]
+    XCTAssertEqual(edit.length, 4)
+    XCTAssertEqual(edit.outputTime(2), 1)
+    XCTAssertEqual(edit.outputTime(4), 2)
+    XCTAssertEqual(edit.outputTime(7), 3)
+    XCTAssertEqual(edit.sourceTime(1), 2)
+    XCTAssertEqual(edit.sourceTime(3), 7)
+    XCTAssertEqual(edit.sourceTime(99), 9)
+  }
+
+  func testCursorPathSmoothsButLandsOnClicks() throws {
+    var timeline = ShotVideoTimeline()
+    for tick in 0..<120 {
+      // A shaky line across the picture, then a rest.
+      let x = tick < 60 ? Double(tick) / 60 + (tick % 2 == 0 ? 0.02 : -0.02) : 1
+      timeline.addCursor(time: Double(tick) / 60, x: x, y: 0.5)
+    }
+    XCTAssertLessThan(try XCTUnwrap(timeline.cursor).count, 70 * 3, "A rest is stored once")
+    let click = ShotVideoClick(time: 0.5, x: 0.52, y: 0.5)
+    let raw = ShotVideoCursorPath(timeline.cursor!, clicks: [], smoothing: 0)
+    let smooth = ShotVideoCursorPath(timeline.cursor!, clicks: [click], smoothing: 1)
+    func shake(_ path: ShotVideoCursorPath) -> Double {
+      (2..<20).map { tick -> Double in
+        let at = { (n: Int) in path.position(at: Double(n) / 60)!.x }
+        return abs(at(tick + 1) - 2 * at(tick) + at(tick - 1))
+      }.reduce(0, +)
+    }
+    XCTAssertLessThan(shake(smooth), shake(raw) / 5)
+    XCTAssertEqual(try XCTUnwrap(smooth.position(at: 0.5)).x, 0.52, accuracy: 0.001)
+    XCTAssertEqual(try XCTUnwrap(raw.position(at: 1.8)).x, 1, accuracy: 0.001)
+  }
+
+  /// Recordings made before the pointer was saved separately must still open.
+  func testOldTimelinesStillDecode() throws {
+    let old = #"{"clicks":[],"shortcuts":[],"corner":"Top Left","showsClicks":true,"smartZooms":true,"frameRate":30}"#
+    let timeline = try JSONDecoder().decode(ShotVideoTimeline.self, from: Data(old.utf8))
+    XCTAssertNil(timeline.cursor)
+  }
+
+  @MainActor func testSplitDeleteSpeedAndUndo() async throws {
     _ = NSApplication.shared
-    let url = try await record()
-    for (name, size, view) in [
-      ("Page", NSSize(width: 640, height: 720), AnyView(ShotVideoPage { _ in })),
-      ("Studio", NSSize(width: 1040, height: 700), AnyView(ShotStudio(url: url))),
-    ] {
-      let host = NSHostingView(rootView: view)
-      host.frame = NSRect(origin: .zero, size: size)
-      let window = NSWindow(
-        contentRect: host.frame, styleMask: .titled, backing: .buffered, defer: false)
-      window.isReleasedWhenClosed = false
-      window.contentView = host
-      try await Task.sleep(for: .seconds(1.5))
-      host.layoutSubtreeIfNeeded()
-      let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-      host.cacheDisplay(in: host.bounds, to: image)
-      XCTAssertGreaterThan(image.pixelsWide, 0)
-      if let output = ProcessInfo.processInfo.environment["SHOT_VIDEO_RENDER"] {
+    let model = ShotStudioModel(url: try await record())
+    await model.load()
+    let duration = try XCTUnwrap(model.source?.duration)
+    XCTAssertFalse(model.waveform.isEmpty)
+    model.seek(2)
+    model.split()
+    XCTAssertEqual(model.edit.clips.count, 2)
+    model.setSpeed(2)
+    XCTAssertEqual(model.edit.length, 2 + (duration - 2) / 2, accuracy: 0.01)
+    model.removeSelection()
+    XCTAssertEqual(model.edit.clips.count, 1)
+    XCTAssertEqual(model.edit.end, 2, accuracy: 0.01)
+    model.undo()
+    XCTAssertEqual(model.edit.clips.count, 2)
+    XCTAssertEqual(model.edit.clips[1].speed, 2)
+    model.undo()
+    model.undo()
+    XCTAssertEqual(model.edit.clips.count, 1)
+    XCTAssertFalse(model.canUndo)
+    model.redo()
+    XCTAssertEqual(model.edit.clips.count, 2)
+
+    // Playing passes over what was cut out. Muted, so the test is silent.
+    model.edit.muted = true
+    model.edit.clips = [ShotVideoClip(start: 0, end: 0.5), ShotVideoClip(start: 3, end: 4.5)]
+    model.seek(0.2)
+    model.togglePlay()
+    for _ in 0..<40 where model.time < 3 { try await Task.sleep(for: .milliseconds(100)) }
+    XCTAssertGreaterThanOrEqual(model.time, 2.9)
+    model.close()
+  }
+
+  /// The exported movie must look like the preview at the same moment of the recording.
+  func testExportedFrameMatchesPreview() async throws {
+    let source = try await ShotVideoSource.load(try await record())
+    var edit = source.initialEdit()
+    edit.ratio = .square
+    edit.clips = [ShotVideoClip(start: 0, end: 1), ShotVideoClip(start: 2, end: 5, speed: 2)]
+    edit.zooms = [
+      ShotVideoZoom(start: 2.2, end: 4.8, focus: [ShotVideoClick(time: 2.2, x: 0.3, y: 0.3)])
+    ]
+    let movie = folder.appendingPathComponent("Match.mp4")
+    try await ShotVideoExport.write(source, edit, as: .mp4, longest: 640, to: movie) { _ in }
+    let asset = AVURLAsset(url: movie)
+    let length = try await asset.load(.duration).seconds
+    XCTAssertEqual(length, edit.length, accuracy: 0.1)
+
+    let preview = AVAssetImageGenerator(asset: source.composition)
+    preview.videoComposition = source.videoComposition(edit, longest: 640)
+    let exported = AVAssetImageGenerator(asset: asset)
+    for generator in [preview, exported] {
+      generator.requestedTimeToleranceBefore = .zero
+      generator.requestedTimeToleranceAfter = .zero
+    }
+    let moment = 3.0
+    let a = NSBitmapImageRep(
+      cgImage: try await preview.image(at: CMTime(seconds: moment, preferredTimescale: 600)).image)
+    let b = NSBitmapImageRep(
+      cgImage: try await exported.image(
+        at: CMTime(seconds: edit.outputTime(moment), preferredTimescale: 600)
+      ).image)
+    XCTAssertEqual(a.pixelsWide, b.pixelsWide)
+    XCTAssertEqual(a.pixelsHigh, b.pixelsHigh)
+    var total = 0.0
+    var count = 0.0
+    for x in stride(from: 4, to: a.pixelsWide, by: 16) {
+      for y in stride(from: 4, to: a.pixelsHigh, by: 16) {
+        let one = try XCTUnwrap(a.colorAt(x: x, y: y))
+        let two = try XCTUnwrap(b.colorAt(x: x, y: y))
+        total += abs(one.redComponent - two.redComponent)
+          + abs(one.greenComponent - two.greenComponent)
+          + abs(one.blueComponent - two.blueComponent)
+        count += 3
+      }
+    }
+    XCTAssertLessThan(total / count, 0.03)
+    if let output = ProcessInfo.processInfo.environment["SHOT_VIDEO_RENDER"] {
+      for (name, image) in [("frame-preview", a), ("frame-export", b)] {
         try image.representation(using: .png, properties: [:])?.write(
           to: URL(fileURLWithPath: output).appendingPathComponent("\(name).png"))
       }
-      window.close()
     }
+  }
+
+  /// A synthetic desktop with a pointer path, clicks and a voice, for looking at the editor.
+  private func demo() async throws -> URL {
+    let url = folder.appendingPathComponent("Recording demo.mov")
+    let size = CGSize(width: 1280, height: 800)
+    let writer = try ShotVideoWriter(
+      url: url, size: size, frameRate: 30, systemAudio: false, microphone: true, camera: false)
+    var clock = CMTime(value: 1000, timescale: 1)
+    writer.now = { clock }
+    let microphone = try XCTUnwrap(
+      Mirror(reflecting: writer).children.first { $0.label == "microphone" }?.value
+        as? AVAssetWriterInput)
+    let frame = try pixels(1280, 800, NSColor(white: 0.93, alpha: 1))
+    CVPixelBufferLockBaseAddress(frame, [])
+    let context = try XCTUnwrap(
+      CGContext(
+        data: CVPixelBufferGetBaseAddress(frame), width: 1280, height: 800, bitsPerComponent: 8,
+        bytesPerRow: CVPixelBufferGetBytesPerRow(frame),
+        space: CGColorSpace(name: CGColorSpace.itur_709)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+          | CGBitmapInfo.byteOrder32Little.rawValue))
+    for (rect, color) in [
+      (CGRect(x: 0, y: 740, width: 1280, height: 60), NSColor.darkGray),
+      (CGRect(x: 0, y: 0, width: 260, height: 740), NSColor(white: 0.82, alpha: 1)),
+      (CGRect(x: 320, y: 420, width: 420, height: 260), NSColor.systemBlue),
+      (CGRect(x: 780, y: 420, width: 420, height: 260), NSColor.systemOrange),
+      (CGRect(x: 320, y: 120, width: 880, height: 240), NSColor.white),
+    ] {
+      context.setFillColor(color.cgColor)
+      context.fill(rect)
+    }
+    CVPixelBufferUnlockBaseAddress(frame, [])
+    for tick in 0..<120 {
+      try await Task.sleep(for: .milliseconds(6))
+      try writer.queue.sync {
+        writer.addFrame(frame, at: clock)
+        if tick % 3 != 0 { writer.add(try tone(at: clock), to: microphone, at: clock) }
+      }
+      clock = clock + CMTime(value: 1, timescale: 10)
+    }
+    try await writer.finish()
+    var timeline = ShotVideoTimeline(
+      clicks: [
+        ShotVideoClick(time: 2, x: 0.41, y: 0.31), ShotVideoClick(time: 8, x: 0.7, y: 0.7),
+      ], shortcuts: [ShotVideoShortcut(time: 2, label: "⌘S")])
+    timeline.pointWidth = 640
+    for tick in 0..<720 {
+      let time = Double(tick) / 60
+      let amount = ShotVideoZoom.ease(time / 2)
+      timeline.addCursor(time: time, x: 0.1 + 0.31 * amount, y: 0.8 - 0.49 * amount)
+    }
+    try timeline.embed(in: url)
+    return url
+  }
+
+  @MainActor private func render(_ view: AnyView, _ size: NSSize, _ name: String) async throws {
+    let host = NSHostingView(rootView: view)
+    host.frame = NSRect(origin: .zero, size: size)
+    let window = NSWindow(
+      contentRect: host.frame, styleMask: .titled, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: .darkAqua)
+    host.appearance = window.appearance
+    window.contentView = host
+    try await Task.sleep(for: .seconds(1))
+    host.layoutSubtreeIfNeeded()
+    let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: image)
+    XCTAssertGreaterThan(image.pixelsWide, 0)
+    if let output = ProcessInfo.processInfo.environment["SHOT_VIDEO_RENDER"] {
+      try image.representation(using: .png, properties: [:])?.write(
+        to: URL(fileURLWithPath: output).appendingPathComponent("\(name).png"))
+    }
+    window.close()
+  }
+
+  /// Set SHOT_VIDEO_RENDER to a folder to look at the screens.
+  @MainActor func testScreensRender() async throws {
+    _ = NSApplication.shared
+    let model = ShotStudioModel(url: try await demo())
+    await model.load()
+    XCTAssertNil(model.problem)
+
+    // The player itself draws frames, so the preview isn't only the still shown while loading.
+    let item = try XCTUnwrap(model.player.currentItem)
+    let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+    item.add(output)
+    model.seek(2.2)
+    var drawn = false
+    for _ in 0..<60 where !drawn {
+      try await Task.sleep(for: .milliseconds(100))
+      drawn = output.copyPixelBuffer(forItemTime: item.currentTime(), itemTimeForDisplay: nil) != nil
+    }
+    XCTAssertTrue(drawn, "The player never produced a composed frame")
+    item.remove(output)
+
+    await model.refreshPoster()
+    let size = NSSize(width: 1180, height: 800)
+    try await render(AnyView(ShotStudio(model: model)), size, "Studio")
+    model.seek(5)
+    await model.refreshPoster()
+    try await render(AnyView(ShotStudio(model: model, tab: .cursor)), size, "Studio-cursor")
+    model.edit.ratio = .wide
+    model.edit.background = "dusk"
+    await model.refreshPoster()
+    try await render(AnyView(ShotStudio(model: model)), size, "Studio-wide")
+    model.edit.ratio = .auto
+    model.seek(6)
+    model.split()
+    model.setSpeed(2)
+    model.seek(2.6)
+    model.selection = model.edit.zooms.first?.id
+    await model.refreshPoster()
+    try await render(AnyView(ShotStudio(model: model)), NSSize(width: 940, height: 620), "Studio-zoom")
+    try await render(
+      AnyView(
+        ShotVideoExportPanel(model: model) {}.background(Color(nsColor: .windowBackgroundColor))),
+      NSSize(width: 300, height: 300), "Export")
+    try await render(AnyView(ShotVideoPage { _ in }.background(Color(nsColor: .windowBackgroundColor))),
+      NSSize(width: 640, height: 900), "Page")
+    try await render(
+      AnyView(ShotVideoControls(preview: .recording).padding(12)), NSSize(width: 380, height: 70),
+      "Controls")
+    try await render(
+      AnyView(ShotVideoCountdown(preview: 3).padding(10)), NSSize(width: 200, height: 200),
+      "Countdown")
+    model.close()
   }
 }

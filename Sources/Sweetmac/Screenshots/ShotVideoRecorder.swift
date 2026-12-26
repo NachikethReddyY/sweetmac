@@ -17,6 +17,9 @@ struct ShotVideoOptions {
   var systemAudio = false
   var showsClicks = true
   var smartZooms = true
+  /// Leaves the pointer out of the picture and records its path, to be drawn smoothly later.
+  var smoothCursor = true
+  var countdown = 3
   // Off at every launch: these need a deliberate choice.
   var microphone = false
   var camera = false
@@ -44,8 +47,10 @@ struct ShotVideoOptions {
   private var panels: [NSPanel] = []
   private var bubble: NSPanel?
   private var monitors: [Any] = []
+  private var cursorTimer: Timer?
   private var timeline = ShotVideoTimeline()
   private var captureRect: () -> CGRect? = { nil }
+  private var windowSize = CGSize.zero
   private weak var hidden: NSWindow?
 
   var isActive: Bool { phase != .idle }
@@ -173,9 +178,20 @@ struct ShotVideoOptions {
       try Task.checkCancellation()
     }
     showPanels(on: screen, camera: options.camera)
-    for count in [3, 2, 1] {
-      phase = .countdown(count)
-      try await Task.sleep(for: .seconds(1))
+    if options.countdown > 0 {
+      let big = panel(NSHostingView(rootView: ShotVideoCountdown()))
+      big.ignoresMouseEvents = true
+      big.hasShadow = false
+      big.setFrameOrigin(
+        NSPoint(
+          x: screen.frame.midX - big.frame.width / 2, y: screen.frame.midY - big.frame.height / 2))
+      big.orderFrontRegardless()
+      for count in stride(from: options.countdown, to: 0, by: -1) {
+        phase = .countdown(count)
+        try await Task.sleep(for: .seconds(1))
+      }
+      big.close()
+      panels.removeAll { $0 === big }
     }
     phase = .preparing
 
@@ -190,20 +206,14 @@ struct ShotVideoOptions {
       scale = CGFloat(filter.pointPixelScale)
       configuration.ignoreShadowsSingleWindow = true
       let id = window.windowID
-      let original = window.frame
+      let original = window.frame.size
+      windowSize = original
       captureRect = {
         // Skip clicks on other windows lying on top of this one.
         guard NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
-          == Int(id),
-          let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]],
-          let bounds = info.first?[kCGWindowBounds as String] as? [String: Any],
-          let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+          == Int(id)
         else { return nil }
-        // A window enlarged while recording is scaled down to fit the original size.
-        let shrink = min(1, original.width / frame.width, original.height / frame.height)
-        return CGRect(
-          origin: frame.origin,
-          size: CGSize(width: original.width / shrink, height: original.height / shrink))
+        return Self.frame(of: id, original: original)
       }
     } else {
       let current = try await SCShareableContent.excludingDesktopWindows(
@@ -233,7 +243,7 @@ struct ShotVideoOptions {
     configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
     configuration.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
     configuration.colorSpaceName = CGColorSpace.itur_709
-    configuration.showsCursor = true
+    configuration.showsCursor = !options.smoothCursor
     configuration.capturesAudio = options.systemAudio
     configuration.excludesCurrentProcessAudio = true
     configuration.sampleRate = 48_000
@@ -260,6 +270,10 @@ struct ShotVideoOptions {
     timeline = ShotVideoTimeline(
       showsClicks: options.showsClicks, smartZooms: options.smartZooms,
       frameRate: options.frameRate)
+    if options.smoothCursor {
+      timeline.cursor = []
+      timeline.pointWidth = points.width
+    }
     try await stream.startCapture()
     self.stream = stream
     try Task.checkCancellation()
@@ -290,6 +304,7 @@ struct ShotVideoOptions {
   // MARK: Clicks and shortcuts
 
   private func watch(_ options: ShotVideoOptions) {
+    if options.smoothCursor { followCursor(window: options.target) }
     var events: NSEvent.EventTypeMask = []
     if options.showsClicks || options.smartZooms {
       events.formUnion([.leftMouseDown, .rightMouseDown])
@@ -311,6 +326,46 @@ struct ShotVideoOptions {
     {
       monitors.append(monitor)
     }
+  }
+
+  /// Runs only while recording. A window can move, so its frame is checked a few times a second.
+  private func followCursor(window target: ShotVideoTarget) {
+    var bounds: CGRect?
+    var ticks = 0
+    let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, self.phase == .recording,
+          let time = self.writer?.movieTime(at: CMClockGetTime(CMClockGetHostTimeClock()).seconds),
+          let primary = NSScreen.screens.first
+        else { return }
+        if case .window(let id) = target {
+          if ticks % 10 == 0 { bounds = Self.frame(of: id, original: self.windowSize) }
+          ticks += 1
+        } else {
+          bounds = self.captureRect()
+        }
+        guard let rect = bounds, rect.width > 0, rect.height > 0 else { return }
+        let pointer = NSEvent.mouseLocation
+        self.timeline.addCursor(
+          time: time, x: (pointer.x - rect.minX) / rect.width,
+          y: (primary.frame.maxY - pointer.y - rect.minY) / rect.height)
+      }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    cursorTimer = timer
+  }
+
+  /// The part of the screen the recording shows, for a window that started at `original` size.
+  private static func frame(of id: CGWindowID, original: CGSize) -> CGRect? {
+    guard let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]],
+      let bounds = info.first?[kCGWindowBounds as String] as? [String: Any],
+      let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+    else { return nil }
+    // A window enlarged while recording is scaled down to fit the original size.
+    let shrink = min(1, original.width / frame.width, original.height / frame.height)
+    return CGRect(
+      origin: frame.origin,
+      size: CGSize(width: original.width / shrink, height: original.height / shrink))
   }
 
   private func note(_ event: NSEvent) {
@@ -374,6 +429,8 @@ struct ShotVideoOptions {
   private func tearDown() async {
     for monitor in monitors { NSEvent.removeMonitor(monitor) }
     monitors = []
+    cursorTimer?.invalidate()
+    cursorTimer = nil
     for panel in panels { panel.close() }
     panels = []
     bubble = nil
@@ -559,40 +616,66 @@ private final class ShotVideoCameraView: NSView {
 
 // MARK: - Recording controls
 
-private struct ShotVideoControls: View {
+/// The countdown in the middle of the screen about to be recorded.
+struct ShotVideoCountdown: View {
   @ObservedObject private var recorder = ShotRecorder.shared
+  var preview: Int?
 
-  private var live: Bool { recorder.phase == .recording || recorder.phase == .paused }
+  private var count: Int? {
+    if let preview { return preview }
+    if case .countdown(let count) = recorder.phase { return count }
+    return nil
+  }
 
   var body: some View {
-    HStack(spacing: 0) {
+    Text(count.map(String.init) ?? "")
+      .font(.system(size: 96, weight: .bold, design: .rounded)).monospacedDigit()
+      .foregroundStyle(.white).frame(width: 180, height: 180)
+      .background(.black.opacity(0.7), in: Circle())
+      .accessibilityLabel("Recording starts in \(count ?? 0)")
+  }
+}
+
+struct ShotVideoControls: View {
+  @ObservedObject private var recorder = ShotRecorder.shared
+  /// Stands in for the recorder's state when the bar is drawn for review.
+  var preview: ShotRecorder.Phase?
+
+  private var phase: ShotRecorder.Phase { preview ?? recorder.phase }
+  private var live: Bool { phase == .recording || phase == .paused }
+
+  var body: some View {
+    HStack(spacing: 10) {
       Button {
         recorder.stop()
       } label: {
-        HStack(spacing: 8) {
-          Image(systemName: live ? "stop.circle" : "xmark.circle").font(.system(size: 18))
-          TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-            Text(status).monospacedDigit().font(.system(size: 14, weight: .medium))
-          }.frame(width: 78, alignment: .leading)
-        }.foregroundStyle(.red).padding(.horizontal, 14).frame(height: 44)
-          .contentShape(Rectangle())
+        Label(live ? "Stop" : "Cancel", systemImage: live ? "stop.fill" : "xmark")
+          .font(.system(size: 14, weight: .semibold)).frame(width: 82, height: 32)
+          .background(live ? Color.red : .white.opacity(0.18), in: Capsule())
+          .contentShape(Capsule())
       }.help(live ? "Stop and Edit" : "Cancel")
         .accessibilityLabel(live ? "Stop recording" : "Cancel recording")
-        .disabled(recorder.phase == .finishing)
+        .disabled(phase == .finishing)
+      HStack(spacing: 7) {
+        Circle().fill(phase == .recording ? Color.red : .gray).frame(width: 8, height: 8)
+        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+          Text(status).monospacedDigit().font(.system(size: 14, weight: .medium))
+        }
+      }.frame(width: 96, alignment: .leading)
       item(
-        recorder.phase == .paused ? "Resume" : "Pause",
-        recorder.phase == .paused ? "play.circle" : "pause.circle"
+        phase == .paused ? "Resume" : "Pause", phase == .paused ? "play.fill" : "pause.fill"
       ) { recorder.togglePause() }
       item("Start Over", "arrow.counterclockwise") { recorder.restart() }
       item("Delete Recording", "trash") { recorder.discard() }
     }
-    .buttonStyle(.plain).foregroundStyle(.white)
-    .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .buttonStyle(.plain).foregroundStyle(.white).padding(6)
+    .background(Color(white: 0.1), in: Capsule())
+    .overlay(Capsule().strokeBorder(.white.opacity(0.16)))
     .fixedSize()
   }
 
   private var status: String {
-    switch recorder.phase {
+    switch phase {
     case .countdown(let count): return "Starts in \(count)"
     case .recording, .paused: return Self.clock(recorder.elapsed)
     case .finishing: return "Saving…"
@@ -608,13 +691,11 @@ private struct ShotVideoControls: View {
   }
 
   private func item(_ name: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
-    HStack(spacing: 0) {
-      Rectangle().fill(.white.opacity(0.14)).frame(width: 1, height: 44)
-      Button(action: run) {
-        Image(systemName: symbol).font(.system(size: 17)).frame(width: 46, height: 44)
-          .contentShape(Rectangle())
-      }.help(name).accessibilityLabel(name).disabled(!live).opacity(live ? 1 : 0.4)
-    }
+    Button(action: run) {
+      Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+        .frame(width: 32, height: 32).background(.white.opacity(0.12), in: Circle())
+        .contentShape(Circle())
+    }.help(name).accessibilityLabel(name).disabled(!live).opacity(live ? 1 : 0.4)
   }
 }
 

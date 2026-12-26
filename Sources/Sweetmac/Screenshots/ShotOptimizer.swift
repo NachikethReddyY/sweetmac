@@ -232,9 +232,9 @@ struct ShotOptimizeView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        Toggle("Auto-optimize", isOn: Binding(get: { !skip }, set: { skip = !$0 }))
-        Toggle("Watch new Downloads", isOn: $downloads).disabled(skip)
-        Spacer()
+        Toggle("Auto-optimize", isOn: Binding(get: { !skip }, set: { skip = !$0 })).fixedSize()
+        Toggle("Watch new Downloads", isOn: $downloads).disabled(skip).fixedSize()
+        Spacer(minLength: 8)
         Button("Add Files…") {
           let panel = NSOpenPanel()
           panel.allowedContentTypes = [.image,.movie]

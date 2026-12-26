@@ -274,7 +274,7 @@ import Vision
   }
 
   func studio(_ url: URL) {
-    open(ShotStudio(url: url), size: NSSize(width: 1060,height: 720), pinned: false, title: "Studio")
+    open(ShotStudio(url: url), size: NSSize(width: 1180, height: 800), pinned: false, title: "Studio")
   }
 
   func windowWillClose(_ notification: Notification) {

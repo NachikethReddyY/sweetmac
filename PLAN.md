@@ -28,7 +28,7 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 
 ## Capture
 - [x] Screenshot editor modelled on Shottr (tests and renders; pinch, drag-out and clipboard not tried live)
-- [ ] Recording editor modelled on Screen Studio and Cap
+- [x] Recording editor modelled on Screen Studio and Cap (tests with a synthetic movie; no live recording yet)
 
 ## Autocomplete (like Cotypist)
 - [ ] Suggestions while typing, from Apple's on-device model

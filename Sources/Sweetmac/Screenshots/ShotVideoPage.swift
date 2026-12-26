@@ -43,13 +43,13 @@ struct ShotVideoPage: View {
               if item == .window { Task { await loadWindows() } }
             } label: {
               VStack(spacing: 9) {
-                Image(systemName: item.symbol).font(.system(size: 27)).foregroundStyle(.pink)
+                Image(systemName: item.symbol).font(.system(size: 27)).foregroundStyle(Color.accentColor)
                   .frame(height: 32)
                 Text(item.rawValue).fontWeight(.medium)
               }.frame(maxWidth: .infinity).padding(.vertical, 12).contentShape(Rectangle())
                 .overlay(
                   RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(.pink, lineWidth: mode == item ? 2 : 0))
+                    .strokeBorder(Color.accentColor, lineWidth: mode == item ? 2 : 0))
             }.buttonStyle(.bordered).accessibilityAddTraits(mode == item ? .isSelected : [])
           }
         }.padding(.vertical, 6)
@@ -69,22 +69,25 @@ struct ShotVideoPage: View {
               .labelStyle(.iconOnly)
           }
         }
+        if recorder.isActive {
+          bigButton(stopTitle, "stop.fill") { recorder.stop() }
+            .disabled(recorder.phase == .finishing)
+        } else {
+          bigButton("Record", "record.circle") { record() }
+            .keyboardShortcut(.defaultAction).disabled(mode == .window && window == nil)
+        }
+        Picker("Countdown", selection: $recorder.options.countdown) {
+          Text("Off").tag(0)
+          ForEach([3, 5, 10], id: \.self) { Text("\($0) s").tag($0) }
+        }.pickerStyle(.segmented).disabled(recorder.isActive)
         HStack {
           Button("Import Movie…") { importMovie() }.disabled(importing)
           if importing { ProgressView().controlSize(.small) }
-          Spacer()
-          if recorder.isActive {
-            Button(stopTitle) { recorder.stop() }.primaryAction()
-              .disabled(recorder.phase == .finishing)
-          } else {
-            Button("Record", systemImage: "record.circle") { record() }.primaryAction()
-              .keyboardShortcut(.defaultAction).disabled(mode == .window && window == nil)
-          }
         }
       } footer: {
         Text(
           problem
-            ?? "Recording starts after a three second countdown. The controls stay on screen and don’t appear in your video."
+            ?? "A small bar with Stop, Pause and the time stays on screen. It doesn’t appear in your video."
         ).foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
       }
       Section {
@@ -99,6 +102,10 @@ struct ShotVideoPage: View {
         )
       }.disabled(recorder.isActive)
       Section {
+        Toggle(isOn: $recorder.options.smoothCursor) {
+          Text("Smooth cursor")
+          Text("Resize and smooth the pointer afterwards. The original file has no pointer.")
+        }
         Toggle("Highlight clicks", isOn: $recorder.options.showsClicks)
         Toggle("Zoom in on clicks", isOn: $recorder.options.smartZooms)
         Toggle("Keyboard shortcuts", isOn: $recorder.options.shortcuts)
@@ -113,7 +120,16 @@ struct ShotVideoPage: View {
           "Only shortcuts that use ⌘ or ⌃ are saved. Text you type never is. macOS asks for Accessibility access the first time."
         )
       }.disabled(recorder.isActive)
-    }.formStyle(.grouped)
+    }.formStyle(.grouped).toggleStyle(.switch).tint(.accentColor)
+  }
+
+  private func bigButton(_ title: String, _ symbol: String, _ run: @escaping () -> Void)
+    -> some View
+  {
+    Button(action: run) {
+      Label(title, systemImage: symbol).font(.system(size: 17, weight: .semibold))
+        .frame(maxWidth: .infinity).padding(.vertical, 4)
+    }.buttonStyle(.borderedProminent).controlSize(.extraLarge).tint(.red)
   }
 
   private var stopTitle: String {

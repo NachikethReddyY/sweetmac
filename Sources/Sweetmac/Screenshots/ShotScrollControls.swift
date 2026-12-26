@@ -150,8 +150,9 @@ struct ShotScrollControls: View {
         middleButton.disabled(status.finishing)
         Button("Cancel", action: cancel)
           .help(status.autoStarted ? "Discard this capture" : "Cancel (Esc)")
+        // Asking for access is the main thing to do when it is missing.
         Button(status.isUnderWay ? "Stop" : "Done", action: done)
-          .buttonStyle(.borderedProminent)
+          .prominent(status.auto != .needsAccess)
           .disabled(status.finishing)
           .help(status.autoStarted ? "Keep what was captured (Esc)" : "Keep what was captured")
       }
@@ -203,9 +204,15 @@ struct ShotScrollControls: View {
     switch status.auto {
     case .scrolling, .goingToTop, .paused(.pointerLeft): Button("Pause", action: pause)
     case .paused, .lost, .cannotScroll: Button("Resume", action: resume)
-    case .needsAccess: Button("Allow…", action: turnOn)
+    case .needsAccess: Button("Allow…", action: turnOn).buttonStyle(.borderedProminent)
     case .off, .waiting, .noWindow, .reachedLimit: EmptyView()
     }
+  }
+}
+
+private extension View {
+  @ViewBuilder func prominent(_ on: Bool) -> some View {
+    if on { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
   }
 }
 
