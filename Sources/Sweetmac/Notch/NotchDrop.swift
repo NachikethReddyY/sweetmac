@@ -5,6 +5,12 @@ import UniformTypeIdentifiers
 enum NotchDrop {
   static let types: [UTType] = [.fileURL, .image, .url, .plainText]
 
+  static func fileURLs(from pasteboard: NSPasteboard) -> [URL] {
+    let objects = pasteboard.readObjects(
+      forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) ?? []
+    return objects.compactMap { $0 as? URL }.filter(\.isFileURL)
+  }
+
   static func file(from provider: NSItemProvider, saveTo folder: URL = DockDrop.folder) async -> URL? {
     if let file = await DockDrop.file(from: provider, saveTo: folder) { return file }
     if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {

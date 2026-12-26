@@ -38,14 +38,15 @@ import SwiftUI
   private var restoring = false
   private var observer: Any?
   private var job: Task<Void, Never>?
+  private var closed = false
 
   init(url: URL) { self.url = url }
 
   func load() async {
-    guard source == nil, problem == nil else { return }
+    guard !closed, source == nil, problem == nil else { return }
     do {
       let source = try await ShotVideoSource.load(url)
-      guard self.source == nil else { return }
+      guard !closed, self.source == nil, !Task.isCancelled else { return }
       let item = AVPlayerItem(asset: source.composition)
       item.audioTimePitchAlgorithm = .spectral
       self.source = source
@@ -61,14 +62,29 @@ import SwiftUI
       }
       await refreshPoster()
       await loadThumbnails(source)
-      if source.hasAudio { waveform = await Self.peaks(source.composition, count: 600) }
+      if source.hasAudio, !Task.isCancelled {
+        let peaks = await Self.peaks(source.composition, count: 600)
+        if !closed, !Task.isCancelled { waveform = peaks }
+      }
     } catch { problem = error.localizedDescription }
   }
 
   /// Export continues after the window closes.
   func close() {
+    guard !closed else { return }
+    closed = true
     player.pause()
+    if let observer {
+      player.removeTimeObserver(observer)
+      self.observer = nil
+    }
+    player.replaceCurrentItem(with: nil)
     playing = false
+    poster = nil
+    thumbnails.removeAll()
+    waveform.removeAll()
+    source = nil
+    ShotVideoCompositor.clearCaches()
   }
 
   deinit {
@@ -109,13 +125,15 @@ import SwiftUI
     generator.requestedTimeToleranceBefore = .zero
     generator.requestedTimeToleranceAfter = .zero
     if let image = try? await generator.image(
-      at: CMTime(seconds: time, preferredTimescale: 600)).image
+      at: CMTime(seconds: time, preferredTimescale: 600)).image,
+      !Task.isCancelled, self.source != nil
     {
       poster = NSImage(cgImage: image, size: .zero)
     }
   }
 
   private func loadThumbnails(_ source: ShotVideoSource) async {
+    guard !Task.isCancelled, self.source != nil else { return }
     let generator = AVAssetImageGenerator(asset: source.composition)
     var plain = ShotVideoEdit(end: source.duration)
     plain.showsCamera = false
@@ -129,6 +147,7 @@ import SwiftUI
       CMTime(seconds: source.duration * (Double($0) + 0.5) / 14, preferredTimescale: 600)
     }
     for await result in generator.images(for: times) {
+      if Task.isCancelled || self.source == nil { break }
       if let image = try? result.image { thumbnails.append(NSImage(cgImage: image, size: .zero)) }
     }
   }
@@ -423,6 +442,7 @@ import SwiftUI
       }
       progress = nil
       job = nil
+      if self.source == nil { ShotVideoCompositor.clearCaches() }
     }
   }
 

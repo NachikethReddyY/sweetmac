@@ -30,6 +30,20 @@ final class NotchDropTests: XCTestCase {
     XCTAssertEqual(file?.lastPathComponent, "hello there.txt")
   }
 
+  @MainActor func testFinderPasteboardKeepsOriginalFilesInsteadOfTextContents() {
+    let pasteboard = NSPasteboard.withUniqueName()
+    defer { pasteboard.releaseGlobally() }
+    let files = [folder.appending(path: "A note.txt"), folder.appending(path: "B #2.txt")]
+    let items = files.map { file in
+      let item = NSPasteboardItem()
+      item.setString(file.absoluteString, forType: .fileURL)
+      item.setString("Contents of the file", forType: .string)
+      return item
+    }
+    XCTAssertTrue(pasteboard.writeObjects(items))
+    XCTAssertEqual(NotchDrop.fileURLs(from: pasteboard), files)
+  }
+
   @MainActor func testOnlyACarriedThingNearTheNotchOpensTheShelf() {
     let pasteboard = NSPasteboard(name: .init("notch-drop-\(UUID().uuidString)"))
     defer { pasteboard.releaseGlobally() }

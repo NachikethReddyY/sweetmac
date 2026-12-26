@@ -142,6 +142,7 @@ struct Clip: Identifiable {
     resident = nil
   }
   var availablePayload: Payload? { resident ?? disk?.read(id) }
+  fileprivate var uncachedPayload: Payload? { resident ?? disk?.read(id, cache: false) }
   var payload: Payload { availablePayload ?? .text("Item unavailable") }
   var searchText: String {
     truncated ? (resident ?? disk?.read(id, cache: false))?.description ?? preview : preview
@@ -286,7 +287,7 @@ final class History: ObservableObject {
       clips = saved
       store = disk
       diskBytes = disk.bytes
-      for clip in saved.prefix(20) { _ = clip.availablePayload }
+      for clip in saved.prefix(20) where clip.label != "Image" { _ = clip.availablePayload }
       for clip in clips {
         if clip.label == "Image", clip.index == nil { indexImage(id: clip.id) }
       }
@@ -323,8 +324,11 @@ final class History: ObservableObject {
         guard self?.indexingSession == session else { return nil }
         return self?.clips.first { $0.id == id }
       }
-      guard case .image(let data) = clip?.availablePayload else { return }
-      let result = ImageIndex.analyze(data)
+      let result = autoreleasepool { () -> ImageIndex? in
+        guard case .image(let data) = clip?.uncachedPayload else { return nil }
+        return ImageIndex.analyze(data)
+      }
+      guard let result else { return }
       DispatchQueue.main.async { [weak self] in
         guard let self, self.indexingSession == session,
           let i = self.clips.firstIndex(where: { $0.id == id })

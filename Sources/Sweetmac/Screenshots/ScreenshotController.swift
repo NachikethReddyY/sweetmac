@@ -278,7 +278,12 @@ import Vision
   }
 
   func windowWillClose(_ notification: Notification) {
-    windows.removeAll { $0 === notification.object as? NSWindow }
+    guard let window = notification.object as? NSWindow else { return }
+    windows.removeAll { $0 === window }
+    DispatchQueue.main.async {
+      window.contentViewController = nil
+      malloc_zone_pressure_relief(nil, 0)
+    }
   }
 
   private func open<Content: View>(_ view: Content, size: NSSize, pinned: Bool, title: String = "Edit Screenshot") {

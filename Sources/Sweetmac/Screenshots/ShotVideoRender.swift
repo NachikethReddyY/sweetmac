@@ -505,6 +505,7 @@ final class ShotVideoInstruction: NSObject, AVVideoCompositionInstructionProtoco
 
 final class ShotVideoCompositor: NSObject, AVVideoCompositing {
   private static let context = CIContext(options: [.cacheIntermediates: false])
+  static func clearCaches() { context.clearCaches() }
   private static let space = CGColorSpace(name: CGColorSpace.itur_709)!
   let sourcePixelBufferAttributes: [String: any Sendable]? = [
     kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,

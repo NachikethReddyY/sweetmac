@@ -426,6 +426,13 @@ enum NotchFlash: Equatable {
   /// Keeps what was dropped on the notch in the tray.
   func take(_ providers: [NSItemProvider]) -> Bool {
     guard pages.contains(.tray) else { return false }
+    // Finder may advertise a text file's contents through the SwiftUI providers.
+    // Read its original file URLs from the drag pasteboard before it is cleared.
+    let originals = NotchDrop.fileURLs(from: NSPasteboard(name: .drag))
+    if !originals.isEmpty {
+      shelf.add(files: originals)
+      return true
+    }
     Task {
       var files: [URL] = []
       for provider in providers {

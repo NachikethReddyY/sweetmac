@@ -4,7 +4,7 @@ import SwiftUI
 struct FileDrag: NSViewRepresentable {
   var urls: [URL]
   let id: UUID
-  let dragType: String
+  let dragType: String?
   let select: () -> Void
   let copy: () -> Void
   var batch: [Clip] = []
@@ -33,13 +33,15 @@ struct FileDrag: NSViewRepresentable {
   func writers() -> [NSPasteboardItem] {
     if !batch.isEmpty {
       let items = batch.pasteboardItems()
-      for item in items { item.setData(Data(id.uuidString.utf8), forType: .init(dragType)) }
+      if let dragType {
+        for item in items { item.setData(Data(id.uuidString.utf8), forType: .init(dragType)) }
+      }
       return items
     }
     return urls.map { url in
       let item = NSPasteboardItem()
       item.setString(url.absoluteString, forType: .fileURL)
-      item.setData(Data(id.uuidString.utf8), forType: .init(dragType))
+      if let dragType { item.setData(Data(id.uuidString.utf8), forType: .init(dragType)) }
       return item
     }
   }
@@ -91,12 +93,15 @@ struct FileDrag: NSViewRepresentable {
       self.start = nil
       if let current = drag.currentBatch { drag.batch = current() }
       if let current = drag.currentURLs { drag.urls = current() }
-      let writers = drag.writers()
+      // Plain external drags use AppKit's native file URL writer. Other shelves
+      // also write a local marker for their own drop destinations.
+      let writers: [NSPasteboardWriting] = drag.dragType == nil && drag.batch.isEmpty
+        ? drag.urls.map { $0 as NSURL } : drag.writers()
       guard !writers.isEmpty else { return }
       let image = drag.picture?() ?? drag.preview(count: writers.count)
       let point = convert(event.locationInWindow, from: nil)
       let items = writers.enumerated().map { index, writer in
-        if writer.types.contains(.png) {
+        if let writer = writer as? NSPasteboardItem, writer.types.contains(.png) {
           let provider = ImageExport()
           exports.append(provider)
           writer.setDataProvider(provider, forTypes: [.fileURL])

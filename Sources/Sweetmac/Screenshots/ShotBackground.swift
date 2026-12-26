@@ -57,7 +57,11 @@ struct ShotBackground: Identifiable {
     return CGColor(srgbRed: part(16), green: part(8), blue: part(0), alpha: 1)
   }
 
-  private static let cache = NSCache<NSString, CGImage>()
+  private static let cache: NSCache<NSString, CGImage> = {
+    let cache = NSCache<NSString, CGImage>()
+    cache.totalCostLimit = 8 * 1024 * 1024
+    return cache
+  }()
   private static let layouts: [[SIMD2<Float>]] = [
     [.init(0.05, 0.05), .init(0.9, 0.0), .init(0.45, 0.4), .init(0.0, 0.95), .init(1, 0.85), .init(0.55, 1)],
     [.init(0.1, 0), .init(0.85, 0.1), .init(0.4, 0.45), .init(0.1, 1), .init(0.9, 0.95), .init(1, 0.5)],
@@ -106,7 +110,7 @@ struct ShotBackground: Identifiable {
           rawValue: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue),
         provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     else { return nil }
-    Self.cache.setObject(image, forKey: key)
+    Self.cache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
     return image
   }
 }
