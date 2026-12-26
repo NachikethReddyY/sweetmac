@@ -3,6 +3,8 @@ import SwiftUI
 struct ClipboardSettings: View {
   @ObservedObject var history: History
   @ObservedObject private var shortcut = GlobalShortcut.clipboard
+  @ObservedObject private var cycling = ClipCycleController.shared
+  @ObservedObject private var cycleShortcut = GlobalShortcut.clipCycle
   @State private var clearing = false
   @State private var trusted = AXIsProcessTrusted()
 
@@ -41,6 +43,27 @@ struct ClipboardSettings: View {
             Spacer()
             Button("Allow Access…") {
               NotificationCenter.default.post(name: .enablePaste, object: nil)
+            }
+          }
+        }
+      }
+      Section("Paste Recent Copies") {
+        Toggle(isOn: $cycling.enabled) {
+          Text("Cycle recent copies")
+          Text("Hold the modifiers and tap the key to step through copies. Release to paste, or press Esc to cancel.")
+        }
+        if cycling.enabled {
+          LabeledContent("Shortcut") {
+            KeyRecorder(label: cycleShortcut.key.label, register: cycling.register)
+          }
+          if let problem = cycling.rejected ?? cycleShortcut.problem { Text(problem).foregroundStyle(.red) }
+          if !trusted {
+            HStack {
+              Text("Allow Accessibility access to use this.").foregroundStyle(.secondary)
+              Spacer()
+              Button("Allow Access…") {
+                NotificationCenter.default.post(name: .enablePaste, object: nil)
+              }
             }
           }
         }

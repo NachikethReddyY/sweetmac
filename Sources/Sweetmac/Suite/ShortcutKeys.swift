@@ -7,6 +7,7 @@ import SwiftUI
 @MainActor enum ShortcutKeys {
   static func suspend() {
     GlobalShortcut.clipboard.suspend()
+    GlobalShortcut.clipCycle.suspend()
     GlobalShortcut.find.suspend()
     GlobalShortcut.skyHigh.suspend()
     GlobalShortcut.appRing.suspend()
@@ -26,6 +27,7 @@ import SwiftUI
 
   static func resume() {
     GlobalShortcut.clipboard.resume()
+    GlobalShortcut.clipCycle.resume()
     GlobalShortcut.find.resume()
     GlobalShortcut.skyHigh.resume()
     GlobalShortcut.appRing.resume()
@@ -49,6 +51,10 @@ import SwiftUI
   static let clipboard = GlobalShortcut(
     id: 1, name: "clipboardShortcut",
     standard: NoteShortcut(key: UInt32(kVK_ANSI_V), flags: UInt32(cmdKey | shiftKey), label: "⇧⌘V"))
+  static let clipCycleID: UInt32 = 66
+  static let clipCycle = GlobalShortcut(
+    id: clipCycleID, name: "clipCycleShortcut",
+    standard: NoteShortcut(key: UInt32(kVK_ANSI_V), flags: UInt32(controlKey | cmdKey), label: "⌃⌘V"))
   static let findID: UInt32 = 63
   static let find = GlobalShortcut(
     id: findID, name: "findShortcut",

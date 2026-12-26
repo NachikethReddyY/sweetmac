@@ -43,12 +43,46 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSMicrophoneUsageDescription</key><string>Sweetmac records your voice for dictation, and for screen recordings when you enable the microphone.</string>
     <key>NSSpeechRecognitionUsageDescription</key><string>Sweetmac turns your speech into text on this Mac when you choose Apple speech for dictation.</string>
-    <key>NSBluetoothAlwaysUsageDescription</key><string>Sweetmac connects your paired headphones when you ask it to in Switches.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>Sweetmac shows in the notch when your Bluetooth devices connect or run low, and connects paired headphones when you ask it to in Switches.</string>
     <key>NSCameraUsageDescription</key><string>Glance checks for a face while history is visible. Screenshot can include your camera when you enable it for a recording, and the notch mirror shows it when you click it.</string>
     <key>NSRemindersFullAccessUsageDescription</key><string>Sweetmac adds your timers to Apple Reminders when you turn on sync, so your other devices can alert you.</string>
     <key>NSAppleEventsUsageDescription</key><string>Sweetmac reads the front browser tab to block websites during a focus session, shows and controls what Music or Spotify is playing, and opens Finder’s Get Info for a shelved file.</string>
     <key>NSCalendarsFullAccessUsageDescription</key><string>Sweetmac shows your next events in the notch and menu bar when you turn that on.</string>
     <key>NSPasteboardUsageDescription</key><string>Sweetmac reads new copies to show them in your local clipboard history.</string>
+    <!-- Finder's right-click items (Sources/Sweetmac/Finder). -->
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key><dict><key>default</key><string>Convert with Sweetmac…</string></dict>
+            <key>NSMessage</key><string>finderTool</string><key>NSUserData</key><string>convert</string>
+            <key>NSPortName</key><string>Sweetmac</string><key>NSRequiredContext</key><dict/>
+            <key>NSSendFileTypes</key><array><string>public.image</string><string>public.movie</string><string>public.audio</string></array>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key><dict><key>default</key><string>New Text File Here</string></dict>
+            <key>NSMessage</key><string>finderTool</string><key>NSUserData</key><string>newText</string>
+            <key>NSPortName</key><string>Sweetmac</string><key>NSRequiredContext</key><dict/>
+            <key>NSSendFileTypes</key><array><string>public.item</string></array>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key><dict><key>default</key><string>Copy Path</string></dict>
+            <key>NSMessage</key><string>finderTool</string><key>NSUserData</key><string>copyPath</string>
+            <key>NSPortName</key><string>Sweetmac</string><key>NSRequiredContext</key><dict/>
+            <key>NSSendFileTypes</key><array><string>public.item</string></array>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key><dict><key>default</key><string>Rename with Sweetmac…</string></dict>
+            <key>NSMessage</key><string>finderTool</string><key>NSUserData</key><string>rename</string>
+            <key>NSPortName</key><string>Sweetmac</string><key>NSRequiredContext</key><dict/>
+            <key>NSSendFileTypes</key><array><string>public.item</string></array>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key><dict><key>default</key><string>Send to Notch Shelf</string></dict>
+            <key>NSMessage</key><string>finderTool</string><key>NSUserData</key><string>shelf</string>
+            <key>NSPortName</key><string>Sweetmac</string><key>NSRequiredContext</key><dict/>
+            <key>NSSendFileTypes</key><array><string>public.item</string></array>
+        </dict>
+    </array>
 </dict>
 </plist>
 PLIST

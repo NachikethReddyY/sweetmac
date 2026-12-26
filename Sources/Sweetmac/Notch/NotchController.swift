@@ -20,6 +20,8 @@ struct NotchMetrics: Equatable {
 enum NotchFlash: Equatable {
   case level(SoundOrLight)
   case power(PowerState)
+  /// A Bluetooth device that has come, gone or is running down.
+  case device(DeviceAlert)
   /// An agent that has finished, and one that can't go on without an answer.
   case agent(AgentSession)
   case asks(AgentSession)
@@ -114,6 +116,7 @@ enum NotchFlash: Equatable {
     didSet {
       defaults.set(try? JSONEncoder().encode(arrangement), forKey: "notchLayout")
       scheduleLayout()
+      updateDevices()
     }
   }
   @Published var showAgents: Bool {
@@ -130,6 +133,7 @@ enum NotchFlash: Equatable {
   @Published private(set) var openLevel: SoundOrLight?
   private var openLevelExpiry: DispatchWorkItem?
   private let power = NotchPower()
+  let bluetooth = BluetoothMonitor()
   private var enabled = false
   private var observation: AnyCancellable?
   private var changes: Set<AnyCancellable> = []
@@ -185,6 +189,7 @@ enum NotchFlash: Equatable {
       hud?.panel.orderOut(nil)
       hud = nil
       power.stop()
+      bluetooth.stop()
       if let screens { NotificationCenter.default.removeObserver(screens) }
       screens = nil
       if let scrolls { NSEvent.removeMonitor(scrolls) }
@@ -220,6 +225,8 @@ enum NotchFlash: Equatable {
       present(.power(state))
     }
     power.start()
+    bluetooth.watch.alert = { [weak self] in self?.heard($0) }
+    updateDevices()
     FocusController.shared.$menuTitle.combineLatest(RemindersController.shared.$menuTitle)
       .sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
     let awake = KeepAwake.shared
@@ -273,6 +280,24 @@ enum NotchFlash: Equatable {
     let near = CGRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height)
     guard dropping, expanded, let panel else { return near }
     return near.union(panel.frame)
+  }
+
+  private func updateDevices() {
+    if enabled && arrangement.announces(.devices) {
+      bluetooth.start()
+    } else {
+      bluetooth.stop()
+      if case .device(let device)? = flash {
+        stack.withdraw(source: NotchFlash.device(device).source, now: .now)
+        layout()
+        pace()
+      }
+    }
+  }
+
+  func heard(_ device: DeviceAlert) {
+    guard arrangement.announces(.devices) else { return }
+    present(.device(device))
   }
 
   private func updateAgents() {
@@ -693,7 +718,7 @@ enum NotchFlash: Equatable {
       kind = .agent(session.kind)
       agentPicked = session.id
     case .joined(let new): kind = new
-    case .power: kind = nil
+    case .power, .device: kind = nil
     case .level, nil:
       if case .agent(_, let sessions)? = shownItem { agentPicked = sessions.first?.id }
     }

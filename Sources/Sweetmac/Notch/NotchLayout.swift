@@ -38,7 +38,8 @@ enum NookWidget: String, CaseIterable, Codable {
 /// Activities the island can be told to leave out. Agents, charging and the levels have switches
 /// of their own.
 enum NotchActivity: String, CaseIterable {
-  case music = "Music and video", focus = "Focus timer", reminders = "Reminder timers", awake = "Keep Awake"
+  case music = "Music and video", focus = "Focus timer", reminders = "Reminder timers", awake = "Keep Awake",
+    devices = "Bluetooth devices"
 
   var symbol: String {
     switch self {
@@ -46,6 +47,7 @@ enum NotchActivity: String, CaseIterable {
     case .focus: "timer"
     case .reminders: "clock"
     case .awake: "cup.and.saucer.fill"
+    case .devices: "airpods"
     }
   }
 }

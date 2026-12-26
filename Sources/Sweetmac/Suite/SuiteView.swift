@@ -670,6 +670,7 @@ struct SuiteView: View {
         }
         FindSettings()
         AppShortcutSettings()
+        FinderToolSettings()
         Section("Menu Bar") {
           LabeledContent("Open Sweetmac") { Text("Click the menu bar icon") }
           LabeledContent("Quick actions") { Text("Right-click the menu bar icon") }

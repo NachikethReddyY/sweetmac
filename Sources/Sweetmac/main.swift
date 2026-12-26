@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     installMainMenu()
+    MainActor.assumeIsolated { NSApp.servicesProvider = FinderServices.shared }
     NotificationCenter.default.addObserver(self, selector: #selector(copySaved), name: .copySaved, object: nil)
     NotificationCenter.default.addObserver(self, selector: #selector(toggle), name: .openClipboard, object: nil)
     NotificationCenter.default.addObserver(forName: .openSuitePage, object: nil, queue: .main) { [weak self] note in
@@ -96,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
           let id = key.id
           MainActor.assumeIsolated { BackdropController.shared.handle(id) }
         case 1: delegate.toggle()
+        case GlobalShortcut.clipCycleID: MainActor.assumeIsolated { ClipCycleController.shared.press() }
         case GlobalShortcut.findID: MainActor.assumeIsolated { delegate.find.toggle() }
         case GlobalShortcut.skyHighID: MainActor.assumeIsolated { SkyHigh.shared.toggle() }
         case GlobalShortcut.appRingID: MainActor.assumeIsolated { AppRing.shared.toggle() }
@@ -184,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     captureTimer = nil
     GlobalShortcut.clipboard.setEnabled(false)
     history.setActive(enabled)
+    ClipCycleController.shared.configure(app: self, clipboard: enabled)
     guard enabled else {
       panel.orderOut(nil)
       pasteTarget = nil

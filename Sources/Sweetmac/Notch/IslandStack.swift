@@ -157,6 +157,7 @@ extension NotchFlash {
     switch self {
     case .level: "level"
     case .power: "power"
+    case .device(let device): "device-\(device.id)"
     case .agent(let session), .asks(let session): "agent-\(session.id)"
     case .joined(let kind): "joined-\(kind)"
     }
@@ -167,6 +168,7 @@ extension NotchFlash {
     switch self {
     case .asks: 3
     case .power(let state): state.low ? 3 : 1
+    case .device(let device): device.low ? 3 : 1
     case .agent: 2
     case .level, .joined: 1
     }
@@ -176,6 +178,7 @@ extension NotchFlash {
     switch self {
     case .level: 1.4
     case .power(let state): state.low ? 4 : 2.6
+    case .device(let device): device.low ? 4.5 : 3
     case .agent: 4
     case .asks: 5
     case .joined: 2
@@ -185,7 +188,7 @@ extension NotchFlash {
   var agent: AgentSession.Kind? {
     switch self {
     case .agent(let session), .asks(let session): session.kind
-    case .level, .power, .joined: nil
+    case .level, .power, .device, .joined: nil
     }
   }
 
@@ -194,7 +197,7 @@ extension NotchFlash {
     switch self {
     case .joined: true
     case .power(let state): !state.low
-    case .level, .agent, .asks: false
+    case .level, .agent, .asks, .device: false
     }
   }
 }

@@ -35,9 +35,9 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 - [x] Accept with Tab, off in password fields and chosen apps (tests)
 
 ## More apps (from the approved backlog)
-- [ ] Bluetooth device alerts in the island
-- [ ] Hold ⌘, tap V to cycle through copies
-- [ ] Finder right-click tools: convert, new file, copy path
+- [x] Bluetooth device alerts in the island (tests and render; no real device tried)
+- [x] Hold ⌃⌘, tap V to cycle through copies (tests and render)
+- [x] Finder right-click tools: convert, new file, copy path, rename, send to shelf (tests; not tried in Finder)
 
 ## Sky High visuals
 - [ ] Draws on screen: points, circles and arrows

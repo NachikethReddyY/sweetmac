@@ -529,6 +529,7 @@ struct IslandBanner: View {
       case .power(let state):
         Image(systemName: "battery.25percent").font(.system(size: 20)).foregroundStyle(.red).frame(width: 34)
         words("Low battery", "\(state.percent)% left. Plug in soon.")
+      case .device(let device): DeviceBanner(device: device).id(device)
       case .level, .joined: EmptyView()
       }
     }
