@@ -5,6 +5,19 @@ struct PluginsPage: View {
   @ObservedObject private var store = PluginStore.shared
 
   var body: some View {
+    if store.on.isEmpty {
+      VStack(spacing: 8) {
+        Text("No plugins are on").font(.system(size: 13, weight: .semibold))
+        NotchPill(title: "Open Studio") {
+          NotchController.shared.perform(NotchAction.studio)
+        }
+      }.frame(height: 146)
+    } else {
+      cards
+    }
+  }
+
+  private var cards: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(alignment: .top, spacing: 8) {
         ForEach(store.on) { plugin in card(plugin) }

@@ -237,7 +237,7 @@ final class GalleryTests: XCTestCase {
     session.message = "The gift option is in, with a note field and tests."
     var asking = session
     asking.state = .working
-    asking.steps = [.init(id: "", text: "AskUserQuestion")]
+    asking.steps = [.init(id: "", text: "AskUserQuestion", asks: "Should the gift note be printed on the packing slip or only in the order email?")]
     let tea = LiveItem.reminder(LiveTimer(title: "Tea", detail: "5 minute timer", time: "3:07", left: 0.62))
     let song = LiveItem.music(LiveTrack(title: "Slow Tide", artist: "The Made-Up Band", playing: true))
     let cases: [(String, [LiveItem], NotchFlash?)] = [

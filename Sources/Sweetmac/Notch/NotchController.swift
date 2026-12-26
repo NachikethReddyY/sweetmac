@@ -64,7 +64,17 @@ enum NotchFlash: Equatable {
   var sliding = false {
     didSet { if oldValue && !sliding && !inside { hovering(false) } }
   }
+  /// Something is being dragged over the notch, or on its way there.
   @Published private(set) var dropping = false
+  private var targeted = false
+  private let drags = NotchDragWatch()
+  /// Opens the shelf as soon as a drag comes near, not only once it is on the notch.
+  @Published var shelfOnDrag: Bool {
+    didSet {
+      defaults.set(shelfOnDrag, forKey: "notchDragOpens")
+      updateDrags()
+    }
+  }
   @Published var run = PrompterRun()
   private var sampler: SystemSampler?
   private var beat: Timer?
@@ -140,6 +150,7 @@ enum NotchFlash: Equatable {
     showVolume = defaults.object(forKey: "notchVolume") as? Bool ?? true
     replaceVolume = defaults.object(forKey: "notchReplaceVolume") as? Bool ?? true
     showPower = defaults.object(forKey: "notchPower") as? Bool ?? true
+    shelfOnDrag = defaults.object(forKey: "notchDragOpens") as? Bool ?? true
     tab = NotchTab(rawValue: defaults.string(forKey: "notchTab") ?? "") ?? .nook
     showAgents = defaults.object(forKey: "notchAgents") as? Bool ?? true
     arrangement = defaults.data(forKey: "notchLayout").flatMap { try? JSONDecoder().decode(NotchLayout.self, from: $0) }
@@ -163,6 +174,9 @@ enum NotchFlash: Equatable {
     guard on else {
       changes = []
       held = nil
+      drags.stop()
+      targeted = false
+      dropping = false
       media.stop()
       agents.stop()
       Ambient.shared.stop()
@@ -238,6 +252,24 @@ enum NotchFlash: Equatable {
       return event
     }
     makePanel()
+    drags.zone = { [weak self] in self?.dragZone ?? .zero }
+    drags.changed = { [weak self] _ in self?.redrop() }
+    updateDrags()
+  }
+
+  private func updateDrags() {
+    if enabled && shelfOnDrag { drags.start() } else { drags.stop() }
+    redrop()
+  }
+
+  /// Around the notch, with room to spare, and the whole panel once it is open.
+  private var dragZone: CGRect {
+    guard let screen, pages.contains(.tray) else { return .zero }
+    let width = metrics.width + 200
+    let height = metrics.height + 64
+    let near = CGRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height)
+    guard dropping, expanded, let panel else { return near }
+    return near.union(panel.frame)
   }
 
   private func updateAgents() {
@@ -247,7 +279,9 @@ enum NotchFlash: Equatable {
 
   var pages: [NotchTab] {
     let shown = arrangement.orderedPages.filter {
-      !arrangement.hiddenPages.contains($0.rawValue) && ($0 != .agents || showAgents) && ($0 != .plugins || hasPlugins)
+      // Plugins stays while it is the page in use, to say why it is empty.
+      !arrangement.hiddenPages.contains($0.rawValue) && ($0 != .agents || showAgents)
+        && ($0 != .plugins || hasPlugins || tab == .plugins)
     }
     return shown.isEmpty ? [.nook] : shown
   }
@@ -342,8 +376,15 @@ enum NotchFlash: Equatable {
 
   // MARK: Opening and closing
 
-  /// Files held over the notch open the tray to take them.
+  /// Something held over the notch opens the tray to take it.
   func drop(_ over: Bool) {
+    targeted = over
+    redrop()
+  }
+
+  private func redrop() {
+    let over = (targeted || drags.near) && pages.contains(.tray)
+    guard over != dropping else { return }
     dropping = over
     if over {
       hover?.cancel()
@@ -352,6 +393,21 @@ enum NotchFlash: Equatable {
     } else if !inside {
       hovering(false)
     }
+  }
+
+  /// Keeps what was dropped on the notch in the tray.
+  func take(_ providers: [NSItemProvider]) -> Bool {
+    guard pages.contains(.tray) else { return false }
+    Task {
+      var files: [URL] = []
+      for provider in providers {
+        if let file = await NotchDrop.file(from: provider) { files.append(file) }
+      }
+      guard !files.isEmpty else { return NSSound.beep() }
+      shelf.add(files: files)
+      NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+    }
+    return true
   }
 
   /// Where the pointer is on the island, or nil once it is off it.
@@ -422,7 +478,8 @@ enum NotchFlash: Equatable {
   }
 
   private func updateStats(periodic: Bool = false) {
-    guard enabled && expanded && page == .stats && panel != nil && screen != nil else {
+    let reading = page == .stats || (page == .nook && arrangement.shows(.stats))
+    guard enabled && expanded && reading && panel != nil && screen != nil else {
       sampler = nil
       return
     }
@@ -531,16 +588,17 @@ enum NotchFlash: Equatable {
   private func liveItems() -> [LiveItem] {
     var found = LiveItem.agents(agents.sessions)
     let focus = FocusController.shared
-    if UtilityStore.shared.isEnabled(.focus), focus.store.clock.started {
+    if arrangement.announces(.focus), UtilityStore.shared.isEnabled(.focus), focus.store.clock.started {
       found.append(.focus(LiveTimer(
         title: focus.store.clock.phase.title, detail: "\(Int(focus.store.length / 60)) minutes",
         time: focus.menuTitle ?? focus.store.time(), left: focus.store.progress(), running: focus.menuTitle != nil)))
     }
     let reminders = RemindersController.shared
-    if let time = reminders.menuTitle, let next = reminders.store.active.first {
+    if arrangement.announces(.reminders), let time = reminders.menuTitle, let next = reminders.store.active.first {
       found.append(.reminder(LiveTimer(
         title: next.title, detail: "\(next.minutes) minute timer", time: time, left: next.progress())))
     }
+    guard arrangement.announces(.music) else { return found }
     let track = media.track.map { LiveTrack(title: $0.title, artist: $0.artist, playing: $0.playing) }
     if let track, track.playing {
       found.append(.music(track))

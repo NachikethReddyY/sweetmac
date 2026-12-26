@@ -121,7 +121,7 @@ struct NotchView: View {
             .id(banner.source).transition(reveal)
         } else if case .level(let level) = controller.flash, layout.face == .level {
           self.level(level).padding(.horizontal, 6).frame(width: size.width, height: controller.metrics.height)
-            .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.85)))
         }
       }
       .frame(width: size.width, height: size.height, alignment: .top)
@@ -148,16 +148,8 @@ struct NotchView: View {
     }
     // The gap above the bar still counts as being on the notch.
     .contentShape(Rectangle())
-    .onDrop(of: DockDrop.types, isTargeted: Binding(get: { controller.dropping }, set: { controller.drop($0) })) {
-      providers in
-      Task {
-        var urls: [URL] = []
-        for provider in providers {
-          if let url = await DockDrop.file(from: provider) { urls.append(url) }
-        }
-        shelf.add(files: urls)
-      }
-      return true
+    .onDrop(of: NotchDrop.types, isTargeted: Binding(get: { controller.dropping }, set: { controller.drop($0) })) {
+      controller.take($0)
     }
   }
 
@@ -182,7 +174,7 @@ struct NotchView: View {
           Image(systemName: action.symbol).font(.system(size: 15, weight: .semibold))
             .frame(width: 40, height: 40).modifier(GlassCapsule()).contentShape(Circle())
         }
-        .buttonStyle(.plain).help(action.rawValue).accessibilityLabel(action.rawValue)
+        .buttonStyle(.islandRound).help(action.rawValue).accessibilityLabel(action.rawValue)
       }
     }
     .frame(width: 44).padding(.top, controller.metrics.height + 6)
@@ -208,12 +200,13 @@ struct NotchView: View {
           .background(.white.opacity(chosen ? 0.15 : 0), in: Capsule())
           .contentShape(Capsule())
         }
-        .buttonStyle(.plain).help(tab.rawValue).accessibilityLabel(tab.rawValue)
+        .buttonStyle(.islandPill).help(tab.rawValue).accessibilityLabel(tab.rawValue)
         .accessibilityAddTraits(chosen ? .isSelected : [])
       }
     }
     .padding(4).modifier(GlassCapsule())
     .fixedSize()
+    .animation(reduceMotion ? nil : NotchStyle.spring, value: controller.page)
   }
 
   /// A level on the two sides of the camera housing.
@@ -318,7 +311,23 @@ struct NotchSettings: View {
   private var behavior: some View {
     Form {
       Section {
-        Toggle("Show volume and brightness changes", isOn: $controller.showVolume)
+        ForEach(NotchActivity.allCases, id: \.self) { activity in
+          Toggle(
+            activity.rawValue,
+            isOn: Binding(
+              get: { controller.arrangement.announces(activity) },
+              set: { controller.arrangement.announce(activity, $0) }))
+        }
+        Toggle("Claude Code and Codex", isOn: $controller.showAgents)
+        Toggle("Charging and low battery", isOn: $controller.showPower)
+        Toggle("Volume and brightness changes", isOn: $controller.showVolume)
+        CalendarToggle(place: .notch)
+      } header: {
+        Text("What shows")
+      } footer: {
+        Text("Pages and their order are under Widgets. Agent activity is read from session logs on this Mac; Sweetmac changes nothing and can’t approve or stop agents.")
+      }
+      Section {
         Toggle("Replace the macOS volume and brightness pop-ups", isOn: $controller.replaceVolume)
           .disabled(!controller.showVolume)
         if controller.showVolume && controller.replaceVolume && Permission.accessibility.status != .allowed {
@@ -329,26 +338,20 @@ struct NotchSettings: View {
               .foregroundStyle(.red)
           }
         }
-        Toggle("Show charging and low battery", isOn: $controller.showPower)
       } header: {
-        Text("Alerts")
+        Text("Volume and brightness")
       } footer: {
         Text("Shown in the notch, or on glass under the menu bar of a screen without one. Brightness shows only while Sweetmac replaces the pop-ups. Keys that can’t change a display or speaker are left to macOS.")
       }
       Section {
-        CalendarToggle(place: .notch)
+        Toggle("Open the shelf when something is dragged near the notch", isOn: $controller.shelfOnDrag)
       } header: {
-        Text("Calendar")
-      }
-      Section {
-        Toggle("Show what Claude Code and Codex are doing", isOn: $controller.showAgents)
-      } header: {
-        Text("Agents")
+        Text("Shelf")
       } footer: {
-        Text("Sweetmac reads their session logs on this Mac and changes nothing. It can’t approve or stop them.")
+        Text("Drop files, pictures, text or links on the notch to keep them in the Tray. The Tray page has to be on.")
       }
       Section {
-        Text("Point at the notch to open it, and choose a page from the bar beneath. Drag files onto the notch to keep them in the Tray. Swipe sideways with two fingers on Nook or Music to change tracks.")
+        Text("Point at the notch to open it, and choose a page from the bar beneath. Swipe sideways with two fingers on Nook or Music to change tracks.")
           .foregroundStyle(.secondary)
       }
     }.formStyle(.grouped)

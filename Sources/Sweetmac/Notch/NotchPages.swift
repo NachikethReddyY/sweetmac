@@ -32,6 +32,7 @@ struct MusicPage: View {
         }
       }
       PlayerScrubber(model: model).padding(.top, 14)
+        .disabled(model.source == nil).opacity(model.source == nil ? 0.35 : 1)
       HStack {
         left
         Spacer()
@@ -85,7 +86,7 @@ struct MusicPage: View {
     } else {
       PlayerButton(title: "Full screen with lyrics", symbol: "arrow.up.left.and.arrow.down.right", size: 13) {
         NowPlayingScreen.shared.show()
-      }
+      }.disabled(model.source == nil)
     }
   }
 }

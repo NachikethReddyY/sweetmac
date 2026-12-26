@@ -35,6 +35,20 @@ enum NookWidget: String, CaseIterable, Codable {
   }
 }
 
+/// Activities the island can be told to leave out. Agents, charging and the levels have switches
+/// of their own.
+enum NotchActivity: String, CaseIterable {
+  case music = "Music and video", focus = "Focus timer", reminders = "Reminder timers"
+
+  var symbol: String {
+    switch self {
+    case .music: "music.note"
+    case .focus: "timer"
+    case .reminders: "clock"
+    }
+  }
+}
+
 /// Round buttons beside the open notch.
 enum NotchAction: String, CaseIterable, Codable {
   case settings = "Settings", screenshot = "Screenshot", clipboard = "Clipboard", notes = "Notes",
@@ -93,6 +107,7 @@ enum NotchScale: String, CaseIterable {
 struct NotchLayout: Codable, Equatable {
   var pages: [String] = NotchTab.allCases.map(\.rawValue)
   var hiddenPages: Set<String> = []
+  var hiddenActivities: Set<String> = []
   var widgets: [String] = NookWidget.allCases.map(\.rawValue)
   var hiddenWidgets: Set<String> = []
   /// The optional blocks that are on, the widths chosen by hand, and the shortcuts picked.
@@ -137,6 +152,7 @@ struct NotchLayout: Codable, Equatable {
     }
     try read(.pages, into: &pages)
     try read(.hiddenPages, into: &hiddenPages)
+    try read(.hiddenActivities, into: &hiddenActivities)
     try read(.widgets, into: &widgets)
     try read(.hiddenWidgets, into: &hiddenWidgets)
     try read(.extras, into: &extras)
@@ -153,6 +169,12 @@ struct NotchLayout: Codable, Equatable {
   var orderedPages: [NotchTab] { Self.ordered(pages, NotchTab.allCases) }
   var orderedWidgets: [NookWidget] { Self.ordered(widgets, NookWidget.allCases) }
   var shownWidgets: [NookWidget] { orderedWidgets.filter(shows) }
+
+  func announces(_ activity: NotchActivity) -> Bool { !hiddenActivities.contains(activity.rawValue) }
+
+  mutating func announce(_ activity: NotchActivity, _ on: Bool) {
+    if on { hiddenActivities.remove(activity.rawValue) } else { hiddenActivities.insert(activity.rawValue) }
+  }
 
   func shows(_ widget: NookWidget) -> Bool {
     widget.optional ? extras.contains(widget.rawValue) : !hiddenWidgets.contains(widget.rawValue)

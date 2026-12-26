@@ -49,7 +49,7 @@ struct NotchCalendarPage: View {
     HStack(spacing: 5) {
       Text(calendar.now.formatted(.dateTime.weekday(.abbreviated)).uppercased()).foregroundStyle(.red)
       Text(calendar.now.formatted(.dateTime.day()))
-      Text("W\(calendar.clock.calendar.component(.weekOfYear, from: calendar.now))").foregroundStyle(.red.opacity(0.55))
+      Text("W\(calendar.clock.calendar.component(.weekOfYear, from: calendar.now))").foregroundStyle(.white.opacity(0.7))
     }.font(.system(size: 13, weight: .bold)).frame(height: 22)
   }
 

@@ -113,7 +113,7 @@ struct NookShortcuts: View {
           .padding(.horizontal, 9).frame(height: 25)
           .background(NotchStyle.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
           .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("Run \(name)")
+        }.buttonStyle(.islandTile).accessibilityLabel("Run \(name)")
       }
     }.frame(maxWidth: .infinity, maxHeight: 118)
   }

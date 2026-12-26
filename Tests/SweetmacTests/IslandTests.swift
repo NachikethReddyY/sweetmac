@@ -233,11 +233,18 @@ final class IslandLayoutTests: XCTestCase {
         XCTAssertEqual(compact.hit(point), .item(side))
         XCTAssertEqual(open.hit(point), .item(side), "\(x)")
       }
-      // The card joins the outer edge without taking over the camera's hit area.
+      // The card is one shape with the notch, from the top of the screen, without taking over the
+      // camera's hit area.
+      XCTAssertEqual(open.card.minY, 0)
+      XCTAssertLessThanOrEqual(open.card.minX, -open.camera / 2)
+      XCTAssertGreaterThanOrEqual(open.card.maxX, open.camera / 2)
+      XCTAssertGreaterThanOrEqual(open.content.minY, open.metrics.height - 8)
       XCTAssertEqual(open.hit(CGPoint(x: 0, y: 16)), .notch)
       XCTAssertEqual(open.hit(CGPoint(x: side == .left ? -86 : 86, y: 16)), .notch)
       XCTAssertLessThan(abs(open.card.midX) - open.card.width / 2, open.camera / 2)
-      XCTAssertNil(open.hit(CGPoint(x: -open.card.midX, y: 60)))
+      // Nothing on the other side of the camera.
+      let other: CGFloat = side == .left ? 1 : -1
+      XCTAssertNil(open.hit(CGPoint(x: other * (open.camera / 2 + 40), y: 60)))
     }
   }
 

@@ -201,6 +201,12 @@ extension PowerState {
 }
 
 extension AgentSession {
+  /// The words of the question it is waiting on, where the log has them.
+  var askedText: String? {
+    guard question != nil else { return nil }
+    return steps.last { !$0.done && !$0.asks.isEmpty }?.asks
+  }
+
   /// It asked something, or wants its plan approved, and can't go on without an answer. A tool
   /// waiting for permission can't be told from one that is running.
   var question: String? {

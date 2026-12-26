@@ -92,6 +92,18 @@ struct StatsPage: View {
   var body: some View {
     let tiles = stats.tiles
     let columns = tiles.count > 2 ? 2 : 1
+    if stats.readings.isEmpty {
+      VStack(spacing: 6) {
+        Image(systemName: "gauge.with.dots.needle.50percent").font(.system(size: 22))
+        Text("Reading this Mac…").font(.system(size: 13, weight: .semibold))
+        Text("Figures appear a second after the notch opens.").font(.system(size: 11)).foregroundStyle(.secondary)
+      }
+    } else {
+      cards(tiles, columns)
+    }
+  }
+
+  private func cards(_ tiles: [SystemSampler.Reading], _ columns: Int) -> some View {
     HStack(spacing: Self.gap) {
       if let cpu = stats[.cpu] { share(cpu, "CPU", "cpu") }
       if let memory = stats[.memory] { share(memory, "Memory", "memorychip") }
@@ -118,7 +130,8 @@ struct StatsPage: View {
   private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
     VStack(alignment: .leading, spacing: 0, content: content)
       .lineLimit(1).padding(10)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      // Never stretched to fill the room of figures this Mac can't give.
+      .frame(maxWidth: 140, maxHeight: .infinity, alignment: .topLeading)
       .background(NotchStyle.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
       .accessibilityElement(children: .ignore)
   }
@@ -128,8 +141,8 @@ struct StatsPage: View {
       title(name, symbol)
       Text(reading.value).font(.system(size: 22, weight: .bold)).monospacedDigit()
         .foregroundStyle(reading.value == "–" ? Color.secondary : reading.notchTint).padding(.top, 3)
-      Text(reading.notchDetail).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
-        .minimumScaleFactor(0.8)
+      Text(reading.value == "–" ? "Measuring…" : reading.notchDetail).font(.system(size: 10)).monospacedDigit()
+        .foregroundStyle(.secondary).minimumScaleFactor(0.8)
       NotchGraph(values: stats.past[reading.metric] ?? [], tint: reading.notchTint, slots: NotchStats.length)
         .padding(.top, 8)
     }
@@ -141,10 +154,14 @@ struct StatsPage: View {
     let values = { (metric: SystemMetric) in (stats.past[metric] ?? []).map { $0 / stats.busiest } }
     return card {
       title("Network", "network")
-      VStack(alignment: .leading, spacing: 1) {
-        speed(.down, "arrow.down", Self.down)
-        speed(.up, "arrow.up", Self.up)
-      }.padding(.top, 6)
+      if stats[.down] == nil && stats[.up] == nil {
+        Text("Measuring…").font(.system(size: 10)).foregroundStyle(.secondary).padding(.top, 6)
+      } else {
+        VStack(alignment: .leading, spacing: 1) {
+          speed(.down, "arrow.down", Self.down)
+          speed(.up, "arrow.up", Self.up)
+        }.padding(.top, 6)
+      }
       ZStack {
         NotchGraph(values: values(.down), tint: Self.down, slots: NotchStats.length)
         NotchGraph(values: values(.up), tint: Self.up, slots: NotchStats.length)

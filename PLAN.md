@@ -12,9 +12,9 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 - [x] Idle CPU and memory: 0.8% CPU, ~2.5 wakeups/s in a test build (ad-hoc, without permissions; re-measure after install)
 
 ## Dynamic Island
-- [ ] Fix layout, animation and hover problems found in the screenshots and review
-- [ ] Droppy-style drop shelf: drag files onto the island, drag them out later
-- [ ] Choose which activities and pages show, and in what order
+- [x] Fix layout, animation and hover problems (focused tests and re-rendered images)
+- [x] Droppy-style drop shelf (tests; dragging from real apps not tried)
+- [x] Choose which activities and pages show, and in what order (tests and renders)
 
 ## Menu bar
 - [ ] Redesigned panel with new icons
