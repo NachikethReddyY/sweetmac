@@ -58,7 +58,7 @@ Right after a capture, **⌘C** copies it while you stay in your app. This ends 
 
 Press the shortcut again to cancel a delayed capture. **Scrolling** joins frames while you scroll a selected region. **Text & QR** copies recognized text or a QR payload without adding the selection to History. Drag a floating preview into another app, or click it to annotate. Hover for its buttons and choose what each one does in **Settings → Quick Access buttons**. Save goes to the Desktop unless you pick another folder in Settings. Click any shortcut on the Capture page to change it, or press Delete to remove it.
 
-The editor has arrows, lines, shapes, highlights, spotlight, numbered steps, text, pixelate, redact and crop, plus backgrounds with custom presets. **⌘Z** undoes an edit and **⇧⌘Z** redoes it. Save before closing the editor.
+The editor has crop, arrows (tapered, open, double or curved), lines, rectangles and ovals, freehand, text, numbered steps, highlights, spotlight, a magnifier, pixelate, blur, erase and black boxes, a pixel ruler, and text or QR copy, plus backgrounds with custom presets. Hover a tool for its key. Pinch or **⌘+** and **⌘−** to zoom (**⌘0** actual size, **⌘1** fit), and scroll or space-drag to pan. **Tab** copies the color under the pointer. **Hide Private Text** covers likely emails, numbers and keys, but check the result. **⌘C** or **Return** copies and closes (you can turn closing off in Settings), **Esc** closes, and **⌘Z** and **⇧⌘Z** undo and redo.
 
 **Record** captures a display, window or area with optional system audio, microphone and camera. Recordings open in Studio for trimming, zooms and MP4 or GIF export.
 

@@ -97,3 +97,43 @@ enum ShotRecognition {
     covers.removeAll()
   }
 }
+
+extension ShotRecognition {
+  private static let secrets: [NSRegularExpression] = [
+    #"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#,
+    // Card numbers, IP addresses, and common key and token shapes.
+    #"\b(?:\d[ -]?){13,19}\b"#, #"\b(?:\d{1,3}\.){3}\d{1,3}\b"#,
+    #"\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{8,}"#, #"\bgh[pousr]_[A-Za-z0-9]{16,}"#, #"\bAKIA[0-9A-Z]{12,}"#,
+    #"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}"#,
+    #"(?<=password[:=] )\S+"#,
+  ].compactMap { try? NSRegularExpression(pattern: $0, options: .caseInsensitive) }
+
+  /// The parts of a line of text that look private. It is a helper, not a guarantee.
+  static func sensitive(in text: String) -> [Range<String.Index>] {
+    let all = NSRange(text.startIndex..., in: text)
+    var found = secrets.flatMap { $0.matches(in: text, range: all) }
+    if let phones = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.phoneNumber.rawValue) {
+      found += phones.matches(in: text, range: all)
+    }
+    return found.compactMap { Range($0.range, in: text) }
+  }
+
+  /// Boxes, in top-left pixels, around private looking text.
+  static func sensitiveAreas(_ pixels: CGImage) throws -> [CGRect] {
+    let request = VNRecognizeTextRequest()
+    request.usesLanguageCorrection = false
+    try VNImageRequestHandler(cgImage: pixels).perform([request])
+    let width = CGFloat(pixels.width)
+    let height = CGFloat(pixels.height)
+    return (request.results ?? []).flatMap { line -> [CGRect] in
+      guard let text = line.topCandidates(1).first else { return [] }
+      return sensitive(in: text.string).compactMap { range in
+        guard let box = try? text.boundingBox(for: range)?.boundingBox else { return nil }
+        let rect = CGRect(
+          x: box.minX * width, y: (1 - box.maxY) * height, width: box.width * width,
+          height: box.height * height)
+        return rect.insetBy(dx: -rect.height * 0.15, dy: -rect.height * 0.12)
+      }
+    }
+  }
+}

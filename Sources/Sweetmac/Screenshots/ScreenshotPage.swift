@@ -37,6 +37,7 @@ struct ScreenshotPage: View {
   @AppStorage("shotHideDesktop") private var hide = false
   @AppStorage("shotAfter") private var after = "Quick Access"
   @AppStorage("shotRight") private var right = false
+  @AppStorage("shotEditorCloses") private var editorCloses = true
   @AppStorage("shotSaveFolder") private var folder = ""
   @ObservedObject private var shortcuts = ShotShortcuts.shared
 
@@ -155,6 +156,7 @@ struct ScreenshotPage: View {
           Text("Bottom left").tag(false)
           Text("Bottom right").tag(true)
         }.onChange(of:right) { _,_ in shots.arrange() }
+        Toggle("Close the editor after copying",isOn:$editorCloses)
         Text("Choose image and video formats in Optimize. History keeps original files, including details you later redact. Move unwanted originals to Trash in History.")
           .font(.callout).foregroundStyle(.secondary)
       }

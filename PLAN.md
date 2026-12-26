@@ -27,7 +27,7 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 - [x] Timers, and safe shut-off on low battery (tests)
 
 ## Capture
-- [ ] Screenshot editor modelled on Shottr
+- [x] Screenshot editor modelled on Shottr (tests and renders; pinch, drag-out and clipboard not tried live)
 - [ ] Recording editor modelled on Screen Studio and Cap
 
 ## Autocomplete (like Cotypist)
