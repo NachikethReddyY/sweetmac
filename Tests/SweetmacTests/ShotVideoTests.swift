@@ -352,6 +352,12 @@ final class ShotVideoTests: XCTestCase {
     XCTAssertTrue(model.edit.zooms.isEmpty)
     model.smartZooms()
     XCTAssertEqual(model.edit.zooms.count, 1)
+    model.close()
+    XCTAssertNil(model.player.currentItem)
+    XCTAssertNil(model.source)
+    XCTAssertNil(model.poster)
+    XCTAssertTrue(model.thumbnails.isEmpty)
+    XCTAssertTrue(model.waveform.isEmpty)
   }
 
   func testCutsAndSpeedMapTime() {

@@ -99,7 +99,7 @@ struct TrayPage: View {
     .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     .overlay {
       FileDrag(
-        urls: batch(url), id: UUID(), dragType: "com.sweetmac.notchtray",
+        urls: batch(url), id: UUID(), dragType: nil,
         select: {
           if NSEvent.modifierFlags.contains(.command) {
             selection.formSymmetricDifference([url])

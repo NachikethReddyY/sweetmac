@@ -422,7 +422,8 @@ private struct CaptureCard: View {
     .help("Double-click to copy • Drag into any app • Right-click for options")
     .contextMenu { menu }
     .task(id: file.id) {
-      thumbnail = await file.thumbnail(size: 900)
+      // The tile tops out at 236 points, including on Retina displays.
+      thumbnail = await file.thumbnail(size: 512)
       detail = await file.detail()
     }
     .accessibilityElement(children: .ignore)

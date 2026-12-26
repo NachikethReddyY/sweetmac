@@ -13,6 +13,12 @@ enum DockDrop {
         _ = provider.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) }
       }
       if let url, url.isFileURL { return url }
+      let data = await withCheckedContinuation { done in
+        _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+          done.resume(returning: data)
+        }
+      }
+      if let data, let url = URL(dataRepresentation: data, relativeTo: nil), url.isFileURL { return url }
     }
     let identifier = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .image) == true }
     guard let identifier, let type = UTType(identifier) else { return nil }

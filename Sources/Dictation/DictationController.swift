@@ -317,9 +317,7 @@ public final class DictationController {
         refreshMicrophones()
         refreshModelState()
         Self.log.notice("started: accessibility=\(AXIsProcessTrusted()) keyArmed=\(self.isKeyArmed) microphone=\(self.services.microphoneStatus().rawValue) model=\(String(describing: self.modelState), privacy: .public) keys=\(self.settings.value.enabledTriggers.map(\.input.title).joined(separator: ", "), privacy: .public)")
-        if modelState == .ready, settings.value.engine.isParakeet { prepareModel() }
-        prewarmCleanup(style: style(bundleID: nil, windowTitle: nil, settings: settings.value), focus: nil)
-        prepareAudioModels()
+        // Hold off on model allocation until the first actual recording.
     }
 
     public func stop() {
@@ -890,6 +888,7 @@ public final class DictationController {
         startMeter()
 
         prepareModel()
+        prepareAudioModels()
         if !isEditing, let recognizer = try? recognition(current) {
             liveTranscription = LiveTranscription(recognizer)
         }

@@ -90,8 +90,13 @@ final class ClipboardStore {
 
   private func remember(_ id: UUID, _ payload: Payload) {
     cache.removeAll { $0.0 == id }
+    let budget = 16 * 1024 * 1024
+    guard payload.bytes <= budget else { return }
     cache.append((id, payload))
-    if cache.count > 20 { cache.removeFirst() }
+    var bytes = cache.reduce(0) { $0 + $1.1.bytes }
+    while cache.count > 20 || bytes > budget {
+      bytes -= cache.removeFirst().1.bytes
+    }
   }
 
   func read(_ id: UUID, cache shouldCache: Bool = true) -> Payload? {
