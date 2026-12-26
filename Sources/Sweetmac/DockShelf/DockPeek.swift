@@ -30,12 +30,13 @@ import SwiftUI
   private static func on(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
   func start() {
-    guard watching == nil else { return }
-    watching = Task { [weak self] in
-      while !Task.isCancelled {
-        self?.tick()
-        try? await Task.sleep(for: .milliseconds(120))
-      }
+    guard monitors.isEmpty else { return }
+    watch()
+    // The Dock only needs watching while the pointer is near an edge it can be on.
+    if let monitor = NSEvent.addGlobalMonitorForEvents(
+      matching: .mouseMoved, handler: { [weak self] _ in MainActor.assumeIsolated { self?.watch() } })
+    {
+      monitors.append(monitor)
     }
     if let monitor = NSEvent.addGlobalMonitorForEvents(
       matching: [.leftMouseDown, .rightMouseDown, .leftMouseUp],
@@ -52,6 +53,32 @@ import SwiftUI
       })
     {
       monitors.append(monitor)
+    }
+  }
+
+  private func watch() {
+    guard watching == nil, Self.nearDock(NSEvent.mouseLocation) else { return }
+    watching = Task { [weak self] in
+      while !Task.isCancelled {
+        guard let self else { return }
+        tick()
+        if panel == nil && !Self.nearDock(NSEvent.mouseLocation) { break }
+        try? await Task.sleep(for: .milliseconds(120))
+      }
+      if !Task.isCancelled {
+        self?.pointed = nil
+        self?.dismissed = nil
+        self?.watching = nil
+      }
+    }
+  }
+
+  /// Along the bottom or a side of a screen, as far in as the largest magnified icon reaches.
+  private static func nearDock(_ point: CGPoint) -> Bool {
+    NSScreen.screens.contains {
+      let frame = $0.frame
+      return frame.insetBy(dx: -1, dy: -1).contains(point)
+        && (point.y < frame.minY + 280 || point.x < frame.minX + 280 || point.x > frame.maxX - 280)
     }
   }
 

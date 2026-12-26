@@ -1,7 +1,9 @@
 import AVFoundation
 import ApplicationServices
 import Combine
+import CoreBluetooth
 import EventKit
+import IOBluetooth
 import SwiftUI
 
 enum Permission: String, CaseIterable, Identifiable {
@@ -9,6 +11,7 @@ enum Permission: String, CaseIterable, Identifiable {
   case accessibility = "Accessibility"
   case microphone = "Microphone"
   case camera = "Camera"
+  case bluetooth = "Bluetooth"
   case reminders = "Reminders"
   case calendars = "Calendars"
   case disk = "Full Disk Access"
@@ -22,6 +25,7 @@ enum Permission: String, CaseIterable, Identifiable {
     case .accessibility: "accessibility"
     case .microphone: "mic.fill"
     case .camera: "camera.fill"
+    case .bluetooth: "airpods"
     case .reminders: "checklist"
     case .calendars: "calendar"
     case .disk: "internaldrive.fill"
@@ -33,6 +37,7 @@ enum Permission: String, CaseIterable, Identifiable {
     case .accessibility: .blue
     case .microphone: .orange
     case .camera: .green
+    case .bluetooth: .blue
     case .reminders: .indigo
     case .calendars: .red
     case .disk: .gray
@@ -41,9 +46,10 @@ enum Permission: String, CaseIterable, Identifiable {
   var purpose: String {
     switch self {
     case .screen: "Take screenshots, record your screen and show Sky High the window in front."
-    case .accessibility: "Use Hyper Key and App Keys, copy new screenshots with ⌘C, paste into other apps and let Sky High read the window in front."
-    case .microphone: "Record your voice in screen recordings."
+    case .accessibility: "Use Hyper Key and App Keys, copy new screenshots with ⌘C, paste into other apps, suggest words as you type and let Sky High read the window in front."
+    case .microphone: "Record your voice for dictation, spoken questions to Sky High and screen recordings."
     case .camera: "Show your camera in recordings, and hide history with Glance."
+    case .bluetooth: "Show device alerts in the notch and connect paired headphones from Switches."
     case .reminders: "Sync timers to your iPhone and Apple Watch through Apple Reminders."
     case .calendars: "Show today’s events in the menu bar, the notch and beside the Dock."
     case .disk: "Let Mac Care include protected folders in a startup disk scan."
@@ -53,8 +59,8 @@ enum Permission: String, CaseIterable, Identifiable {
   var tools: [SuitePage] {
     switch self {
     case .screen: [.screenshot, .float, .skyhigh]
-    case .accessibility: [.hyperkey, .cleaning, .windows, .switches, .skyhigh, .appkeys]
-    case .microphone, .camera, .reminders, .calendars, .disk: []
+    case .accessibility: [.hyperkey, .cleaning, .windows, .switches, .skyhigh, .appkeys, .autocomplete]
+    case .microphone, .camera, .bluetooth, .reminders, .calendars, .disk: []
     }
   }
   private var pane: String {
@@ -63,6 +69,7 @@ enum Permission: String, CaseIterable, Identifiable {
     case .accessibility: "Accessibility"
     case .microphone: "Microphone"
     case .camera: "Camera"
+    case .bluetooth: "Bluetooth"
     case .reminders: "Reminders"
     case .calendars: "Calendars"
     case .disk: "AllFiles"
@@ -82,6 +89,13 @@ enum Permission: String, CaseIterable, Identifiable {
     case .accessibility: return AXIsProcessTrusted() ? .allowed : .off
     case .microphone: return media(.audio)
     case .camera: return media(.video)
+    case .bluetooth:
+      // Reading this never brings up the question.
+      switch CBManager.authorization {
+      case .allowedAlways: return .allowed
+      case .notDetermined: return .notAsked
+      default: return .off
+      }
     case .reminders:
       switch EKEventStore.authorizationStatus(for: .reminder) {
       case .fullAccess: return .allowed
@@ -124,6 +138,12 @@ enum Permission: String, CaseIterable, Identifiable {
       AVCaptureDevice.requestAccess(for: self == .camera ? .video : .audio) { _ in
         DispatchQueue.main.async(execute: done)
       }
+    case .bluetooth:
+      // Without the usage string, as in tests and bare builds, macOS ends the process for asking.
+      guard status == .notAsked, Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUsageDescription") != nil
+      else { return openSettings() }
+      _ = IOBluetoothDevice.pairedDevices()
+      done()
     case .reminders:
       guard status == .notAsked else { return openSettings() }
       Task { @MainActor in

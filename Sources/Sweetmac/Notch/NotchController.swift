@@ -20,6 +20,8 @@ struct NotchMetrics: Equatable {
 enum NotchFlash: Equatable {
   case level(SoundOrLight)
   case power(PowerState)
+  /// A Bluetooth device that has come, gone or is running down.
+  case device(DeviceAlert)
   /// An agent that has finished, and one that can't go on without an answer.
   case agent(AgentSession)
   case asks(AgentSession)
@@ -64,7 +66,17 @@ enum NotchFlash: Equatable {
   var sliding = false {
     didSet { if oldValue && !sliding && !inside { hovering(false) } }
   }
+  /// Something is being dragged over the notch, or on its way there.
   @Published private(set) var dropping = false
+  private var targeted = false
+  private let drags = NotchDragWatch()
+  /// Opens the shelf as soon as a drag comes near, not only once it is on the notch.
+  @Published var shelfOnDrag: Bool {
+    didSet {
+      defaults.set(shelfOnDrag, forKey: "notchDragOpens")
+      updateDrags()
+    }
+  }
   @Published var run = PrompterRun()
   private var sampler: SystemSampler?
   private var beat: Timer?
@@ -104,6 +116,7 @@ enum NotchFlash: Equatable {
     didSet {
       defaults.set(try? JSONEncoder().encode(arrangement), forKey: "notchLayout")
       scheduleLayout()
+      updateDevices()
     }
   }
   @Published var showAgents: Bool {
@@ -120,6 +133,7 @@ enum NotchFlash: Equatable {
   @Published private(set) var openLevel: SoundOrLight?
   private var openLevelExpiry: DispatchWorkItem?
   private let power = NotchPower()
+  let bluetooth = BluetoothMonitor()
   private var enabled = false
   private var observation: AnyCancellable?
   private var changes: Set<AnyCancellable> = []
@@ -140,6 +154,7 @@ enum NotchFlash: Equatable {
     showVolume = defaults.object(forKey: "notchVolume") as? Bool ?? true
     replaceVolume = defaults.object(forKey: "notchReplaceVolume") as? Bool ?? true
     showPower = defaults.object(forKey: "notchPower") as? Bool ?? true
+    shelfOnDrag = defaults.object(forKey: "notchDragOpens") as? Bool ?? true
     tab = NotchTab(rawValue: defaults.string(forKey: "notchTab") ?? "") ?? .nook
     showAgents = defaults.object(forKey: "notchAgents") as? Bool ?? true
     arrangement = defaults.data(forKey: "notchLayout").flatMap { try? JSONDecoder().decode(NotchLayout.self, from: $0) }
@@ -163,6 +178,9 @@ enum NotchFlash: Equatable {
     guard on else {
       changes = []
       held = nil
+      drags.stop()
+      targeted = false
+      dropping = false
       media.stop()
       agents.stop()
       Ambient.shared.stop()
@@ -171,6 +189,7 @@ enum NotchFlash: Equatable {
       hud?.panel.orderOut(nil)
       hud = nil
       power.stop()
+      bluetooth.stop()
       if let screens { NotificationCenter.default.removeObserver(screens) }
       screens = nil
       if let scrolls { NSEvent.removeMonitor(scrolls) }
@@ -206,8 +225,13 @@ enum NotchFlash: Equatable {
       present(.power(state))
     }
     power.start()
+    bluetooth.watch.alert = { [weak self] in self?.heard($0) }
+    updateDevices()
     FocusController.shared.$menuTitle.combineLatest(RemindersController.shared.$menuTitle)
       .sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
+    let awake = KeepAwake.shared
+    awake.$reason.map { _ in }.merge(with: awake.$minutesLeft.map { _ in }, awake.$lid.map { _ in })
+      .sink { [weak self] in self?.scheduleLayout() }.store(in: &changes)
     DockMedia.shared.$sources.sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
     media.$track.removeDuplicates().sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
     screens = NotificationCenter.default.addObserver(
@@ -238,6 +262,42 @@ enum NotchFlash: Equatable {
       return event
     }
     makePanel()
+    drags.zone = { [weak self] in self?.dragZone ?? .zero }
+    drags.changed = { [weak self] _ in self?.redrop() }
+    updateDrags()
+  }
+
+  private func updateDrags() {
+    if enabled && shelfOnDrag { drags.start() } else { drags.stop() }
+    redrop()
+  }
+
+  /// Around the notch, with room to spare, and the whole panel once it is open.
+  private var dragZone: CGRect {
+    guard let screen, pages.contains(.tray) else { return .zero }
+    let width = metrics.width + 200
+    let height = metrics.height + 64
+    let near = CGRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height)
+    guard dropping, expanded, let panel else { return near }
+    return near.union(panel.frame)
+  }
+
+  private func updateDevices() {
+    if enabled && arrangement.announces(.devices) {
+      bluetooth.start()
+    } else {
+      bluetooth.stop()
+      if case .device(let device)? = flash {
+        stack.withdraw(source: NotchFlash.device(device).source, now: .now)
+        layout()
+        pace()
+      }
+    }
+  }
+
+  func heard(_ device: DeviceAlert) {
+    guard arrangement.announces(.devices) else { return }
+    present(.device(device))
   }
 
   private func updateAgents() {
@@ -247,7 +307,9 @@ enum NotchFlash: Equatable {
 
   var pages: [NotchTab] {
     let shown = arrangement.orderedPages.filter {
-      !arrangement.hiddenPages.contains($0.rawValue) && ($0 != .agents || showAgents) && ($0 != .plugins || hasPlugins)
+      // Plugins stays while it is the page in use, to say why it is empty.
+      !arrangement.hiddenPages.contains($0.rawValue) && ($0 != .agents || showAgents)
+        && ($0 != .plugins || hasPlugins || tab == .plugins)
     }
     return shown.isEmpty ? [.nook] : shown
   }
@@ -342,8 +404,15 @@ enum NotchFlash: Equatable {
 
   // MARK: Opening and closing
 
-  /// Files held over the notch open the tray to take them.
+  /// Something held over the notch opens the tray to take it.
   func drop(_ over: Bool) {
+    targeted = over
+    redrop()
+  }
+
+  private func redrop() {
+    let over = (targeted || drags.near) && pages.contains(.tray)
+    guard over != dropping else { return }
     dropping = over
     if over {
       hover?.cancel()
@@ -352,6 +421,21 @@ enum NotchFlash: Equatable {
     } else if !inside {
       hovering(false)
     }
+  }
+
+  /// Keeps what was dropped on the notch in the tray.
+  func take(_ providers: [NSItemProvider]) -> Bool {
+    guard pages.contains(.tray) else { return false }
+    Task {
+      var files: [URL] = []
+      for provider in providers {
+        if let file = await NotchDrop.file(from: provider) { files.append(file) }
+      }
+      guard !files.isEmpty else { return NSSound.beep() }
+      shelf.add(files: files)
+      NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+    }
+    return true
   }
 
   /// Where the pointer is on the island, or nil once it is off it.
@@ -422,7 +506,8 @@ enum NotchFlash: Equatable {
   }
 
   private func updateStats(periodic: Bool = false) {
-    guard enabled && expanded && page == .stats && panel != nil && screen != nil else {
+    let reading = page == .stats || (page == .nook && arrangement.shows(.stats))
+    guard enabled && expanded && reading && panel != nil && screen != nil else {
       sampler = nil
       return
     }
@@ -531,16 +616,25 @@ enum NotchFlash: Equatable {
   private func liveItems() -> [LiveItem] {
     var found = LiveItem.agents(agents.sessions)
     let focus = FocusController.shared
-    if UtilityStore.shared.isEnabled(.focus), focus.store.clock.started {
+    if arrangement.announces(.focus), UtilityStore.shared.isEnabled(.focus), focus.store.clock.started {
       found.append(.focus(LiveTimer(
         title: focus.store.clock.phase.title, detail: "\(Int(focus.store.length / 60)) minutes",
         time: focus.menuTitle ?? focus.store.time(), left: focus.store.progress(), running: focus.menuTitle != nil)))
     }
     let reminders = RemindersController.shared
-    if let time = reminders.menuTitle, let next = reminders.store.active.first {
+    if arrangement.announces(.reminders), let time = reminders.menuTitle, let next = reminders.store.active.first {
       found.append(.reminder(LiveTimer(
         title: next.title, detail: "\(next.minutes) minute timer", time: time, left: next.progress())))
     }
+    let awake = KeepAwake.shared
+    // Focus and the recorder show themselves.
+    if arrangement.announces(.awake), let reason = awake.reason, reason != .focus, reason != .recording {
+      found.append(.awake(LiveTimer(
+        title: awake.lid == .on ? "Awake, lid may close" : "Keeping awake", detail: awake.status,
+        time: awake.minutesLeft.map { $0 < 60 ? "\($0)m" : "\($0 / 60)h\($0 % 60)" } ?? "On",
+        left: awake.minutesLeft == nil ? 1 : awake.share)))
+    }
+    guard arrangement.announces(.music) else { return found }
     let track = media.track.map { LiveTrack(title: $0.title, artist: $0.artist, playing: $0.playing) }
     if let track, track.playing {
       found.append(.music(track))
@@ -624,7 +718,7 @@ enum NotchFlash: Equatable {
       kind = .agent(session.kind)
       agentPicked = session.id
     case .joined(let new): kind = new
-    case .power: kind = nil
+    case .power, .device: kind = nil
     case .level, nil:
       if case .agent(_, let sessions)? = shownItem { agentPicked = sessions.first?.id }
     }
@@ -634,7 +728,7 @@ enum NotchFlash: Equatable {
       switch kind {
       case .agent: .agents
       case .music: .music
-      case .focus, .reminder: .nook
+      case .focus, .reminder, .awake: .nook
       case nil: nil
       }
     setExpanded(true)
@@ -649,6 +743,7 @@ enum NotchFlash: Equatable {
     case .focusToggle: FocusController.shared.toggle()
     case .focusSkip: FocusController.shared.skip()
     case .focusStop: FocusController.shared.reset()
+    case .awakeStop: KeepAwake.shared.stop()
     case .reminderCancel:
       if let next = RemindersController.shared.store.active.first { RemindersController.shared.delete(next.id) }
     }

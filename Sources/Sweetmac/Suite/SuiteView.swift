@@ -14,6 +14,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
   case cleaning = "Clean Keyboard"
   case dictation = "Dictation"
   case skyhigh = "Sky High"
+  case autocomplete = "Autocomplete"
   case notch = "Notch"
   case studio = "Studio"
   case switches = "Switches"
@@ -56,6 +57,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .cleaning: return "keyboard"
     case .dictation: return "mic"
     case .skyhigh: return "text.bubble"
+    case .autocomplete: return "text.cursor"
     case .converter: return "film"
     case .dockshelf: return "dock.rectangle"
     case .glance: return "faceid"
@@ -88,6 +90,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .cleaning: return .cyan
     case .dictation: return .blue
     case .skyhigh: return .indigo
+    case .autocomplete: return .cyan
     case .converter: return .teal
     case .dockshelf: return .brown
     case .glance: return .indigo
@@ -106,6 +109,7 @@ enum SuitePage: String, CaseIterable, Identifiable {
     case .cleaning: return "Lock your keyboard while you wipe it clean."
     case .dictation: return "Hold a key, talk, and clean text is typed where you are."
     case .skyhigh: return "Ask Claude about the window in front of you."
+    case .autocomplete: return "Suggests the next words as you type, in any app."
     case .notch: return "Music, timers and alerts around the camera notch."
     case .studio: return "Arrange the notch, add plugins and build your own."
     case .switches: return "Keep awake, Dark Mode, desktop icons and more."
@@ -180,7 +184,7 @@ struct SuiteView: View {
           case .library: library
           case .general: general
           case .permissions: PermissionsView()
-          case .clipboard, .reminders, .focus, .backdrop, .cleaning, .notch, .studio, .switches, .battery, .calendar, .windows, .appkeys, .float, .orbit, .appring, .video, .care, .glance, .converter, .notes, .screenshot, .hyperkey, .dockshelf, .dictation, .skyhigh:
+          case .clipboard, .reminders, .focus, .backdrop, .cleaning, .notch, .studio, .switches, .battery, .calendar, .windows, .appkeys, .float, .orbit, .appring, .video, .care, .glance, .converter, .notes, .screenshot, .hyperkey, .dockshelf, .dictation, .skyhigh, .autocomplete:
             GeometryReader { pane in
               detail(navigation.page)
                 .frame(width: pane.size.width, height: pane.size.height, alignment: .top)
@@ -388,6 +392,7 @@ struct SuiteView: View {
               Dictation.shared.page(
                 isOn: { store.isEnabled(.dictation) }, setOn: { store.setEnabled($0, for: .dictation) })
             case .skyhigh: SkyHighPage()
+            case .autocomplete: AutocompletePage()
             case .care: CareView(model: care)
             case .dockshelf: DockShelfSettings()
             default: EmptyView()
@@ -509,6 +514,8 @@ struct SuiteView: View {
                 ? "Your keyboard works normally. Turn on Hyper Key to use it again."
               : tool == .dictation
                 ? "The dictation key does nothing. Your history and dictionary are kept."
+              : tool == .autocomplete
+                ? "Nothing you type is read. Your settings and excluded apps are kept."
               : tool == .skyhigh
                 ? "The shortcut does nothing and no window is read. Your settings are kept."
                 : "Mac Care won’t scan or check for updates until you turn it on."
@@ -663,6 +670,7 @@ struct SuiteView: View {
         }
         FindSettings()
         AppShortcutSettings()
+        FinderToolSettings()
         Section("Menu Bar") {
           LabeledContent("Open Sweetmac") { Text("Click the menu bar icon") }
           LabeledContent("Quick actions") { Text("Right-click the menu bar icon") }

@@ -54,13 +54,15 @@ struct PlayerButton: View {
   let action: () -> Void
   @State private var over = false
   @Environment(\.accessibilityReduceMotion) private var still
+  @Environment(\.isEnabled) private var enabled
 
   var body: some View {
     Button(action: action) {
       Image(systemName: symbol).font(.system(size: size, weight: .medium))
         .contentTransition(still ? .identity : .symbolEffect(.replace))
         .frame(width: side, height: side)
-        .background(.white.opacity(on ? 0.16 : over ? 0.1 : 0), in: Circle())
+        .background(.white.opacity(on ? 0.16 : over && enabled ? 0.1 : 0), in: Circle())
+        .opacity(enabled ? 1 : 0.3)
         .contentShape(Circle())
     }
     .buttonStyle(PressIn())
@@ -89,6 +91,7 @@ struct PlayerTransport: View {
         side: 40 * scale, action: model.toggle)
       PlayerButton(title: "Next", symbol: "forward.fill", size: 17 * scale, side: 36 * scale) { model.skip(.next) }
     }
+    .disabled(model.source == nil)
   }
 }
 

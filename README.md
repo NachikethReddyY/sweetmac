@@ -29,7 +29,7 @@ Build with Xcode installed on macOS 14 or newer.
 open .build/Sweetmac.app
 ```
 
-Open Sweetmac from Spotlight or click the S in the menu bar for quick actions, including **Open Sweetmac**. Discover lets you install, disable and remove bundled utilities. Uninstalling a utility leaves its data on disk. Closing the window keeps the menu bar active.
+Open Sweetmac from Spotlight or click the S in the menu bar for quick actions, including **Open Sweetmac**. The panel is a grid of tiles you can edit in place: drag to reorder, add or remove controls, and resize them. Discover lets you install, disable and remove bundled utilities. Uninstalling a utility leaves its data on disk. Closing the window keeps the menu bar active.
 
 Open Clipboard to search saved items, filter by type or change capture settings. Press **⌘⇧V** to toggle just the shelf above the Dock. Allow pasteboard access if macOS asks. If the shortcut is already registered, right-click the S and choose Show Clipboard.
 
@@ -41,6 +41,8 @@ Open Clipboard to search saved items, filter by type or change capture settings.
 - Drag a card into an app that accepts its content. Drag selected cards as a stack. The shelf hides after 140 ms outside its bounds or 700 ms over the cards. Cancel to bring it back. A drop target that asks for image files receives temporary PNG copies scheduled for cleanup after ten minutes.
 - Use **+** to create a collection. Drop a clip on a tab to move it. Right-click a tab to rename, recolor, reorder or remove it. Right-click a card to organize or delete it.
 - Right-click the menu bar icon to pause, resume, clear history or quit. **Esc** dismisses the shelf.
+
+**Paste recent copies.** Turn on **Cycle recent copies** in Clipboard settings. Hold **⌃⌘** and tap **V** to step through your last eight copies in a small list by the caret (⇧ or the arrows go back), then let go to paste. Esc cancels. It is off at first and needs Accessibility.
 
 ### Privacy and limits
 
@@ -58,9 +60,9 @@ Right after a capture, **⌘C** copies it while you stay in your app. This ends 
 
 Press the shortcut again to cancel a delayed capture. **Scrolling** joins frames while you scroll a selected region. **Text & QR** copies recognized text or a QR payload without adding the selection to History. Drag a floating preview into another app, or click it to annotate. Hover for its buttons and choose what each one does in **Settings → Quick Access buttons**. Save goes to the Desktop unless you pick another folder in Settings. Click any shortcut on the Capture page to change it, or press Delete to remove it.
 
-The editor has arrows, lines, shapes, highlights, spotlight, numbered steps, text, pixelate, redact and crop, plus backgrounds with custom presets. **⌘Z** undoes an edit and **⇧⌘Z** redoes it. Save before closing the editor.
+The editor has crop, arrows (tapered, open, double or curved), lines, rectangles and ovals, freehand, text, numbered steps, highlights, spotlight, a magnifier, pixelate, blur, erase and black boxes, a pixel ruler, and text or QR copy, plus backgrounds with custom presets. Hover a tool for its key. Pinch or **⌘+** and **⌘−** to zoom (**⌘0** actual size, **⌘1** fit), and scroll or space-drag to pan. **Tab** copies the color under the pointer. **Hide Private Text** covers likely emails, numbers and keys, but check the result. **⌘C** or **Return** copies and closes (you can turn closing off in Settings), **Esc** closes, and **⌘Z** and **⇧⌘Z** undo and redo.
 
-**Record** captures a display, window or area with optional system audio, microphone and camera. Recordings open in Studio for trimming, zooms and MP4 or GIF export.
+**Record** captures a display, window or area with optional system audio, microphone and camera. Recordings open in Studio, with a live preview: trim, split and speed up clips, zoom on your clicks or by hand, set a background, resize and smooth the pointer, and export MP4 or GIF. **Smooth cursor** records without the pointer so Studio can draw it, so the original file has none.
 
 **Optimize** makes a smaller copy of new captures, edited images you save and Studio MP4 exports. Auto keeps the original if it is already smaller. Videos are limited to 1080p. Choose another format, cancel, or revert at any time. Copies last until you quit unless you save or drag them out. Watching Downloads is off by default and never changes the downloaded file.
 
@@ -72,9 +74,15 @@ Choose **Discover → Sky High → Get**. It needs [Claude Code](https://code.cl
 
 It only looks. Claude Code runs without tools, connected accounts or your own Claude settings, so it can’t click, type, open files or run commands. Before each conversation Sweetmac checks that Claude Code reports no tools and no servers, and stops it if there are any, before your window is read. Text on the screen is marked as untrusted, but a page could still mislead an answer, so check what matters.
 
+**Drawing and voice.** Claude can point at, circle and number things on the window; it still can’t click. A small character by the pointer shows when it is listening, thinking or speaking. Answers are read aloud by a voice on this Mac, and **Esc** stops at once. Hold the shortcut instead of tapping it to ask by voice: speech is turned into text on this Mac, so it needs Microphone access and an on-device speech engine (Dictation’s model or Apple speech). Each of these has its own switch on the Sky High page.
+
 **What is sent.** Nothing is read until you send a question. Then one picture of that window and its text go to Anthropic through your own Claude Code account. Turn off **Send a picture of the window** to send only text. The text comes from Accessibility, never from password fields. If an app shares little text, as many web-based apps do, it is recognized from the picture on this Mac. The picture shows whatever the window shows. Sweetmac doesn’t save windows, questions or answers, and closing the panel forgets the conversation. An answer you copy is kept by Clipboard like any other copy.
 
 Password managers, Passwords and Keychain Access are blocked from the start and never read. Add your own under **Blocked Apps**. The list goes by app, so a password manager’s web page in a browser isn’t covered. Screen Recording is needed for the picture and Accessibility for the text; with one missing, Claude answers from the other. Only a Claude account signed in to Claude Code works, not an API key.
+
+## Autocomplete
+
+Choose **Discover → Autocomplete → Get** and allow Accessibility. Pause while typing in another app and Apple’s on-device model suggests the next words in grey. **Tab** accepts it all and **→** one word (you can swap them), **Esc** dismisses it, and otherwise those keys behave as usual. It needs macOS 26 with Apple Intelligence. Password fields are never read, terminals and password managers are excluded from the start, and you can add apps or pause it. What you type is not saved or sent. Not every app shares its text or caret position, so some get no suggestions.
 
 ## Notes
 
@@ -122,9 +130,13 @@ With Converter enabled, drag one video in Finder and hold **⌥ Option** or give
 
 **Watched folders.** Add a folder and a format on the Converter page, and each new picture that arrives there gets a converted copy beside it. Originals stay. Pictures already in the folder, in folders inside it, or that arrived while Sweetmac was closed are left alone.
 
+## Finder right-click menu
+
+Right-click files or folders in Finder to **Convert with Sweetmac…**, make a **New Text File Here**, **Copy Path**, **Rename with Sweetmac…** (find and replace, or a numbered pattern) or **Send to Notch Shelf** (needs Notch on). They may sit under **Services**. Each has a switch in Settings; to remove one from Finder’s menu, use **Keyboard Shortcuts → Services**.
+
 ## Permissions
 
-Open **Permissions** in the sidebar to see and allow everything Sweetmac can use. Screen Recording and Accessibility are needed for Screenshot, Hyper Key and Sky High. Microphone, Camera and Full Disk Access are optional. Run `./build.sh --install` to sign with your Apple Development certificate and install to `/Applications`, so permissions carry over between builds.
+Open **Permissions** in the sidebar to see and allow everything Sweetmac can use. Screen Recording and Accessibility are needed for Screenshot, Hyper Key and Sky High. Microphone, Camera, Bluetooth, Reminders, Calendars and Full Disk Access are optional. Run `./build.sh --install` to sign with your Apple Development certificate and install to `/Applications`, so permissions carry over between builds.
 
 ## Hyper Key
 
@@ -138,7 +150,7 @@ Choose **Discover → Clean Keyboard → Get** and allow Accessibility. Click **
 
 ## Notch
 
-Choose **Discover → Notch → Get**. Closed, the notch shows the artwork of what Music or Spotify is playing, the running Focus or reminder countdown, volume and brightness changes, charging or low battery, and the mark of a working agent. A display without a notch gets a pill at the top while something is happening. Swipe sideways with two fingers on the open Nook or Music page to change tracks. Turn on **Show your calendar** for events. **Replace the macOS volume and brightness pop-ups** is on from the start and needs Accessibility access. On a screen without a notch, the level shows on Liquid Glass at the top instead.
+Choose **Discover → Notch → Get**. Closed, the notch shows the artwork of what Music or Spotify is playing, the running Focus or reminder countdown, volume and brightness changes, charging or low battery, and the mark of a working agent. A display without a notch gets a pill at the top while something is happening. Swipe sideways with two fingers on the open Nook or Music page to change tracks. Turn on **Show your calendar** for events. Bluetooth headphones, speakers, keyboards, mice and game controllers are announced as they connect, disconnect or run low, with the battery level where macOS reports it. Choose which activities show under **Notch → Behavior**, and which pages, in what order, under **Widgets**. **Replace the macOS volume and brightness pop-ups** is on from the start and needs Accessibility access. On a screen without a notch, the level shows on Liquid Glass at the top instead.
 
 macOS asks to let Sweetmac control each player. Artwork for Spotify and YouTube is downloaded from the address each gives.
 
@@ -148,7 +160,7 @@ Point at the notch to open it. A bar beneath it chooses the page:
 - **Music:** the current track from Spotify, Music or a browser tab, with a scrubber, favorites for Music, and a list of speakers and other players. Right-click for shuffle, the playlist’s next songs and full screen with lyrics.
 - **Calendar:** the coming week, **Join** for Zoom, Meet, Teams and Webex links, and the month.
 - **Stats:** processor, memory and network with their last half minute, and graphics, chip temperature, disk and battery. Figures turn orange when high and red when heavy. Anything your Mac doesn’t have is left out.
-- **Tray:** drag files onto the notch to park them, drag them out later, or click a picture to save a JPEG, PNG, TIFF or PDF copy beside it. Removing a file from the tray leaves the file where it is.
+- **Tray:** a shelf for things on the move. Drag files, pictures, text or links onto the notch to park them (it can open as a drag comes near), drag them out later, or click a picture to save a JPEG, PNG, TIFF or PDF copy beside it. Removing a file from the tray leaves the file where it is.
 - **Prompter:** paste or write a script and read it as it scrolls below the camera, with a countdown, speed and text size. The lock keeps the notch open.
 - **Agents:** what Claude Code and Codex are doing: the latest steps, the command running now or what the agent last said. While one works, its mark sits beside the notch, and a banner appears when it finishes. Sweetmac only reads the logs those tools keep in `~/.claude/projects` and `~/.codex/sessions`; it changes nothing in either, sends nothing anywhere, and cannot approve or stop an agent.
 
@@ -218,7 +230,9 @@ Download only videos that are yours or that you have permission to keep. YouTube
 
 ## Switches
 
-Keep Awake, Dark Mode, Hide Desktop Icons, Show Hidden Files, Night Shift, Mute, Screen Saver, Clean Keyboard, Focus settings and Key Sounds, in the menu bar panel and on the Switches page. Keep Awake runs for 15 minutes to 5 hours or until turned off, and can turn itself on while plugged in, with an external display, or while an app you pick is open. It can let the display sleep and stops below 20% battery. It cannot keep a Mac awake with the lid closed, and macOS lets no app turn on Do Not Disturb.
+Keep Awake, Dark Mode, Hide Desktop Icons, Show Hidden Files, Night Shift, Mute, Screen Saver, Clean Keyboard, Focus settings and Key Sounds, in the menu bar panel and on the Switches page. Keep Awake runs for 15 minutes to 5 hours or until turned off, and can turn itself on while plugged in, with an external display, or while an app you pick is open. It can let the display sleep and stops at a battery level you choose (20% at first). macOS lets no app turn on Do Not Disturb.
+
+**Lid closed** keeps the Mac running with its lid shut. It asks for an administrator’s password, switches sleep off with `pmset`, and switches it back on when the session ends, Sweetmac quits or crashes, or the battery runs low. macOS may still lock the screen; the page says how to change that. A closed, busy Mac gets hot: never leave it in a bag. **Move the pointer while I’m away** nudges it a point and back after the idle time you pick, only while the Mac is being kept awake, so apps such as Teams don’t mark you away. It needs Accessibility.
 
 **Key Sounds** plays a mechanical keyboard sound for each key you press in any app, in a Soft, Clicky or Deep style. It is off at first and needs Accessibility. The sounds are made in code, it goes silent while Sweetmac uses the microphone, and it never stores which keys you press.
 

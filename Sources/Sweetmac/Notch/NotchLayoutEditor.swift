@@ -356,13 +356,25 @@ struct NotchWidgets: View {
     .task(id: selected) { if selected == .shortcuts { available = await MacShortcuts.list() } }
   }
 
+  private func move(_ page: NotchTab, by step: Int) {
+    var order = layout.orderedPages.map(\.rawValue)
+    guard let at = order.firstIndex(of: page.rawValue), order.indices.contains(at + step) else { return }
+    order.swapAt(at, at + step)
+    controller.arrangement.pages = order
+  }
+
   private var pages: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text("Pages").font(.headline)
+      Text("Drag to reorder.").font(.caption).foregroundStyle(.secondary)
       ForEach(layout.orderedPages, id: \.self) { page in
         let on = !layout.hiddenPages.contains(page.rawValue)
         HStack {
+          Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary).accessibilityHidden(true)
           Label(page.rawValue, systemImage: page.symbol)
+          if page == .plugins {
+            Text("Once a plugin is on in Studio").font(.caption).foregroundStyle(.secondary)
+          }
           Spacer()
           Toggle(
             page.rawValue,
@@ -379,6 +391,17 @@ struct NotchWidgets: View {
             // One page has to stay.
             .disabled(on && layout.hiddenPages.count >= NotchTab.allCases.count - 1)
         }
+        .contentShape(Rectangle())
+        .draggable(page.rawValue)
+        .dropDestination(for: String.self) { items, _ in
+          var order = layout.orderedPages.map(\.rawValue)
+          guard let item = items.first, order.contains(item) else { return false }
+          NotchLayout.move(item, onto: page.rawValue, in: &order)
+          controller.arrangement.pages = order
+          return true
+        }
+        .accessibilityAction(named: "Move up") { move(page, by: -1) }
+        .accessibilityAction(named: "Move down") { move(page, by: 1) }
       }
     }
     .padding(14).background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

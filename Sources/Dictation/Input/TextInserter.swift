@@ -10,8 +10,8 @@ public struct AXHandle: Equatable, @unchecked Sendable {
 }
 
 /// Marks key events Sweetmac posts itself, so its own event taps leave them alone.
-enum SyntheticEvent {
-    static let marker: Int64 = 0x554C_5452
+public enum SyntheticEvent {
+    public static let marker: Int64 = 0x554C_5452
 }
 
 /// Where dictated text is meant to go.
@@ -328,7 +328,7 @@ public final class SystemTextInserter: TextInserting {
     }
 
     /// Types the text as keystrokes, for places that refuse pasted text.
-    private static func type(_ text: String) async {
+    public static func type(_ text: String) async {
         let source = CGEventSource(stateID: .privateState)
         for (index, character) in text.enumerated() {
             if Task.isCancelled { return }

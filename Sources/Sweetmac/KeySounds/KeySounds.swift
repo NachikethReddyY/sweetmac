@@ -86,6 +86,7 @@ import CoreAudio
     refresh()
     // Permission can be given or taken away at any time.
     let retry = Timer(timeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
+    retry.tolerance = 0.5
     RunLoop.main.add(retry, forMode: .common)
     self.retry = retry
   }

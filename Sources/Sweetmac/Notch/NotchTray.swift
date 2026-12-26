@@ -7,22 +7,46 @@ struct TrayPage: View {
   @ObservedObject var shelf: NotchShelf
   @State private var selection: Set<URL> = []
   @State private var opened: URL?
+  @State private var hovered: URL?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     Group {
       if let opened { detail(opened) } else if shelf.files.isEmpty { empty } else { files }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .overlay(
-      RoundedRectangle(cornerRadius: 16, style: .continuous)
-        .strokeBorder(.white.opacity(controller.dropping ? 0.6 : 0.14), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+    .opacity(controller.dropping && !shelf.files.isEmpty ? 0 : 1)
+    .overlay {
+      // The drop zone, which says so while something is on its way.
+      let zone = RoundedRectangle(cornerRadius: 16, style: .continuous)
+      zone.fill(Color.accentColor.opacity(controller.dropping ? 0.18 : 0)).allowsHitTesting(false)
+      zone.strokeBorder(
+        controller.dropping ? Color.accentColor : .white.opacity(0.14),
+        style: StrokeStyle(lineWidth: controller.dropping ? 2 : 1, dash: [5, 4])
+      ).allowsHitTesting(false)
+      if controller.dropping && !shelf.files.isEmpty { invitation.allowsHitTesting(false) }
+    }
+    .animation(reduceMotion ? .easeOut(duration: 0.15) : NotchStyle.spring, value: controller.dropping)
+    .animation(reduceMotion ? nil : NotchStyle.spring, value: shelf.files)
   }
 
-  private var empty: some View {
+  private var invitation: some View {
     VStack(spacing: 5) {
-      Image(systemName: "tray.and.arrow.down").font(.system(size: 20))
-      Text("Drop files here").font(.system(size: 12, weight: .semibold))
-    }.foregroundStyle(.secondary)
+      Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 22))
+        .symbolEffect(.bounce, value: reduceMotion ? false : controller.dropping)
+      Text("Release to keep it here").font(.system(size: 12, weight: .semibold))
+    }
+  }
+
+  @ViewBuilder private var empty: some View {
+    if controller.dropping {
+      invitation
+    } else {
+      VStack(spacing: 5) {
+        Image(systemName: "tray.and.arrow.down").font(.system(size: 20))
+        Text("Drop files, text or links here").font(.system(size: 12, weight: .semibold))
+      }.foregroundStyle(.secondary)
+    }
   }
 
   private var files: some View {
@@ -33,6 +57,10 @@ struct TrayPage: View {
         }.padding(10)
       }
       HStack(spacing: 6) {
+        if let one = selection.first, selection.count == 1 {
+          NotchRound(title: "Quick Look", symbol: "eye", side: 26) { DockFileMenu.look(one) }
+        }
+        if !selection.isEmpty { NotchRound(title: "Send to…", symbol: "paperplane", side: 26, action: send) }
         NotchRound(title: selection.count == shelf.files.count ? "Select none" : "Select all", symbol: "checkmark.circle", side: 26) {
           selection = selection.count == shelf.files.count ? [] : Set(shelf.files)
         }
@@ -44,6 +72,16 @@ struct TrayPage: View {
     }
   }
 
+  /// The same places as the right-click menu's Send To.
+  private func send() {
+    let files = Payload.files(shelf.files.filter(selection.contains))
+    guard let menu = SendTo.menu(for: SendKind(files), load: { files }) else { return NSSound.beep() }
+    // The notch stays open under the menu.
+    controller.sliding = true
+    menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    controller.sliding = false
+  }
+
   private func batch(_ url: URL) -> [URL] {
     selection.contains(url) ? shelf.files.filter(selection.contains) : [url]
   }
@@ -51,11 +89,14 @@ struct TrayPage: View {
   private func tile(_ url: URL) -> some View {
     VStack(spacing: 4) {
       TrayThumbnail(url: url).frame(width: 48, height: 40)
-      Text(url.lastPathComponent).font(.system(size: 10)).lineLimit(2).multilineTextAlignment(.center)
-        .frame(width: 66, height: 28, alignment: .top)
+      // Cut in the middle, so the start and the extension both stay.
+      Text(url.lastPathComponent).font(.system(size: 10)).lineLimit(1).truncationMode(.middle)
+        .frame(width: 72, height: 14)
     }
     .padding(5)
-    .background(.white.opacity(selection.contains(url) ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 8))
+    .background(.white.opacity(selection.contains(url) ? 0.16 : hovered == url ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8))
+    .onHover { hovered = $0 ? url : hovered == url ? nil : hovered }
+    .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     .overlay {
       FileDrag(
         urls: batch(url), id: UUID(), dragType: "com.sweetmac.notchtray",
@@ -115,7 +156,7 @@ struct TrayPage: View {
             .frame(maxWidth: .infinity).frame(height: 40)
             .background(NotchStyle.card, in: RoundedRectangle(cornerRadius: 10))
             .contentShape(Rectangle())
-          }.buttonStyle(.plain).help("Save a copy as \(format.rawValue)")
+          }.buttonStyle(.islandTile).help("Save a copy as \(format.rawValue)")
         }
       }
     }.padding(12)

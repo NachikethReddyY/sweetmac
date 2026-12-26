@@ -7,6 +7,9 @@ import Dictation
   let symbol: String
   let tool: SuitePage
   var shortcut = ""
+  /// Stays the same while the title changes with what the utility is doing.
+  var stableKey: String? = nil
+  var key: String { stableKey ?? title }
   let run: @MainActor () -> Void
   nonisolated var id: String { title }
 
@@ -22,11 +25,19 @@ import Dictation
         SkyHigh.shared.open()
       })
     }
+    if store.isEnabled(.autocomplete) {
+      let complete = AutocompleteController.shared
+      list.append(.init(title: complete.paused ? "Resume Autocomplete" : "Pause Autocomplete", symbol: "text.cursor",
+        tool: .autocomplete, stableKey: "Autocomplete") { complete.paused.toggle() })
+    }
     if store.isEnabled(.screenshot) {
       let keys = ShotShortcuts.shared.keys
       let recording = ShotRecorder.shared.isActive
       func shot(_ title: String, _ symbol: String, _ command: ShotCommand) {
-        list.append(.init(title: title, symbol: symbol, tool: .screenshot, shortcut: keys[command]?.label ?? "") {
+        list.append(.init(
+          title: title, symbol: symbol, tool: .screenshot, shortcut: keys[command]?.label ?? "",
+          stableKey: command == .record ? "Record" : nil
+        ) {
           ScreenshotController.shared.run(command)
         })
       }
@@ -46,7 +57,7 @@ import Dictation
         shortcut: RemindersController.shared.shortcut.label) { RemindersController.shared.newReminder() })
     }
     if store.isEnabled(.cleaning) {
-      list.append(.init(title: "Clean Keys", symbol: "keyboard", tool: .cleaning) {
+      list.append(.init(title: "Clean Keyboard", symbol: "keyboard", tool: .cleaning) {
         CleaningController.shared.start()
         // A refusal is explained on the page.
         if !CleaningController.shared.locked {
@@ -65,7 +76,7 @@ import Dictation
     if store.isEnabled(.backdrop) {
       let backdrop = BackdropController.shared
       list.append(.init(title: backdrop.on ? "Clear Backdrop" : "Backdrop", symbol: "square.stack.3d.down.right", tool: .backdrop,
-        shortcut: backdrop.shortcuts[0].keys.key.label) { backdrop.toggle() })
+        shortcut: backdrop.shortcuts[0].keys.key.label, stableKey: "Backdrop") { backdrop.toggle() })
     }
     if store.isEnabled(.orbit) {
       list.append(.init(title: "Orbit", symbol: "circle.hexagongrid", tool: .orbit,
@@ -114,6 +125,29 @@ import Dictation
   /// What Quick Find adds: every page, the switches and what has no button in the panel.
   static func searchable(_ app: AppDelegate, store: UtilityStore = .shared) -> [SuiteAction] {
     var list = available(app, store: store)
+    let complete = AutocompleteController.shared
+    if store.isEnabled(.autocomplete), let front = NSWorkspace.shared.frontmostApplication,
+      let id = front.bundleIdentifier, id != Bundle.main.bundleIdentifier, complete.allows(id) {
+      list.append(.init(title: "Don’t Autocomplete in \(front.localizedName ?? id)", symbol: "text.cursor",
+        tool: .autocomplete) { complete.exclude(id) })
+    }
+    func setting(_ title: String, _ symbol: String, _ tool: SuitePage, _ on: Bool, _ flip: @escaping @MainActor () -> Void) {
+      list.append(.init(title: "\(title): Turn \(on ? "Off" : "On")", symbol: symbol, tool: tool, run: flip))
+    }
+    if store.isEnabled(.clipboard) {
+      let cycling = ClipCycleController.shared
+      setting("Cycle Recent Copies", "arrow.triangle.2.circlepath", .clipboard, cycling.enabled) { cycling.enabled.toggle() }
+    }
+    if store.isEnabled(.notch) {
+      let notch = NotchController.shared
+      let on = notch.arrangement.announces(.devices)
+      setting("Bluetooth Device Alerts", "airpods", .notch, on) { notch.arrangement.announce(.devices, !on) }
+    }
+    if store.isEnabled(.skyhigh) {
+      let sky = SkyHigh.shared
+      setting("Speak Sky High Answers", "speaker.wave.2", .skyhigh, sky.speaksAnswers) { sky.speaksAnswers.toggle() }
+      setting("Sky High Drawing", "scribble", .skyhigh, sky.draws) { sky.draws.toggle() }
+    }
     if store.isEnabled(.focus) {
       let running = FocusController.shared.store.clock.running
       list.append(.init(title: running ? "Pause Focus" : "Start Focus", symbol: running ? "pause.fill" : "play.fill",
@@ -127,9 +161,25 @@ import Dictation
     if store.isEnabled(.switches) {
       let switches = MacSwitches.shared
       switches.refresh()
-      list += switches.available.map { item in
+      list += switches.available.filter { !($0 == .clean && store.isEnabled(.cleaning)) }.map { item in
         let title = item.momentary ? item.rawValue : "\(item.rawValue): Turn \(switches.on.contains(item) ? "Off" : "On")"
         return .init(title: title, symbol: item.symbol, tool: .switches) { switches.flip(item) }
+      }
+      let awake = KeepAwake.shared
+      func keep(_ title: String, _ symbol: String, _ run: @escaping @MainActor () -> Void) {
+        list.append(.init(title: title, symbol: symbol, tool: .switches, run: run))
+      }
+      for (name, minutes) in [("15 Minutes", 15), ("1 Hour", 60), ("2 Hours", 120), ("5 Hours", 300)] {
+        keep("Keep Awake for \(name)", MacSwitch.awake.symbol) { awake.start(minutes: minutes) }
+      }
+      keep("Keep Awake with Lid Closed: Turn \(awake.lid == .off ? "On" : "Off")", "laptopcomputer") {
+        awake.setLid(awake.lid == .off)
+        // Anything refused is explained on the page.
+        if awake.problem != nil { NotificationCenter.default.post(name: .openPage, object: SuitePage.switches) }
+      }
+      keep("Move Pointer While Away: Turn \(awake.rules.nudge ? "Off" : "On")", "cursorarrow.motionlines") {
+        awake.rules.nudge.toggle()
+        if awake.rules.nudge && !AXIsProcessTrusted() { Permission.accessibility.request {} }
       }
     }
     list += SuitePage.allCases.filter { $0 != .library && (!SuitePage.tools.contains($0) || store.isInstalled($0)) }.map { page in

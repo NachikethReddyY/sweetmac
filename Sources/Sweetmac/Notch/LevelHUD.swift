@@ -85,9 +85,14 @@ struct OpenIslandLevel: View {
           Text(level.percent).font(.system(size: 13, weight: .semibold)).monospacedDigit()
             .frame(width: 42, alignment: .trailing).accessibilityHidden(true)
         }
-        .frame(width: layout.card.width, height: layout.card.height)
-        .background(.black, in: RoundedRectangle(cornerRadius: IslandLayout.cardRadius, style: .continuous))
-        .offset(x: layout.card.midX, y: layout.card.minY)
+        .frame(width: layout.content.width, height: layout.content.height)
+        // Over the card, below the camera, with its bottom corners.
+        .background(
+          .black,
+          in: UnevenRoundedRectangle(
+            bottomLeadingRadius: IslandLayout.cardRadius, bottomTrailingRadius: IslandLayout.cardRadius,
+            style: .continuous))
+        .offset(x: layout.content.midX, y: layout.content.minY)
       } else {
         HStack(spacing: 0) {
           LevelSymbol(level: level).frame(width: 86)

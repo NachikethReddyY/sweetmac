@@ -7,6 +7,8 @@ struct SwitchesView: View {
   @ObservedObject private var awake = KeepAwake.shared
   @ObservedObject private var brightness = ExtraBrightness.shared
   @ObservedObject private var keySounds = KeySounds.shared
+  @State private var lock: LockDelay?
+  @State private var trusted = AXIsProcessTrusted()
 
   var body: some View {
     Form {
@@ -32,7 +34,7 @@ struct SwitchesView: View {
         }
         if let problem = switches.problem { Text(problem).font(.callout).foregroundStyle(.red) }
       }
-      Section("Keep Awake") {
+      Section {
         LabeledContent("Stay awake for") {
           HStack {
             ForEach([15, 60, 120, 300], id: \.self) { minutes in
@@ -41,8 +43,63 @@ struct SwitchesView: View {
             Button("Always") { awake.start() }
           }
         }
-        Toggle("Let the display sleep", isOn: $awake.rules.displayMaySleep)
-        Toggle("Stop at 20% battery", isOn: $awake.rules.stopOnLowBattery)
+        if awake.on {
+          LabeledContent(awake.timeLeft.map { "\($0) left" } ?? awake.status) { Button("Stop") { awake.stop() } }
+        }
+        Picker("Keep awake", selection: $awake.rules.displayMaySleep) {
+          Text("The display and the Mac").tag(false)
+          Text("The Mac only").tag(true)
+        }
+        Toggle("Stop on low battery", isOn: $awake.rules.stopOnLowBattery)
+        if awake.rules.stopOnLowBattery {
+          Stepper("Stop at \(awake.rules.batteryLimit)%", value: $awake.rules.batteryLimit, in: 5...80, step: 5)
+        }
+      } header: {
+        Text("Keep Mac Awake")
+      }
+      Section {
+        Toggle(
+          "Keep running with the lid closed",
+          isOn: Binding(get: { awake.lid != .off }, set: { awake.setLid($0) }))
+        if awake.stuck {
+          LabeledContent {
+            Button("Restore Sleep…") { awake.restoreSleep() }
+          } label: {
+            Text("Sleep is still switched off on this Mac.").foregroundStyle(.red)
+          }
+        }
+        if let problem = awake.problem { Text(problem).font(.callout).foregroundStyle(.red) }
+        if let warning = lock?.warning {
+          LabeledContent {
+            Button("Lock Screen Settings") { NSWorkspace.shared.open(LockDelay.settings) }
+          } label: {
+            Text(warning).foregroundStyle(.orange)
+          }
+        }
+      } header: {
+        Text("Lid closed")
+      } footer: {
+        Text("Needs an administrator’s password, and lasts until this session ends; it starts one if none is running. A closed, busy Mac gets hot and drains its battery: keep it in the open, never in a bag. Choosing Lock Screen from the Apple menu still locks it.")
+      }
+      Section {
+        Toggle("Move the pointer while I’m away", isOn: $awake.rules.nudge)
+        if awake.rules.nudge {
+          Picker("After being idle for", selection: $awake.rules.nudgeEvery) {
+            ForEach([30, 60, 120, 240, 300, 600], id: \.self) { seconds in
+              Text(seconds < 60 ? "\(seconds) seconds" : seconds == 60 ? "1 minute" : "\(seconds / 60) minutes")
+                .tag(TimeInterval(seconds))
+            }
+          }
+          if !trusted {
+            LabeledContent {
+              Button("Allow…") { Permission.accessibility.request {} }
+            } label: {
+              Text("Allow Sweetmac under Accessibility to move the pointer.").foregroundStyle(.red)
+            }
+          }
+        }
+      } footer: {
+        Text("Only while the Mac is being kept awake: a point and back, never with a button held or the screen locked. Teams shows Away after about 5 idle minutes, so choose less.")
       }
       Section {
         Toggle("While plugged in", isOn: $awake.rules.whilePluggedIn)
@@ -58,7 +115,7 @@ struct SwitchesView: View {
       } header: {
         Text("Turn on by itself")
       } footer: {
-        Text("Closing the lid still sleeps the Mac: preventing that needs administrator rights.")
+        Text("These never turn on lid-closed mode.")
       }
       KeySoundsSettings()
       Section("Headphones and Speakers") {
@@ -72,7 +129,17 @@ struct SwitchesView: View {
     }
     .formStyle(.grouped)
     .onAppear { switches.refresh() }
+    .task { await checkAccess() }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      Task { await checkAccess() }
+    }
     .onChange(of: keySounds.on) { switches.refresh() }
+  }
+
+  /// Both are changed in System Settings, so look again on coming back.
+  private func checkAccess() async {
+    trusted = AXIsProcessTrusted()
+    lock = await Task.detached { AwakeSystem.lockDelay() }.value
   }
 
   private func note(_ item: MacSwitch) -> String? {
@@ -107,39 +174,5 @@ private struct SwitchBadge: View {
       .foregroundStyle(on ? .white : .primary.opacity(0.75)).frame(width: 28, height: 28)
       .background(on ? Color.accentColor : Color.primary.opacity(0.08), in: Circle())
       .accessibilityHidden(true)
-  }
-}
-
-/// Round toggles for the menu bar panel.
-struct SwitchGrid: View {
-  @ObservedObject private var switches = MacSwitches.shared
-  @ObservedObject private var brightness = ExtraBrightness.shared
-
-  var body: some View {
-    VStack(spacing: 6) {
-      grid
-      if let problem = switches.problem {
-        Text(problem).font(.system(size: 10)).foregroundStyle(.red).multilineTextAlignment(.center)
-      }
-    }
-    .frame(maxWidth: .infinity)
-    .onAppear { switches.refresh() }
-  }
-
-  private var grid: some View {
-    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 8) {
-      ForEach(switches.available) { item in
-        let on = switches.on.contains(item)
-        Button { switches.flip(item) } label: {
-          VStack(spacing: 3) {
-            SwitchBadge(item: item, on: on)
-            Text(item.short).font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-              .lineLimit(2).frame(height: 24, alignment: .top)
-          }.frame(maxWidth: .infinity).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).help(item.rawValue).accessibilityLabel(item.rawValue)
-        .accessibilityAddTraits(on ? .isSelected : [])
-      }
-    }
   }
 }

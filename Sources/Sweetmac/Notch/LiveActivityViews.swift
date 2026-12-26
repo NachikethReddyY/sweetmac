@@ -1,5 +1,70 @@
 import SwiftUI
 
+/// The notch itself growing around an open activity: from the compact island on that side down
+/// into a card, flush with the top of the screen all the way.
+private struct Unfold: ViewModifier, Animatable {
+  var progress: CGFloat
+  var home: CGRect
+  var out: CGRect
+  /// How far down the content starts, clear of the camera.
+  let top: CGFloat
+  /// For Reduce Motion: it stays in place and only fades.
+  let fades: Bool
+
+  var animatableData:
+    AnimatablePair<CGFloat, AnimatablePair<CGRect.AnimatableData, CGRect.AnimatableData>>
+  {
+    get { .init(progress, .init(home.animatableData, out.animatableData)) }
+    set {
+      progress = newValue.first
+      home.animatableData = newValue.second.first
+      out.animatableData = newValue.second.second
+    }
+  }
+
+  func body(content: Content) -> some View {
+    // At rest it is behind the island, so there is nothing to draw.
+    if progress > 0.01 {
+      let shape = CardShape(home: home, out: out, progress: fades ? 1 : progress)
+      let rect = shape.rect
+      let shown = fades ? 1 : min(max((progress - 0.4) / 0.5, 0), 1)
+      ZStack(alignment: .top) {
+        shape.fill(.black)
+        content
+          .frame(width: out.width, height: out.height - top, alignment: .top).padding(.top, top)
+          .scaleEffect(0.92 + 0.08 * shown, anchor: .top)
+          .blur(radius: 7 * (1 - shown)).opacity(shown)
+          .offset(x: rect.midX, y: rect.minY)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .clipShape(shape)
+      .contentShape(shape)
+      .opacity(fades ? min(max(progress, 0), 1) : 1)
+    }
+  }
+}
+
+/// `NotchShape` somewhere between two places, measured from the middle of the frame.
+private struct CardShape: Shape {
+  let home: CGRect
+  let out: CGRect
+  let progress: CGFloat
+
+  var rect: CGRect {
+    let mix = { (a: CGFloat, b: CGFloat) in a + (b - a) * progress }
+    let left = mix(home.minX, out.minX)
+    return CGRect(
+      x: left, y: 0, width: max(4, mix(home.maxX, out.maxX) - left), height: max(4, mix(home.height, out.height)))
+  }
+
+  func path(in frame: CGRect) -> Path {
+    let flare = IslandLayout.cardFlare
+    let radius = 12 + (IslandLayout.cardRadius - 12) * min(max(progress, 0), 1)
+    return NotchShape(radius: radius, flare: flare)
+      .path(in: rect.insetBy(dx: -flare, dy: 0).offsetBy(dx: frame.midX, dy: frame.minY))
+  }
+}
+
 /// Draws a droplet around its content, from hidden in the island to clear of it. What is inside
 /// follows a little behind the shape.
 private struct Droplet: ViewModifier, Animatable {
@@ -66,9 +131,9 @@ struct IslandDroplets: View {
           LiveCard(item: item, awake: carded, perform: perform).id(item.kind).transition(.blurReplace)
         }
       }
-      .modifier(Droplet(
-        progress: carded ? 1 : 0, edge: layout.side == .left ? -layout.edge : layout.edge,
-        home: layout.home(wing: item?.wing ?? 0), out: layout.card, radius: IslandLayout.cardRadius, fades: still))
+      .modifier(Unfold(
+        progress: carded ? 1 : 0, home: layout.origin(wing: item?.wing ?? 0), out: layout.card, top: layout.drop,
+        fades: still))
       .onTapGesture(perform: open)
       .allowsHitTesting(carded)
       .accessibilityElement(children: .contain).accessibilityHidden(!carded)
@@ -109,7 +174,7 @@ struct IslandItem: View {
 
   var body: some View {
     let icon = iconSize
-    let card = layout.card
+    let card = layout.content
     let bar = layout.metrics.height
     ZStack(alignment: .top) {
       LiveIcon(item: item, artwork: artwork, large: open).frame(width: icon.width, height: icon.height)
@@ -138,7 +203,7 @@ struct IslandItem: View {
     switch item {
     case .agent: AgentCharacter.stage
     case .music: open ? CGSize(width: 50, height: 50) : CGSize(width: 22, height: 22)
-    case .focus, .reminder: CGSize(width: 24, height: 24)
+    case .focus, .reminder, .awake: CGSize(width: 24, height: 24)
     }
   }
 }
@@ -155,7 +220,7 @@ struct LiveIcon: View {
         mark: AgentStyle.mark(kind), act: sessions.first?.state == .working && !item.needsYou ? .pacing : .still)
         .accessibilityElement()
         .accessibilityLabel("\(AgentStyle.name(kind)) \(item.needsYou ? "needs you" : item.active ? "is working" : "has finished")")
-    case .focus, .reminder:
+    case .focus, .reminder, .awake:
       Image(systemName: item.symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(NotchStyle.orange)
         .scaleEffect(large ? 1 : 0.68).accessibilityHidden(true)
     case .music(let track):
@@ -189,6 +254,7 @@ extension LiveItem {
     case .agent: "sparkles"
     case .focus: "timer"
     case .reminder: "clock"
+    case .awake: "cup.and.saucer.fill"
     case .music(let track): track.source == nil ? "music.note" : "play.rectangle.fill"
     }
   }
@@ -197,7 +263,7 @@ extension LiveItem {
   var title: String {
     switch self {
     case .agent(let kind, let sessions): sessions.first?.name ?? AgentStyle.name(kind)
-    case .focus(let timer), .reminder(let timer): "\(timer.title) · \(timer.time)"
+    case .focus(let timer), .reminder(let timer), .awake(let timer): "\(timer.title) · \(timer.time)"
     case .music(let track): track.title
     }
   }
@@ -210,7 +276,7 @@ private struct LiveValue: View {
 
   var body: some View {
     switch item {
-    case .focus(let timer), .reminder(let timer):
+    case .focus(let timer), .reminder(let timer), .awake(let timer):
       // Drawn large and scaled down, so it can grow without jumping between sizes of type.
       Text(timer.time).font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
         .fixedSize().foregroundStyle(NotchStyle.orange.opacity(timer.running ? 1 : 0.55))
@@ -272,6 +338,11 @@ struct LiveCard: View {
           Spacer()
           NotchPill(title: "Cancel Timer", symbol: "xmark", height: 26) { perform(.reminderCancel) }
         }
+      case .awake(let timer):
+        clock(timer) {
+          Spacer()
+          NotchPill(title: "Stop", symbol: "xmark", height: 26) { perform(.awakeStop) }
+        }
       }
     }
     .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -303,7 +374,7 @@ struct LiveCard: View {
   private func button(_ title: String, _ symbol: String, _ action: LiveAction, size: CGFloat = 16) -> some View {
     Button { perform(action) } label: {
       Image(systemName: symbol).font(.system(size: size)).frame(width: 40, height: 32).contentShape(Rectangle())
-    }.buttonStyle(.plain).help(title).accessibilityLabel(title)
+    }.buttonStyle(.islandTile).help(title).accessibilityLabel(title)
   }
 }
 
@@ -326,7 +397,7 @@ private struct AgentCard: View {
   }
 
   private var doing: String {
-    if let question = session.question { return question }
+    if let question = session.question { return session.askedText ?? question }
     if let running { return running.text }
     if session.state == .working { return "Thinking…" }
     return session.message.isEmpty ? "Finished" : session.message
@@ -348,7 +419,7 @@ private struct AgentCard: View {
       Spacer(minLength: 6)
       VStack(alignment: .leading, spacing: 3) {
         Text(doing).font(.system(size: 12, weight: .medium)).lineLimit(running == nil ? 2 : 1).truncationMode(.tail)
-        if let detail = running?.detail, !detail.isEmpty, !doing.hasSuffix(detail) {
+        if session.question == nil, let detail = running?.detail, !detail.isEmpty, !doing.hasSuffix(detail) {
           Text(detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
             .truncationMode(.middle)
         }
@@ -451,11 +522,14 @@ struct IslandBanner: View {
         symbol("checkmark.circle", .green)
       case .asks(let session):
         character(session, .still)
-        words("\(session.kind.rawValue) needs you", "\(session.question ?? "Is waiting") · \(session.name)")
+        let plan = session.question == "Has a plan for you to approve"
+        words(
+          "\(session.kind.rawValue) \(plan ? "has a plan to approve" : "asks")", session.askedText ?? session.name, lines: 2)
         symbol("exclamationmark.bubble.fill", NotchStyle.orange)
       case .power(let state):
         Image(systemName: "battery.25percent").font(.system(size: 20)).foregroundStyle(.red).frame(width: 34)
         words("Low battery", "\(state.percent)% left. Plug in soon.")
+      case .device(let device): DeviceBanner(device: device).id(device)
       case .level, .joined: EmptyView()
       }
     }
@@ -470,10 +544,10 @@ struct IslandBanner: View {
     Image(systemName: name).font(.system(size: 24, weight: .semibold)).foregroundStyle(tint).accessibilityHidden(true)
   }
 
-  private func words(_ title: String, _ detail: String) -> some View {
+  private func words(_ title: String, _ detail: String, lines: Int = 1) -> some View {
     VStack(alignment: .leading, spacing: 1) {
       Text(title).font(.system(size: 13, weight: .bold))
-      Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+      Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(lines)
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
 }

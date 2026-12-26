@@ -101,7 +101,7 @@ import Quartz
     alert.runModal()
   }
 
-  private static func look(_ url: URL) {
+  static func look(_ url: URL) {
     preview?.close()
     let panel = NSPanel(
       contentRect: NSRect(x: 0, y: 0, width: 720, height: 520), styleMask: [.titled, .closable, .resizable, .utilityWindow],

@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     installMainMenu()
+    MainActor.assumeIsolated { NSApp.servicesProvider = FinderServices.shared }
     NotificationCenter.default.addObserver(self, selector: #selector(copySaved), name: .copySaved, object: nil)
     NotificationCenter.default.addObserver(self, selector: #selector(toggle), name: .openClipboard, object: nil)
     NotificationCenter.default.addObserver(forName: .openSuitePage, object: nil, queue: .main) { [weak self] note in
@@ -96,8 +97,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
           let id = key.id
           MainActor.assumeIsolated { BackdropController.shared.handle(id) }
         case 1: delegate.toggle()
+        case GlobalShortcut.clipCycleID: MainActor.assumeIsolated { ClipCycleController.shared.press() }
         case GlobalShortcut.findID: MainActor.assumeIsolated { delegate.find.toggle() }
-        case GlobalShortcut.skyHighID: MainActor.assumeIsolated { SkyHigh.shared.toggle() }
+        case GlobalShortcut.skyHighID: MainActor.assumeIsolated { SkyHigh.shared.pressed() }
         case GlobalShortcut.appRingID: MainActor.assumeIsolated { AppRing.shared.toggle() }
         case 2: MainActor.assumeIsolated { delegate.toggleNotes() }
         case RemindersController.hotKeyID:
@@ -159,6 +161,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     CalendarController.shared.observe()
     KeySounds.shared.observe()
     SkyHigh.shared.observe()
+    AutocompleteController.shared.observe()
+    KeepAwake.shared.recover()
     AppKeys.shared.find = { [weak self] in self?.find.open() }
     AppKeys.shared.observe()
     BatteryController.shared.observe()
@@ -182,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     captureTimer = nil
     GlobalShortcut.clipboard.setEnabled(false)
     history.setActive(enabled)
+    ClipCycleController.shared.configure(app: self, clipboard: enabled)
     guard enabled else {
       panel.orderOut(nil)
       pasteTarget = nil
@@ -192,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let claimed = GlobalShortcut.clipboard.setEnabled(true)
     status.button?.toolTip = claimed ? "Open Sweetmac · Right-click for options" : "Shortcut unavailable · Right-click for Clipboard"
     captureTimer = Timer.scheduledTimer(withTimeInterval:0.45,repeats:true) { [weak self] _ in self?.poll() }
+    captureTimer?.tolerance = 0.1
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -335,6 +341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     Dictation.shared.shutdown()
     ExtraBrightness.shared.stop()
     SkyHigh.shared.terminate()
+    KeepAwake.shared.terminate()
   }
 
   @MainActor @objc func shotAction(_ sender: NSMenuItem) {

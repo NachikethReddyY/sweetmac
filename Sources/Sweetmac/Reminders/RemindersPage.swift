@@ -54,7 +54,12 @@ private struct ReminderComposer: View {
             .accessibilityLabel("\(value) minutes")
         }
         Spacer()
-        Button("Add", action: add).primaryAction().disabled(Int(minutes) ?? 0 < 1)
+        // Drawn here: the glass style all but vanishes on the dark menu panel.
+        Button(action: add) {
+          Text("Add").fontWeight(.semibold).foregroundStyle(.white).padding(.horizontal, 14).frame(height: 20)
+            .background(Color.blue, in: Capsule())
+        }
+        .buttonStyle(.plain).disabled(Int(minutes) ?? 0 < 1).opacity(Int(minutes) ?? 0 < 1 ? 0.5 : 1)
       }.controlSize(.small)
     }.onAppear { focused = true }
   }

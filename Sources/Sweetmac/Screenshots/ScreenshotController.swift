@@ -274,7 +274,7 @@ import Vision
   }
 
   func studio(_ url: URL) {
-    open(ShotStudio(url: url), size: NSSize(width: 1060,height: 720), pinned: false, title: "Studio")
+    open(ShotStudio(url: url), size: NSSize(width: 1180, height: 800), pinned: false, title: "Studio")
   }
 
   func windowWillClose(_ notification: Notification) {
@@ -305,9 +305,27 @@ import Vision
 
   func openEditor(_ image: NSImage) {
     let editor = ShotEditor(
-      image: image, onCopy: { [weak self] in self?.copy($0) },
+      image: image,
+      onCopy: { [weak self] in
+        guard let self, copy($0) else { return false }
+        notify("Image copied")
+        return true
+      },
       onSave: { [weak self] in self?.saveOptimized($0) }, onPin: { [weak self] in self?.pin($0) })
-    open(editor, size: NSSize(width: 980, height: 680), pinned: false)
+    let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+    open(
+      editor,
+      size: Self.editorSize(image.size, on: screen?.visibleFrame.size ?? NSSize(width: 1440, height: 900)),
+      pinned: false)
+  }
+
+  /// A window that shows the capture at actual size when the screen has room for it.
+  static func editorSize(_ image: NSSize, on screen: NSSize) -> NSSize {
+    // The bars above and below the canvas, and the margin around the picture.
+    let chrome = NSSize(width: 56, height: 111 + 56)
+    return NSSize(
+      width: max(820, min(image.width + chrome.width, screen.width * 0.9)).rounded(),
+      height: max(500, min(image.height + chrome.height, screen.height * 0.9)).rounded())
   }
 
   func pin(_ image: NSImage) {

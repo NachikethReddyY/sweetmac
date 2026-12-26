@@ -368,16 +368,19 @@ private struct CaptureCard: View {
         Image(systemName: style.symbol).font(.system(size: 26, weight: .medium)).opacity(0.9)
       }.padding(.horizontal, 13).frame(width: 236, height: 52)
         .foregroundStyle(.white).background(style.tint)
-      ZStack {
-        if let thumbnail {
-          Image(decorative: thumbnail, scale: 1).resizable().scaledToFill()
-            .frame(width: 236, height: 184).clipped()
+      // Gives up height before anything is cut off, so the size label always shows.
+      Color.clear.frame(width: 236).frame(minHeight: 120, maxHeight: 184)
+        .overlay {
+          if let thumbnail {
+            Image(decorative: thumbnail, scale: 1).resizable().scaledToFill()
+          }
+        }.clipped()
+        .overlay {
+          if file.movie && !hovering {
+            Image(systemName: "play.circle.fill").font(.system(size: 38)).foregroundStyle(.white)
+              .shadow(radius: 4)
+          }
         }
-        if file.movie && !hovering {
-          Image(systemName: "play.circle.fill").font(.system(size: 38)).foregroundStyle(.white)
-            .shadow(radius: 4)
-        }
-      }.frame(width: 236, height: 184)
         .overlay(alignment: .bottomLeading) {
           if !detail.isEmpty && !hovering {
             Text(detail).font(.caption.monospacedDigit()).padding(.horizontal, 8).padding(.vertical, 4)

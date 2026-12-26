@@ -8,6 +8,8 @@ struct AgentStep: Equatable, Identifiable {
   /// The command or file it is about, and when it began.
   var detail = ""
   var started: Date?
+  /// What it asked, if this step is a question.
+  var asks = ""
 }
 
 /// What an agent's session is up to, read from the log it keeps.
@@ -71,6 +73,7 @@ enum AgentLog {
             let input = part["input"] as? [String: Any] ?? [:]
             var step = AgentStep(id: use, text: describe(part["name"] as? String ?? "Tool", input))
             step.detail = detail(input)
+            step.asks = asked(input)
             step.started = date(record["timestamp"])
             session.steps.append(step)
           }
@@ -146,6 +149,7 @@ enum AgentLog {
         pending.insert(call)
         var step = AgentStep(id: call, text: describe(codex: payload["name"] as? String ?? "Tool", raw))
         step.detail = step.text.hasPrefix("Run ") ? String(step.text.dropFirst(4)) : ""
+        step.asks = asked(object(raw) ?? [:])
         step.started = date(record["timestamp"])
         session.steps.append(step)
         turn = .tool
@@ -193,6 +197,12 @@ enum AgentLog {
     if let command = input["command"] as? String { return first(command) }
     if let path = input["file_path"] as? String { return URL(fileURLWithPath: path).lastPathComponent }
     return first(input["pattern"] as? String ?? input["query"] as? String ?? input["url"] as? String ?? "")
+  }
+
+  /// The first question of a tool that asks some.
+  private static func asked(_ input: [String: Any]) -> String {
+    let question = (input["questions"] as? [[String: Any]])?.first?["question"] as? String
+    return String((question ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
   }
 
   private static func date(_ value: Any?) -> Date? {

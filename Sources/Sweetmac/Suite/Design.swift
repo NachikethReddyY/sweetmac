@@ -36,6 +36,7 @@ extension SuitePage {
     case .cleaning: return "Keyboard"
     case .dictation: return "Keyboard"
     case .skyhigh: return "Productivity"
+    case .autocomplete: return "Keyboard"
     case .care: return "Maintenance"
     case .dockshelf: return "Productivity"
     default: return ""
@@ -68,6 +69,7 @@ extension SuitePage {
     case .cleaning: return "Wipe the keys without typing a thing."
     case .dictation: return "Say it instead of typing it."
     case .skyhigh: return "What does this mean? Just ask."
+    case .autocomplete: return "Finish the thought with Tab."
     case .dockshelf: return "Make the space beside your Dock useful."
     case .care: return "A calm checkup for storage, duplicates and updates."
     default: return ""
@@ -287,6 +289,15 @@ extension SuitePage {
         .init(symbol: "person.crop.circle", title: "Your own Claude",
           detail: "Uses Claude Code on this Mac. Nothing is read until you ask."),
       ]
+    case .autocomplete:
+      return [
+        .init(symbol: "text.cursor", title: "As you type",
+          detail: "Pause and the next words appear in grey at the cursor."),
+        .init(symbol: "arrow.right.to.line", title: "Tab to take it",
+          detail: "All of it or a word at a time. Keep typing to ignore it."),
+        .init(symbol: "lock", title: "On your Mac",
+          detail: "Apple’s own model. Password fields are never read."),
+      ]
     case .dockshelf:
       return [
         .init(symbol: "tray.and.arrow.down", title: "Drop and drag",
@@ -321,6 +332,7 @@ extension SuitePage {
     case .notes: return [.yellow, .orange]
     case .converter: return [.mint, .teal]
     case .dictation: return [Color(red: 0.4, green: 0.6, blue: 1.0), Color(red: 0.2, green: 0.25, blue: 0.85)]
+    case .autocomplete: return [Color(red: 0.45, green: 0.78, blue: 0.95), Color(red: 0.12, green: 0.42, blue: 0.7)]
     case .skyhigh: return [Color(red: 1.0, green: 0.68, blue: 0.55), Color(red: 0.36, green: 0.4, blue: 0.86)]
     case .dockshelf: return [Color(red: 0.72, green: 0.54, blue: 0.4), Color(red: 0.45, green: 0.3, blue: 0.2)]
     case .glance: return [.cyan, .indigo]
@@ -375,6 +387,7 @@ extension SuitePage {
     case .cleaning: return "keyboard.fill"
     case .dictation: return "mic.fill"
     case .skyhigh: return "text.bubble.fill"
+    case .autocomplete: return "text.cursor"
     case .library: return "bag.fill"
     case .permissions: return "hand.raised.fill"
     case .general: return "gearshape.fill"

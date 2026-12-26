@@ -2,7 +2,7 @@ import Foundation
 
 /// Something under way that the island can show.
 enum LiveKind: Hashable {
-  case agent(AgentSession.Kind), focus, reminder, music
+  case agent(AgentSession.Kind), focus, reminder, music, awake
 }
 
 /// The one island and what waits behind it. Only one thing is ever shown: what is under way takes
@@ -41,7 +41,10 @@ struct IslandStack: Equatable {
 
   /// What needs you first, then whatever started last.
   var order: [LiveKind] {
-    entries.sorted { ($0.needsYou ? 1 : 0, $0.since) > ($1.needsYou ? 1 : 0, $1.since) }.map(\.kind)
+    // Keeping awake is a state more than an event, so it waits behind whatever else there is.
+    entries.sorted {
+      ($0.needsYou ? 1 : 0, $0.kind == .awake ? 0 : 1, $0.since) > ($1.needsYou ? 1 : 0, $1.kind == .awake ? 0 : 1, $1.since)
+    }.map(\.kind)
   }
   /// What the island shows when there is no news.
   var shown: LiveKind? { kept ?? picked ?? order.first }
@@ -154,6 +157,7 @@ extension NotchFlash {
     switch self {
     case .level: "level"
     case .power: "power"
+    case .device(let device): "device-\(device.id)"
     case .agent(let session), .asks(let session): "agent-\(session.id)"
     case .joined(let kind): "joined-\(kind)"
     }
@@ -164,6 +168,7 @@ extension NotchFlash {
     switch self {
     case .asks: 3
     case .power(let state): state.low ? 3 : 1
+    case .device(let device): device.low ? 3 : 1
     case .agent: 2
     case .level, .joined: 1
     }
@@ -173,6 +178,7 @@ extension NotchFlash {
     switch self {
     case .level: 1.4
     case .power(let state): state.low ? 4 : 2.6
+    case .device(let device): device.low ? 4.5 : 3
     case .agent: 4
     case .asks: 5
     case .joined: 2
@@ -182,7 +188,7 @@ extension NotchFlash {
   var agent: AgentSession.Kind? {
     switch self {
     case .agent(let session), .asks(let session): session.kind
-    case .level, .power, .joined: nil
+    case .level, .power, .device, .joined: nil
     }
   }
 
@@ -191,7 +197,7 @@ extension NotchFlash {
     switch self {
     case .joined: true
     case .power(let state): !state.low
-    case .level, .agent, .asks: false
+    case .level, .agent, .asks, .device: false
     }
   }
 }
@@ -201,6 +207,12 @@ extension PowerState {
 }
 
 extension AgentSession {
+  /// The words of the question it is waiting on, where the log has them.
+  var askedText: String? {
+    guard question != nil else { return nil }
+    return steps.last { !$0.done && !$0.asks.isEmpty }?.asks
+  }
+
   /// It asked something, or wants its plan approved, and can't go on without an answer. A tool
   /// waiting for permission can't be told from one that is running.
   var question: String? {

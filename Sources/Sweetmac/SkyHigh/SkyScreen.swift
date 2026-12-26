@@ -11,6 +11,8 @@ struct SkyScreen {
   var recognized = false
   /// A JPEG, when pictures are sent.
   var picture: Data?
+  /// The window in the picture, to draw on.
+  var place: SkyPlace?
 
   /// For the line under a question: what went to Claude.
   var looked: String {
@@ -172,7 +174,10 @@ enum SkyLook {
         screen.text = SkyReader().cut(words)
         screen.recognized = true
       }
-      if picture { screen.picture = jpeg(image.pixels) }
+      if picture {
+        screen.picture = jpeg(image.pixels)
+        screen.place = image.place
+      }
       return screen
     }.value
   }
@@ -192,7 +197,7 @@ enum SkyLook {
   }
 
   /// One picture of one window, so nothing else on the screen is in it.
-  private static func capture(_ pid: pid_t, frame: CGRect?) async -> (pixels: CGImage, title: String)? {
+  private static func capture(_ pid: pid_t, frame: CGRect?) async -> (pixels: CGImage, title: String, place: SkyPlace)? {
     let own = windows().filter { $0.pid == pid }
     let same = own.first { window in
       frame.map { abs($0.minX - window.frame.minX) < 3 && abs($0.minY - window.frame.minY) < 3
@@ -209,8 +214,10 @@ enum SkyLook {
     setup.width = size.width
     setup.height = size.height
     setup.showsCursor = false
+    // Only the window itself, so a place in the picture is a place in the window.
+    setup.ignoreShadowsSingleWindow = true
     guard let pixels = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: setup) else { return nil }
-    return (pixels, window.title ?? "")
+    return (pixels, window.title ?? "", SkyPlace(window: id, pid: pid, frame: window.frame))
   }
 
   static func fit(_ size: CGSize, scale: CGFloat = 1, side: Int = side) -> (width: Int, height: Int) {

@@ -12,7 +12,7 @@ struct NookPage: View {
         switch widget {
         case .player: NookPlayer().frame(width: controller.arrangement.width(widget), alignment: .leading)
         case .stats:
-          NookStats(cpu: controller.stats.past[.cpu] ?? [], battery: controller.stats.past[.battery] ?? [])
+          NookStats(stats: controller.stats)
             .frame(width: controller.arrangement.width(widget))
         case .timer: NookTimer(controller: controller).frame(width: controller.arrangement.width(widget))
         case .calendar: NookCalendar().frame(width: controller.arrangement.width(widget))
@@ -34,7 +34,7 @@ private struct NookPlayer: View {
     HStack(spacing: 14) {
       Button { if let source = media.current { media.open(source) } } label: {
         NotchArt(source: media.current, side: 94)
-      }.buttonStyle(.plain).help(media.current.map { "Show \($0.title)" } ?? "")
+      }.buttonStyle(.islandTile).help(media.current.map { "Show \($0.title)" } ?? "")
       VStack(alignment: .leading, spacing: 3) {
         Text(media.current?.title ?? "Nothing playing").font(.system(size: 13, weight: .semibold)).lineLimit(2)
         Text(media.current?.detail ?? "Start some music or a video").font(.system(size: 11))
@@ -53,35 +53,45 @@ private struct NookPlayer: View {
   private func control(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Image(systemName: symbol).font(.system(size: 13)).frame(width: 26, height: 24).contentShape(Rectangle())
-    }.buttonStyle(.plain).accessibilityLabel(title)
+    }.buttonStyle(.islandTile).accessibilityLabel(title)
   }
 }
 
 private struct NookStats: View {
-  let cpu: [Double]
-  let battery: [Double]
+  let stats: NotchStats
 
   var body: some View {
     HStack(spacing: 8) {
-      card("CPU", "cpu", NotchStyle.green, cpu)
-      card("Battery", "battery.75percent", NotchStyle.yellow, battery)
+      card("CPU", "cpu", NotchStyle.green, .cpu, missing: "Measuring…")
+      // Once there are readings, a Mac without one in them has no battery.
+      card(
+        "Battery", "battery.75percent", NotchStyle.yellow, .battery,
+        missing: stats.readings.isEmpty ? "Measuring…" : "No battery")
     }
   }
 
-  private func card(_ name: String, _ symbol: String, _ tint: Color, _ values: [Double]) -> some View {
-    let percent = values.last.map { "\(Int(($0 * 100).rounded()))%" } ?? "–"
+  private func card(_ name: String, _ symbol: String, _ tint: Color, _ metric: SystemMetric, missing: String) -> some View {
+    let values = stats.past[metric] ?? []
+    let percent = values.last.map { "\(Int(($0 * 100).rounded()))%" }
     return VStack(spacing: 6) {
       HStack {
         Image(systemName: symbol).font(.system(size: 10)).foregroundStyle(.secondary)
         Spacer(minLength: 0)
-        Text(percent).font(.system(size: 13, weight: .bold)).foregroundStyle(tint).monospacedDigit()
+        if let percent { Text(percent).font(.system(size: 13, weight: .bold)).foregroundStyle(tint).monospacedDigit() }
       }
       Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
-      NotchGraph(values: values, tint: tint)
+      if percent != nil {
+        NotchGraph(values: values, tint: tint)
+      } else {
+        VStack(spacing: 4) {
+          Text(name).font(.system(size: 11, weight: .semibold))
+          Text(missing).font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }.frame(maxHeight: .infinity)
+      }
     }
     .padding(9).frame(width: 74, height: 118)
     .background(NotchStyle.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    .accessibilityElement(children: .ignore).accessibilityLabel("\(name) \(percent)")
+    .accessibilityElement(children: .ignore).accessibilityLabel("\(name) \(percent ?? missing)")
   }
 }
 
@@ -370,7 +380,7 @@ private struct NookTodos: View {
           .foregroundStyle(todo.done ? .secondary : .primary).lineLimit(1)
       }.contentShape(Rectangle())
     }
-    .buttonStyle(.plain).id(todo.id)
+    .buttonStyle(.islandTile).id(todo.id)
     .contextMenu {
       Button("Delete") { shelf.remove(todo: todo.id) }
       Button("Clear Finished") { shelf.clearDone() }

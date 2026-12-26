@@ -205,6 +205,12 @@ struct ToolArtwork: View {
             .overlay(Image(systemName: "play.fill").foregroundStyle(.white))
             .offset(x: spread ? 16 : -8, y: spread ? 12 : -8)
         }.shadow(color: .black.opacity(0.15), radius: 8, y: 5).accessibilityHidden(true)
+    case .autocomplete:
+      HStack(spacing: spread ? 8 : 4) {
+        Text("See you")
+        Text("tomorrow").foregroundStyle(.secondary)
+        HyperKeycap(title: "⇥", lit: spread)
+      }.font(.title3).frame(height: 100).accessibilityHidden(true)
     case .appring: RingArtwork(colors: tool.gradient, spread: spread)
     case .orbit:
       ZStack {

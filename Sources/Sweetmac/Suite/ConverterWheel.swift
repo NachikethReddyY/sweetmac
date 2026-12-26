@@ -168,6 +168,7 @@ private final class WheelTarget: NSView {
 
 @MainActor final class ConverterWheel {
   private var timer: Timer?
+  private var pressMonitors: [Any] = []
   private var observation: AnyCancellable?
   private var tracker = DragGestureTracker()
   private let board = NSPasteboard(name: .drag)
@@ -214,17 +215,33 @@ private final class WheelTarget: NSView {
   }
 
   private func configure(_ enabled: Bool) {
-    timer?.invalidate()
-    timer = nil
+    stopPolling()
+    pressMonitors.forEach(NSEvent.removeMonitor)
+    pressMonitors = []
     hide()
     guard enabled else { feedback.dismiss(); return }
     previous = board.changeCount
+    // Nothing is polled until a button goes down.
+    let pressed = { [weak self] (_: NSEvent) in MainActor.assumeIsolated { self?.startPolling() } }
+    pressMonitors = [
+      NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { pressed($0) },
+      NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { pressed($0); return $0 },
+    ].compactMap { $0 }
+  }
+
+  private func startPolling() {
+    guard timer == nil else { return }
     let poll = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.tick() }
     }
     poll.tolerance = 0.008
     RunLoop.main.add(poll, forMode: .common)
     timer = poll
+  }
+
+  private func stopPolling() {
+    timer?.invalidate()
+    timer = nil
   }
 
   private func hide() {
@@ -235,6 +252,7 @@ private final class WheelTarget: NSView {
 
   private func tick() {
     guard NSEvent.pressedMouseButtons & 1 != 0 else {
+      stopPolling()
       if active || panel.isVisible {
         active = false
         dismissed = false

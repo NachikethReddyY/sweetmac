@@ -7,6 +7,7 @@ enum LiveItem: Equatable {
   case focus(LiveTimer)
   case reminder(LiveTimer)
   case music(LiveTrack)
+  case awake(LiveTimer)
 
   var kind: LiveKind {
     switch self {
@@ -14,6 +15,7 @@ enum LiveItem: Equatable {
     case .focus: .focus
     case .reminder: .reminder
     case .music: .music
+    case .awake: .awake
     }
   }
 
@@ -23,6 +25,7 @@ enum LiveItem: Equatable {
     case .agent(_, let sessions): sessions.contains { $0.state == .working }
     case .focus(let timer), .reminder(let timer): timer.running
     case .music(let track): track.playing
+    case .awake: true
     }
   }
 
@@ -33,7 +36,7 @@ enum LiveItem: Equatable {
   /// What is left on a timer.
   var time: String? {
     switch self {
-    case .focus(let timer), .reminder(let timer): timer.time
+    case .focus(let timer), .reminder(let timer), .awake(let timer): timer.time
     case .agent, .music: nil
     }
   }
@@ -43,7 +46,7 @@ enum LiveItem: Equatable {
     switch self {
     case .agent: 60
     case .music: 50
-    case .focus, .reminder: (time?.count ?? 0) > 5 ? 76 : 68
+    case .focus, .reminder, .awake: (time?.count ?? 0) > 5 ? 76 : 68
     }
   }
 
@@ -51,7 +54,7 @@ enum LiveItem: Equatable {
     switch self {
     case .agent(_, let sessions): sessions.count > 1 ? 164 : 140
     case .music: 120
-    case .focus, .reminder: 112
+    case .focus, .reminder, .awake: 112
     }
   }
 
@@ -86,7 +89,7 @@ struct LiveTrack: Equatable {
 }
 
 /// The buttons on an open activity.
-enum LiveAction { case previous, playPause, next, focusToggle, focusSkip, focusStop, reminderCancel }
+enum LiveAction { case previous, playPause, next, focusToggle, focusSkip, focusStop, reminderCancel, awakeStop }
 
 /// What the pointer is on and what that should open. It decides; whoever holds it keeps the clock.
 struct IslandHover: Equatable {
@@ -157,6 +160,8 @@ struct IslandLayout: Equatable {
 
   static let cardWidth: CGFloat = 340
   static let cardRadius: CGFloat = 28
+  /// How far a card's top corners flare into the screen's edge.
+  static let cardFlare: CGFloat = 12
   static let beadWidth: CGFloat = 172
   /// How much the island's flared top corners take from each side.
   static let flare: CGFloat = 10
@@ -206,14 +211,26 @@ struct IslandLayout: Equatable {
 
   private var sign: CGFloat { side == .left ? -1 : 1 }
 
-  /// An open activity joins the notch at its edge, or hangs in the middle without a camera.
+  /// An open activity is the notch grown toward the side it is on: from the top of the screen,
+  /// over the camera, and down. Without a camera it hangs in the middle.
   var card: CGRect {
-    // A little overlap keeps the silhouettes joined through the spring. The card's padding
-    // keeps its controls and text outside the camera housing.
-    let inner = metrics.physical ? max(0, metrics.width / 2 - 14) : 0
-    let width = min(Self.cardWidth, metrics.physical ? screen / 2 - inner - 8 : screen - 16)
-    let x = metrics.physical ? (side == .left ? -inner - width : inner) : -width / 2
-    return CGRect(x: x, y: 4, width: width, height: cardHeight)
+    let far = metrics.physical ? metrics.width / 2 + 4 : 0
+    let width = min(Self.cardWidth, metrics.physical ? screen / 2 + far - 16 : screen - 16)
+    let x = metrics.physical ? (side == .left ? far - width : -far) : -width / 2
+    return CGRect(x: x, y: 0, width: width, height: drop + cardHeight)
+  }
+
+  /// How far down a card's content starts: just under the camera.
+  var drop: CGFloat { metrics.physical ? metrics.height - 8 : 0 }
+
+  /// The part of the card with things on it.
+  var content: CGRect { CGRect(x: card.minX, y: drop, width: card.width, height: cardHeight) }
+
+  /// What a card grows out of: the camera and the item's place beside it.
+  func origin(wing: CGFloat) -> CGRect {
+    let half = camera / 2 + wing - Self.flare
+    guard metrics.physical else { return CGRect(x: -half, y: 0, width: half * 2, height: metrics.height) }
+    return CGRect(x: side == .left ? -half : -camera / 2, y: 0, width: half + camera / 2, height: metrics.height)
   }
 
   /// Where that activity sits when it isn't open, which is what the card grows out of.
