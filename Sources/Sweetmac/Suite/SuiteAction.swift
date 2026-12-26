@@ -7,6 +7,9 @@ import Dictation
   let symbol: String
   let tool: SuitePage
   var shortcut = ""
+  /// Stays the same while the title changes with what the utility is doing.
+  var stableKey: String? = nil
+  var key: String { stableKey ?? title }
   let run: @MainActor () -> Void
   nonisolated var id: String { title }
 
@@ -26,7 +29,10 @@ import Dictation
       let keys = ShotShortcuts.shared.keys
       let recording = ShotRecorder.shared.isActive
       func shot(_ title: String, _ symbol: String, _ command: ShotCommand) {
-        list.append(.init(title: title, symbol: symbol, tool: .screenshot, shortcut: keys[command]?.label ?? "") {
+        list.append(.init(
+          title: title, symbol: symbol, tool: .screenshot, shortcut: keys[command]?.label ?? "",
+          stableKey: command == .record ? "Record" : nil
+        ) {
           ScreenshotController.shared.run(command)
         })
       }
@@ -46,7 +52,7 @@ import Dictation
         shortcut: RemindersController.shared.shortcut.label) { RemindersController.shared.newReminder() })
     }
     if store.isEnabled(.cleaning) {
-      list.append(.init(title: "Clean Keys", symbol: "keyboard", tool: .cleaning) {
+      list.append(.init(title: "Clean Keyboard", symbol: "keyboard", tool: .cleaning) {
         CleaningController.shared.start()
         // A refusal is explained on the page.
         if !CleaningController.shared.locked {
@@ -65,7 +71,7 @@ import Dictation
     if store.isEnabled(.backdrop) {
       let backdrop = BackdropController.shared
       list.append(.init(title: backdrop.on ? "Clear Backdrop" : "Backdrop", symbol: "square.stack.3d.down.right", tool: .backdrop,
-        shortcut: backdrop.shortcuts[0].keys.key.label) { backdrop.toggle() })
+        shortcut: backdrop.shortcuts[0].keys.key.label, stableKey: "Backdrop") { backdrop.toggle() })
     }
     if store.isEnabled(.orbit) {
       list.append(.init(title: "Orbit", symbol: "circle.hexagongrid", tool: .orbit,
@@ -127,7 +133,7 @@ import Dictation
     if store.isEnabled(.switches) {
       let switches = MacSwitches.shared
       switches.refresh()
-      list += switches.available.map { item in
+      list += switches.available.filter { !($0 == .clean && store.isEnabled(.cleaning)) }.map { item in
         let title = item.momentary ? item.rawValue : "\(item.rawValue): Turn \(switches.on.contains(item) ? "Off" : "On")"
         return .init(title: title, symbol: item.symbol, tool: .switches) { switches.flip(item) }
       }

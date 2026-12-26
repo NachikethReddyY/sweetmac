@@ -47,7 +47,7 @@ struct EventRow: View {
       if canJoin { joinButton }
     }
     .font(.system(size: size))
-    .opacity(over || event.standing != .on ? 0.5 : 1)
+    .opacity(over || event.standing != .on ? 0.75 : 1)
     .help(help)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(spoken)

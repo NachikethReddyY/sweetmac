@@ -107,18 +107,105 @@ final class GalleryTests: XCTestCase {
     RemindersController.shared.store.add("Tea", minutes: 5)
     RemindersController.shared.store.add("Call Alex", minutes: 54)
     let app = AppDelegate()
+    // Made-up readings: nothing asks the players or changes this Mac's sound.
+    let live = MenuLive(
+      sample: Track(player: .music, title: "Slow Tide", artist: "The Made-Up Band", playing: true), volume: 0.62,
+      brightness: 0.8)
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: "gallery-menu"))
+    defer { defaults.removePersistentDomain(forName: "gallery-menu") }
     for dark in [false, true] {
       let suffix = dark ? "dark" : "light"
-      for timers in [false, true] {
+      for (name, timers, editing, height) in [
+        ("menupanel", false, false, 720), ("menupanel-timers", true, false, 940), ("menupanel-edit", false, true, 1180), ("menupanel-edit-short", false, true, 700),
+      ] {
         try draw(
-          MenuTools(app: app, close: {}, timers: timers).padding(20), CGSize(width: 340, height: timers ? 1320 : 960),
-          "menupanel\(timers ? "-timers" : "")-\(suffix)", dark: dark)
+          MenuTools(
+            app: app, close: {}, live: live, maxHeight: name.hasSuffix("short") ? 600 : 2000, timers: timers,
+            editing: editing, defaults: defaults
+          ).padding(20),
+          CGSize(width: 360, height: height), "\(name)-\(suffix)", dark: dark, wait: 1.5, backdrop: scenery(dark))
       }
-      try draw(SwitchGrid().padding(14).frame(width: 300), nil, "switchgrid-\(suffix)", dark: dark)
       try draw(SwitchesView().frame(width: 760, height: 800), CGSize(width: 760, height: 800), "switches-page-\(suffix)", dark: dark)
       try draw(ReminderMenu(controller: .shared).padding(12).frame(width: 300), nil, "reminder-menu-\(suffix)", dark: dark)
     }
+    // Every size a tile can take, on one panel.
+    let sizes = MenuLayout(items: [
+      .init(id: "focus", size: .wide), .init(id: "playing", size: .full), .init(id: "timers", size: .small),
+      .init(id: "battery", size: .small), .init(id: "capture", size: .wide), .init(id: "float", size: .wide),
+      .init(id: "volume", size: .wide), .init(id: "calendar", size: .wide), .init(id: "focus2", size: .small),
+      .init(id: "switch.awake", size: .wide), .init(id: "action.clipboard", size: .small),
+    ])
+    sizes.save(defaults)
+    try draw(
+      MenuTools(app: app, close: {}, live: live, defaults: defaults).padding(20), CGSize(width: 360, height: 520),
+      "menupanel-sizes-light", wait: 1.5, backdrop: scenery(false))
   }
+
+  /// Drags and clicks in edit mode with real mouse events, in a window off the screen.
+  @MainActor func testMenuEditing() throws {
+    _ = NSApplication.shared
+    installEverything()
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: "gallery-menu-edit"))
+    defer { defaults.removePersistentDomain(forName: "gallery-menu-edit") }
+    let start = ["action.clipboard", "action.quick note", "action.ask"]
+    MenuLayout(items: start.map { .init(id: $0, size: .small) }).save(defaults)
+    let size = CGSize(width: 320, height: 900)
+    let host = FirstClickHostingView(
+      rootView: MenuTools(
+        app: AppDelegate(), close: {}, live: MenuLive(sample: nil, volume: 0.5, brightness: nil), maxHeight: 700,
+        editing: true,
+        defaults: defaults))
+    // Looks key without the app being activated, which would take the keyboard from whoever is at the Mac.
+    let window = KeyPanel(
+      contentRect: CGRect(origin: CGPoint(x: -5000, y: -5000), size: size), styleMask: [.borderless, .nonactivatingPanel],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    host.sizingOptions = []
+    window.contentView = host
+    window.makeKeyAndOrderFront(nil)
+    defer { window.orderOut(nil) }
+    func wait() { RunLoop.current.run(until: Date().addingTimeInterval(0.6)) }
+    // Points are from the top left, as the panel is laid out. The grid starts 12 in and 48 down.
+    func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws {
+      // Through the app's queue, which SwiftUI's gestures listen to.
+      NSApp.postEvent(
+        try XCTUnwrap(
+          NSEvent.mouseEvent(
+            with: type, location: CGPoint(x: x, y: size.height - y), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1)), atStart: false)
+      while let event = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.05), inMode: .default, dequeue: true) {
+        NSApp.sendEvent(event)
+      }
+    }
+    func order() -> [String]? { MenuLayout.load(defaults)?.items.map(\.id) }
+    wait()
+    func picture(_ name: String) throws {
+      let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        .write(to: URL(fileURLWithPath: folder).appending(path: "\(name).png"))
+    }
+    // The first tile onto the third.
+    try mouse(.leftMouseDown, 46, 78)
+    for x in stride(from: 56 as CGFloat, through: 198, by: 14) { try mouse(.leftMouseDragged, x, 78) }
+    try mouse(.leftMouseUp, 198, 78)
+    wait()
+    XCTAssertEqual(order(), [start[1], start[2], start[0]])
+    // The minus badge on what is now first.
+    try mouse(.leftMouseDown, 15, 51)
+    try mouse(.leftMouseUp, 15, 51)
+    wait()
+    XCTAssertEqual(order(), [start[2], start[0]])
+    // The corner arc of what is now first makes it wide.
+    try mouse(.leftMouseDown, 75, 103)
+    try mouse(.leftMouseUp, 75, 103)
+    wait()
+    XCTAssertEqual(MenuLayout.load(defaults)?.items.first?.size, .wide)
+    try picture("menuedit-after")
+  }
+
+  private func scenery(_ dark: Bool) -> Color { Color(white: dark ? 0.2 : 0.7) }
 
   @MainActor func testSuitePagesWithData() throws {
     _ = NSApplication.shared
@@ -346,6 +433,11 @@ final class GalleryTests: XCTestCase {
     await controller.waitForWork()
     try shot("not-inserted")
   }
+}
+
+private final class KeyPanel: NSPanel {
+  override var canBecomeKey: Bool { true }
+  override var isKeyWindow: Bool { true }
 }
 
 private final class SilentRecorder: AudioRecording {

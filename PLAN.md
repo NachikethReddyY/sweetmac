@@ -17,8 +17,8 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 - [x] Choose which activities and pages show, and in what order (tests and renders)
 
 ## Menu bar
-- [ ] Redesigned panel with new icons
-- [ ] Customise it in place: drag, add and remove tiles
+- [x] Redesigned panel with new icons (renders)
+- [x] Customise it in place: drag, add, remove and resize tiles (synthetic mouse tests)
 
 ## Keep Mac Awake (modelled on Vorssaint, our own code)
 - [ ] Keep running with the lid closed, without locking

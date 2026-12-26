@@ -109,37 +109,3 @@ private struct SwitchBadge: View {
       .accessibilityHidden(true)
   }
 }
-
-/// Round toggles for the menu bar panel.
-struct SwitchGrid: View {
-  @ObservedObject private var switches = MacSwitches.shared
-  @ObservedObject private var brightness = ExtraBrightness.shared
-
-  var body: some View {
-    VStack(spacing: 6) {
-      grid
-      if let problem = switches.problem {
-        Text(problem).font(.system(size: 10)).foregroundStyle(.red).multilineTextAlignment(.center)
-      }
-    }
-    .frame(maxWidth: .infinity)
-    .onAppear { switches.refresh() }
-  }
-
-  private var grid: some View {
-    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 8) {
-      ForEach(switches.available) { item in
-        let on = switches.on.contains(item)
-        Button { switches.flip(item) } label: {
-          VStack(spacing: 3) {
-            SwitchBadge(item: item, on: on)
-            Text(item.short).font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-              .lineLimit(2).frame(height: 24, alignment: .top)
-          }.frame(maxWidth: .infinity).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).help(item.rawValue).accessibilityLabel(item.rawValue)
-        .accessibilityAddTraits(on ? .isSelected : [])
-      }
-    }
-  }
-}

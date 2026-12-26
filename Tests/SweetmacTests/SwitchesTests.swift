@@ -77,7 +77,6 @@ final class SwitchShots: XCTestCase {
       window.orderOut(nil)
     }
     try draw(SwitchesView(), CGSize(width: 640, height: 1000), "page")
-    try draw(SwitchGrid().frame(width: 276).padding(12).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 300, height: 140), "grid")
 
     awake.stop()
     XCTAssertEqual(try held(), "")
