@@ -52,7 +52,20 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 - [x] Full automated test run on merge `3364ddd` (734 passed, 48 skipped, zero failures)
 - [x] Release build, merge into `main`, and install on this Mac (PR #4, merge `3364ddd`; installed signature and executable verified)
 - [x] Confirm the installed release process is running
-- [ ] Exercise the live desktop interactions and record a screen clip (requires an unlocked desktop)
+
+## Live desktop verification
+
+Run these checks on the installed build after the Mac is unlocked. Use disposable files, text, and recordings. Restore any Sweetmac settings changed during the checks.
+
+- [ ] Open and dismiss the Island by pointer. Change the visible activities and page order, then reopen it to confirm the layout persists.
+- [ ] Drag a test file from Finder to the Island shelf, then drag it back out. Check that both the pointer feedback and the resulting file are correct.
+- [ ] Open the menu bar panel. Add, drag, resize, and remove a tile. Reopen the panel to confirm the resulting layout persists.
+- [ ] Capture a screenshot, zoom and crop it, then confirm the clipboard and saved image reflect the edits. Capture the full-screen reminder and Focus cover for the UI review.
+- [ ] Record a short clip and capture the recording controls. Trim the clip, add a zoom, then play the export and compare it with the studio preview.
+- [ ] Check autocomplete in a scratch text field. Accept a suggestion with Tab and confirm suggestions stay off in an excluded app.
+- [ ] Try Finder’s copy-path and send-to-shelf services with a test file. Cycle two disposable clipboard entries and confirm the selected item pastes.
+- [ ] Start and stop a short Keep Awake session. Verify the timer, power assertion, and optional idle pointer nudge. Track physical lid-close behavior separately if the setup permits it.
+- [ ] Record outcomes and attach screenshots from the live checks. Remeasure idle footprint and CPU with the desktop unlocked.
 
 ## ⏸ Pause here
 
