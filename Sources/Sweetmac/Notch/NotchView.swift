@@ -49,23 +49,23 @@ struct NotchView: View {
   private func motion(_ face: IslandLayout.Face) -> Animation {
     if reduceMotion { return .easeInOut(duration: 0.2) }
     return switch face {
-    case .panel, .banner, .tucked: .spring(duration: 0.48, bounce: 0.2)
-    case .bare, .compact, .level: .spring(duration: 0.38, bounce: 0.06)
+    case .panel, .banner, .tucked: .spring(duration: 0.43, bounce: 0.12)
+    case .bare, .compact: .spring(duration: 0.32, bounce: 0.04)
     }
   }
 
   /// What is inside comes out of the camera housing with the shape, and is gone before it closes.
-  private var reveal: AnyTransition { emerge(scale: 0.82, rise: 0, delay: 0.08) }
+  private var reveal: AnyTransition { emerge(scale: 0.96, rise: 14) }
   /// The bar of pages drips out from under the panel.
-  private var drip: AnyTransition { emerge(scale: 0.5, rise: 36, delay: 0.12) }
+  private var drip: AnyTransition { emerge(scale: 0.86, rise: 16) }
 
-  private func emerge(scale: CGFloat, rise: CGFloat, delay: Double) -> AnyTransition {
+  private func emerge(scale: CGFloat, rise: CGFloat) -> AnyTransition {
     if reduceMotion { return .opacity }
     let arriving = AnyTransition.modifier(
       active: Emerge(amount: 1, scale: scale, rise: rise), identity: Emerge(amount: 0, scale: scale, rise: rise))
     return .asymmetric(
-      insertion: arriving.animation(.spring(duration: 0.42, bounce: 0.2).delay(delay)),
-      removal: arriving.animation(.easeIn(duration: 0.14)))
+      insertion: arriving,
+      removal: arriving.animation(.easeOut(duration: 0.16)))
   }
 
   var body: some View {
@@ -74,7 +74,8 @@ struct NotchView: View {
     ZStack(alignment: .top) {
       IslandDroplets(
         layout: layout, item: controller.shownItem, news: news, items: controller.items, artwork: media.artwork,
-        perform: controller.perform, open: controller.openPage)
+        perform: controller.perform, open: controller.openPage,
+        pendant: layout.pendant == nil ? nil : controller.flash)
       island(layout)
       if let item = controller.shownItem, layout.showsItem {
         let order = controller.stack.order
@@ -100,7 +101,7 @@ struct NotchView: View {
 
   /// The black shape that hangs from the top of the screen.
   private func island(_ layout: IslandLayout) -> some View {
-    let size = controller.size
+    let size = layout.body
     let open = controller.expanded
     let banner = layout.face == .banner ? controller.flash : nil
     let shape = NotchShape(
@@ -119,9 +120,6 @@ struct NotchView: View {
         } else if let banner {
           IslandBanner(flash: banner).frame(width: size.width).padding(.top, controller.metrics.height)
             .id(banner.source).transition(reveal)
-        } else if case .level(let level) = controller.flash, layout.face == .level {
-          self.level(level).padding(.horizontal, 6).frame(width: size.width, height: controller.metrics.height)
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.85)))
         }
       }
       .frame(width: size.width, height: size.height, alignment: .top)
@@ -209,15 +207,6 @@ struct NotchView: View {
     .animation(reduceMotion ? nil : NotchStyle.spring, value: controller.page)
   }
 
-  /// A level on the two sides of the camera housing.
-  private func level(_ level: SoundOrLight) -> some View {
-    HStack(spacing: 0) {
-      LevelSymbol(level: level).frame(maxWidth: .infinity)
-      Color.clear.frame(width: controller.metrics.width)
-      LevelBar(level: level, width: 56, height: 5).frame(maxWidth: .infinity)
-    }
-    .font(.system(size: 12, weight: .semibold)).lineLimit(1)
-  }
 }
 
 /// Black where it meets the camera, so the notch seems to grow, and Liquid Glass below.
@@ -272,18 +261,22 @@ private struct GlassCapsule: ViewModifier {
   }
 }
 
-/// Small, soft and tucked up under the notch at 1; itself at 0.
-private struct Emerge: ViewModifier {
-  let amount: CGFloat
+/// Tucked up under the notch at 1, in place at 0.
+private struct Emerge: ViewModifier, Animatable {
+  var amount: CGFloat
   let scale: CGFloat
   let rise: CGFloat
+
+  var animatableData: CGFloat {
+    get { amount }
+    set { amount = newValue }
+  }
 
   func body(content: Content) -> some View {
     content
       .scaleEffect(1 - (1 - scale) * amount, anchor: .top)
       .offset(y: -rise * amount)
-      .blur(radius: 9 * amount)
-      .opacity(Double(1 - amount))
+      .opacity(min(1, max(0, 1 - Double(amount) * 1.35)))
   }
 }
 

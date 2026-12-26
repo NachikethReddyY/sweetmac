@@ -33,7 +33,7 @@ struct BatteryPage: View {
           Text("Show the battery in the menu bar")
           Text("Click it for everything above. You can hide macOS’s own in System Settings → Menu Bar.")
         }
-        Toggle("Show the percentage", isOn: $battery.showsPercent).disabled(!battery.showsInMenuBar)
+        Toggle("Show percentage inside the battery", isOn: $battery.showsPercent).disabled(!battery.showsInMenuBar)
       }
       Section {
         Toggle("When charging reaches a level", isOn: $battery.rules.remindsCharged)
@@ -53,24 +53,10 @@ struct BatteryPage: View {
       } footer: {
         Text("A small banner, without a sound. Reminders don’t change how your Mac charges.")
       }
-      if #available(macOS 26.4, *) { limit(reading) }
-    }.formStyle(.grouped)
-  }
-
-  /// macOS’s own limit, which works without any helper. Sweetmac shows it and leads to it.
-  private func limit(_ reading: BatteryReading) -> some View {
-    Section {
-      LabeledContent {
-        Button("Open Battery Settings") { battery.openSystemSettings() }
-      } label: {
-        Text(reading.macLimit.map { "macOS stops charging at \($0)%" } ?? "Let macOS stop charging early")
-        Text("Click ⓘ beside Charging, then choose 80 to 100%. For Macs with Apple silicon.")
+      Section("Calibration") {
+        BatteryCalibrationControls(battery: battery, showsStages: true)
       }
-    } header: {
-      Text("Charge Limit")
-    } footer: {
-      Text("macOS holds this limit itself, also during sleep, and still charges to 100% now and then to keep its readings right.")
-    }
+    }.formStyle(.grouped)
   }
 
   private func level(_ value: Binding<Int>, _ range: ClosedRange<Int>) -> some View {

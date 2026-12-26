@@ -70,6 +70,21 @@ struct LevelBar: View {
   }
 }
 
+struct LevelReadout: View {
+  let level: SoundOrLight
+  let barWidth: CGFloat
+
+  var body: some View {
+    HStack(spacing: 10) {
+      LevelSymbol(level: level).font(.system(size: 15, weight: .semibold))
+        .frame(width: 22).accessibilityHidden(true)
+      LevelBar(level: level, width: barWidth, height: 5)
+      Text(level.percent).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+        .frame(width: 34, alignment: .trailing).accessibilityHidden(true)
+    }
+  }
+}
+
 /// The level on an island that is already open: beside the camera above a page, or over an
 /// activity's card. The island keeps its size, so nothing moves under the pointer.
 struct OpenIslandLevel: View {
@@ -127,12 +142,7 @@ struct LevelPill: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    HStack(spacing: 12) {
-      LevelSymbol(level: model.level).font(.system(size: 16, weight: .semibold)).frame(width: 24)
-      LevelBar(level: model.level, width: 144, height: 6)
-      Text(model.level.percent).font(.system(size: 13, weight: .semibold)).monospacedDigit()
-        .frame(width: 42, alignment: .trailing).accessibilityHidden(true)
-    }
+    LevelReadout(level: model.level, barWidth: 144)
     .foregroundStyle(.white)
     .frame(width: Self.size.width, height: Self.size.height)
     .modifier(LevelGlass())

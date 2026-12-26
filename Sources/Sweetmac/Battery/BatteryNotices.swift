@@ -6,6 +6,7 @@ enum BatteryNotice: Equatable {
   case stillPluggedIn
   case charged(Int)
   case drained(Int)
+  case calibration(String, String)
 
   var title: String {
     switch self {
@@ -13,6 +14,7 @@ enum BatteryNotice: Equatable {
     case .stillPluggedIn: "Full for a while"
     case .charged(let percent): "Charged to \(percent)%"
     case .drained(let percent): "Down to \(percent)%"
+    case .calibration(let title, _): title
     }
   }
   var detail: String {
@@ -21,6 +23,7 @@ enum BatteryNotice: Equatable {
     case .stillPluggedIn: "You can unplug. Staying at 100% ages a battery."
     case .charged: "That’s the level you chose. You can unplug now."
     case .drained: "That’s the level you chose. Plug in when you can."
+    case .calibration(_, let instruction): instruction
     }
   }
 }

@@ -47,7 +47,7 @@ struct ScreenshotPage: View {
         ForEach(["Capture","Record","History","Optimize","Settings"],id: \.self) { Text($0) }
       }.labelsHidden().pickerStyle(.segmented).padding(.horizontal,24).padding(.bottom,12)
       switch shots.tab {
-      case "Record": ShotVideoPage(onRecorded: shots.recorded)
+      case "Record": ShotVideoPage(onRecorded: shots.recorded, onImported: shots.imported)
       case "History": CaptureHistoryView()
       case "Optimize": ShotOptimizeView()
       case "Settings": settings

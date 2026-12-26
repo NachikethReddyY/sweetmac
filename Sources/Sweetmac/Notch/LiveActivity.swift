@@ -150,7 +150,6 @@ struct IslandLayout: Equatable {
     case bare
     /// Something under way, with this much room each side of the camera.
     case compact(wing: CGFloat)
-    case level
     case banner
     case panel(CGSize, window: CGSize)
     /// Out of the way of an open card.
@@ -172,13 +171,14 @@ struct IslandLayout: Equatable {
   var side = IslandHover.Side.left
   var cardHeight: CGFloat = 140
   var bead: Bead?
+  enum Pendant { case level, completion }
+  var pendant: Pendant?
 
   /// A number for each kind of face, whatever its size.
   var stage: Int {
     switch face {
     case .bare: 0
     case .compact: 1
-    case .level: 2
     case .banner: 3
     case .panel: 4
     case .tucked: 5
@@ -195,7 +195,6 @@ struct IslandLayout: Equatable {
     switch face {
     case .bare: CGSize(width: metrics.width, height: metrics.height)
     case .compact(let wing): CGSize(width: camera + wing * 2, height: metrics.height)
-    case .level: CGSize(width: metrics.width + 196, height: metrics.height)
     case .banner: CGSize(width: max(380, metrics.width + 120), height: metrics.height + 56)
     case .panel(let size, _): size
     // With no camera to sit behind, it slips off the top of the screen.
@@ -254,6 +253,16 @@ struct IslandLayout: Equatable {
     return CGRect(x: edge - side - 4, y: (metrics.height - side) / 2, width: side, height: side)
   }
 
+  func pendantOut(_ kind: Pendant) -> CGRect {
+    let width: CGFloat = kind == .completion ? 294 : 216
+    let height: CGFloat = kind == .completion ? 48 : 36
+    return CGRect(x: -width / 2, y: body.height + 18, width: width, height: height)
+  }
+
+  var pendantHome: CGRect {
+    CGRect(x: -17, y: body.height - 18, width: 34, height: 18)
+  }
+
   func hit(_ point: CGPoint) -> IslandHover.Target? {
     guard point.y >= -2 else { return nil }
     func within(_ rect: CGRect, _ slack: CGFloat) -> Bool {
@@ -261,6 +270,8 @@ struct IslandLayout: Equatable {
       point.x >= rect.minX - slack && point.x <= rect.maxX + slack && point.y <= rect.maxY + slack
     }
     let middle = CGRect(x: -body.width / 2, y: 0, width: body.width, height: body.height)
+    let completion = pendantOut(.completion)
+    if pendant == .completion, point.y >= completion.minY - 5, within(completion, 5) { return .news }
     if bead != nil && within(beadOut, 5) { return .news }
     switch face {
     case .panel(_, let window):
@@ -269,7 +280,7 @@ struct IslandLayout: Equatable {
       if metrics.physical && within(middle, 0) { return .notch }
       return within(card, 6) ? .item(side) : nil
     case .banner: return within(middle, 2) ? .news : nil
-    case .bare, .level: return within(middle, 0) ? .notch : nil
+    case .bare: return within(middle, 0) ? .notch : nil
     case .compact:
       guard within(middle, 2) else { return nil }
       if metrics.physical && abs(point.x) <= camera / 2 { return .notch }
@@ -287,7 +298,12 @@ struct IslandLayout: Equatable {
       height = max(height, card.maxY)
     }
     if bead != nil { half = max(half, beadOut.maxX) }
-    let still = face == .bare && bead == nil
+    if let pendant {
+      let rect = pendantOut(pendant)
+      half = max(half, rect.width / 2)
+      height = max(height, rect.maxY)
+    }
+    let still = face == .bare && bead == nil && pendant == nil
     return CGSize(width: half * 2 + (still ? 0 : 24), height: height + (still ? 0 : 14))
   }
 }

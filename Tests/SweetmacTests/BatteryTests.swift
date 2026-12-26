@@ -3,6 +3,41 @@ import XCTest
 
 @testable import Sweetmac
 
+final class BatteryCalibrationTests: XCTestCase {
+  func testStandaloneDischargeStopsAtTenWhileUnplugged() {
+    var run = BatteryCalibration(dischargeOnly: true)
+    XCTAssertEqual(run.stage, .discharge)
+    XCTAssertFalse(run.advance(BatteryReading(percent: 11), now: .now))
+    XCTAssertFalse(run.advance(BatteryReading(percent: 10, pluggedIn: true), now: .now))
+    XCTAssertTrue(run.advance(BatteryReading(percent: 10), now: .now))
+  }
+
+  func testFiveStagesAndInterruptedHold() {
+    let start = Date(timeIntervalSince1970: 100)
+    var run = BatteryCalibration()
+    func sample(_ percent: Int, pluggedIn: Bool, after seconds: TimeInterval = 0) -> Bool {
+      run.advance(BatteryReading(percent: percent, pluggedIn: pluggedIn), now: start + seconds)
+    }
+    XCTAssertFalse(sample(80, pluggedIn: true))
+    XCTAssertEqual(run.stage, .firstCharge)
+    XCTAssertFalse(sample(100, pluggedIn: true))
+    XCTAssertEqual(run.stage, .discharge)
+    XCTAssertFalse(sample(10, pluggedIn: false))
+    XCTAssertEqual(run.stage, .secondCharge)
+    XCTAssertFalse(sample(100, pluggedIn: true))
+    XCTAssertEqual(run.holdUntil, start + 3600)
+    XCTAssertFalse(sample(100, pluggedIn: false, after: 1800))
+    XCTAssertEqual(run.stage, .secondCharge)
+    XCTAssertNil(run.holdUntil)
+    XCTAssertFalse(sample(100, pluggedIn: true, after: 2000))
+    XCTAssertFalse(sample(100, pluggedIn: true, after: 5599))
+    XCTAssertEqual(run.stage, .hold)
+    XCTAssertFalse(sample(100, pluggedIn: true, after: 5600))
+    XCTAssertEqual(run.stage, .returnTo80)
+    XCTAssertTrue(sample(80, pluggedIn: false, after: 6000))
+  }
+}
+
 final class BatteryTests: XCTestCase {
   private let start = Date(timeIntervalSince1970: 1_800_000_000)
 

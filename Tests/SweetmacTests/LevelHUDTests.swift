@@ -238,7 +238,7 @@ final class LevelHUDTests: XCTestCase {
     for (name, level) in [("brightness", SoundOrLight.brightness(0.44)), ("volume", .volume(0.62, muted: false))] {
       try draw(
         NotchView(controller: controller, media: controller.media, agents: controller.agents, shelf: controller.shelf),
-        CGSize(width: 460, height: 50), "notch-\(name)"
+        CGSize(width: 460, height: 100), "notch-\(name)"
       ) { controller.present(.level(level)) }
     }
     let layout = { IslandLayout(metrics: .init(), face: $0) }

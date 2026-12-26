@@ -32,8 +32,7 @@ private struct Unfold: ViewModifier, Animatable {
         shape.fill(.black)
         content
           .frame(width: out.width, height: out.height - top, alignment: .top).padding(.top, top)
-          .scaleEffect(0.92 + 0.08 * shown, anchor: .top)
-          .blur(radius: 7 * (1 - shown)).opacity(shown)
+          .offset(y: fades ? 0 : -8 * (1 - shown)).opacity(shown)
           .offset(x: rect.midX, y: rect.minY)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -75,6 +74,7 @@ private struct Droplet: ViewModifier, Animatable {
   let radius: CGFloat
   /// For Reduce Motion: it stays in place and only fades.
   let fades: Bool
+  var downward = false
 
   var animatableData:
     AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGRect.AnimatableData, CGRect.AnimatableData>>
@@ -92,20 +92,38 @@ private struct Droplet: ViewModifier, Animatable {
     // At rest it is behind the island, so there is nothing to draw.
     if progress > 0.01 {
       let blob = Blob.between(home, out, radius: radius, at: fades ? 1 : progress)
-      let shape = DropletShape(blob: blob, edge: edge)
-      let shown = fades ? 1 : min(max((progress - 0.4) / 0.5, 0), 1)
+      let shape = Outline(blob: blob, edge: edge, downward: downward)
+      // The wide pill needs room for both edge icons before its content appears.
+      let revealAt: CGFloat = downward ? 0.86 : 0.35
+      let shown = fades ? 1 : min(max((progress - revealAt) / (1 - revealAt), 0), 1)
       ZStack(alignment: .top) {
         shape.fill(.black)
         content
-          .frame(width: out.width, height: out.height, alignment: .top)
-          .scaleEffect(0.92 + 0.08 * shown, anchor: .top)
-          .blur(radius: 7 * (1 - shown)).opacity(shown)
-          .offset(x: blob.rect.midX, y: blob.rect.minY)
+          .frame(width: out.width, height: out.height)
+          .opacity(shown)
+          .offset(x: blob.rect.midX, y: blob.rect.midY - out.height / 2)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .clipShape(shape)
       .contentShape(shape)
       .opacity(fades ? min(max(progress, 0), 1) : 1)
+    }
+  }
+
+  private struct Outline: Shape {
+    let blob: Blob
+    let edge: CGFloat
+    let downward: Bool
+
+    func path(in frame: CGRect) -> Path {
+      guard downward else { return DropletShape(blob: blob, edge: edge).path(in: frame) }
+      // Use the same neck, turned a quarter turn so it leaves from the bottom edge.
+      let rect = blob.rect
+      let turned = Blob(
+        rect: CGRect(x: rect.minY, y: -rect.maxX, width: rect.height, height: rect.width),
+        radius: blob.radius)
+      return DropletShape(blob: turned, edge: edge).path(in: .zero)
+        .applying(CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: frame.midX, ty: frame.minY))
     }
   }
 }
@@ -121,14 +139,17 @@ struct IslandDroplets: View {
   let perform: (LiveAction) -> Void
   let open: () -> Void
   @State private var last: NotchFlash?
+  @State private var lastPendant: NotchFlash?
   @Environment(\.accessibilityReduceMotion) private var still
+
+  var pendant: NotchFlash? = nil
 
   var body: some View {
     let carded = layout.face == .tucked
     ZStack(alignment: .top) {
       ZStack {
         if let item {
-          LiveCard(item: item, awake: carded, perform: perform).id(item.kind).transition(.blurReplace)
+          LiveCard(item: item, awake: carded, perform: perform).id(item.kind).transition(.opacity)
         }
       }
       .modifier(Unfold(
@@ -153,8 +174,43 @@ struct IslandDroplets: View {
         still ? .easeInOut(duration: 0.2)
           : news == nil ? .spring(duration: IslandStack.homeward + 0.03, bounce: 0) : .spring(duration: 0.68, bounce: 0.28),
         value: news == nil)
+
+      let lower = pendant ?? lastPendant
+      let out = layout.pendantOut(lower?.agent == nil ? .level : .completion)
+      ZStack {
+        if case .level(let level) = lower {
+          LevelReadout(level: level, barWidth: 104).transition(.opacity)
+        } else if case .agent(let session) = lower {
+          Button(action: open) {
+            HStack(spacing: 9) {
+              AgentLogo(mark: AgentStyle.mark(session.kind), side: 18)
+                .foregroundStyle(AgentStyle.tint(session.kind)).accessibilityHidden(true)
+              VStack(alignment: .leading, spacing: 2) {
+                Text("\(session.kind.rawValue) finished").font(.system(size: 12, weight: .semibold))
+                Text(session.name).font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+              }
+              Spacer(minLength: 0)
+              Image(systemName: "checkmark.circle.fill").foregroundStyle(NotchStyle.green)
+                .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .frame(width: out.width, height: out.height)
+            .contentShape(Capsule())
+          }
+          .buttonStyle(.islandPill).id(session.id).transition(.opacity)
+        }
+      }
+      .modifier(Droplet(
+        progress: pendant == nil ? 0 : 1, edge: layout.body.height, home: layout.pendantHome, out: out,
+        radius: out.height / 2, fades: still, downward: true))
+      .allowsHitTesting(layout.pendant == .completion)
+      .accessibilityElement(children: .contain).accessibilityHidden(pendant == nil)
+      .animation(
+        still ? .easeOut(duration: 0.16) : .spring(duration: pendant == nil ? 0.3 : 0.5, bounce: 0.12),
+        value: pendant == nil)
     }
     .onChange(of: news, initial: true) { _, new in if let new { last = new } }
+    .onChange(of: pendant, initial: true) { _, new in if let new { lastPendant = new } }
   }
 }
 
@@ -195,7 +251,7 @@ struct IslandItem: View {
       }
     }
     .id(still ? "\(item.kind)\(open)" : "\(item.kind)")
-    .transition(still ? .opacity : AnyTransition(.blurReplace))
+    .transition(.opacity)
     .allowsHitTesting(false)
   }
 

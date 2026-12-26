@@ -192,6 +192,13 @@ extension NotchFlash {
     }
   }
 
+  var belowNotch: Bool {
+    switch self {
+    case .level, .agent: true
+    case .asks, .power, .device, .joined: false
+    }
+  }
+
   /// Its icon says it all, so it leaves as a droplet instead of taking the island over.
   var droplet: Bool {
     switch self {

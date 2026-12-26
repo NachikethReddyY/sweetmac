@@ -11,12 +11,11 @@ struct BatteryPanelView: View {
     VStack(spacing: 10) {
       if let reading = battery.reading {
         BatteryOverview(battery: battery, reading: reading)
+        BatteryCalibrationControls(battery: battery).batteryCard()
       } else {
         Text("macOS isn’t reporting a battery.").foregroundStyle(.secondary).padding(.vertical, 20)
       }
       HStack {
-        Button("Battery Settings…") { battery.openSystemSettings() }.help("Open Battery in System Settings")
-        Spacer()
         Button("Open Sweetmac") { battery.openPage() }
       }
       .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 6).padding(.top, 2)
@@ -29,6 +28,47 @@ struct BatteryPanelView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     // The panel has the keyboard without the app being active, so draw controls as usable.
     .environment(\.controlActiveState, .key)
+  }
+}
+
+struct BatteryCalibrationControls: View {
+  @ObservedObject var battery: BatteryController
+  var showsStages = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        Text(battery.calibration?.stage.title ?? "Guided calibration").font(.callout.weight(.semibold))
+        Spacer(minLength: 8)
+        if battery.calibration != nil {
+          Button("Cancel", action: battery.stopCalibration)
+        } else {
+          Button("Start") { battery.startCalibration() }
+        }
+      }
+      if showsStages && battery.calibration?.dischargeOnly != true {
+        let stage = battery.calibration?.stage
+        ForEach(BatteryCalibration.Stage.allCases, id: \.self) { step in
+          Label(step.title, systemImage: stage == step ? "circle.inset.filled"
+            : (stage?.rawValue ?? 0) > step.rawValue ? "checkmark.circle.fill" : "circle")
+          .foregroundStyle(stage == step ? Color.accentColor : Color.secondary)
+          .accessibilityAddTraits(stage == step ? .isSelected : [])
+        }
+      }
+      if let run = battery.calibration {
+        Text(run.stage.instruction)
+        if let end = run.holdUntil {
+          Text("Hold ends at \(end.formatted(date: .omitted, time: .shortened)).").monospacedDigit()
+        }
+      } else {
+        Text("Sweetmac tracks the cycle and tells you when to plug in or unplug.")
+        Button("Discharge to 10%") { battery.startCalibration(dischargeOnly: true) }
+        if let last = battery.lastCalibration {
+          Text("Last completed \(last.formatted(date: .abbreviated, time: .omitted)).")
+        }
+      }
+    }
+    .font(.callout)
   }
 }
 

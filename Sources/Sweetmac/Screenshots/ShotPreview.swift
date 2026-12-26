@@ -1,5 +1,48 @@
 import SwiftUI
 
+struct ShotRecordingPreview: View {
+  let file: ShotFile
+  let id: UUID
+  let open: () -> Void
+  let close: () -> Void
+  @State private var thumbnail: CGImage?
+
+  var body: some View {
+    VStack(spacing: 0) {
+      Color.black
+        .overlay {
+          if let thumbnail {
+            Image(decorative: thumbnail, scale: 1).resizable().scaledToFit()
+          } else {
+            Image(systemName: "film").font(.title).foregroundStyle(.white.opacity(0.75))
+          }
+        }
+        .frame(width: 244, height: 136)
+        .overlay {
+          FileDrag(urls: [file.url], id: id, dragType: nil, select: {}, copy: open,
+            picture: {
+              if let thumbnail { return NSImage(cgImage: thumbnail, size: NSSize(width: 122, height: 68)) }
+              return NSWorkspace.shared.icon(forFile: file.url.path)
+            }, keepsWindow: true)
+        }
+        .help("Drag the original movie, or double-click to open Studio")
+      HStack(spacing: 9) {
+        Label("Drag original", systemImage: "hand.draw").foregroundStyle(.secondary)
+        Spacer(minLength: 0)
+        Button(action: open) { Text("Edit") }.help("Open Studio")
+        Button(action: close) { Image(systemName: "xmark") }.help("Dismiss").accessibilityLabel("Dismiss")
+      }
+      .font(.callout)
+      .buttonStyle(.borderless)
+      .padding(.horizontal, 12).padding(.vertical, 10)
+    }
+    .frame(width: 244)
+    .background(.regularMaterial)
+    .clipShape(RoundedRectangle(cornerRadius: 14))
+    .task(id: file.id) { thumbnail = await file.thumbnail(size: 490) }
+  }
+}
+
 struct PinnedShot: View {
   let image: NSImage
   @State private var opacity = 1.0

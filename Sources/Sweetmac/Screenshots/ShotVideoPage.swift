@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct ShotVideoPage: View {
   let onRecorded: (URL) -> Void
+  let onImported: (URL) -> Void
   @ObservedObject private var recorder = ShotRecorder.shared
   @State private var mode = Mode.display
   @State private var display = CGMainDisplayID()
@@ -13,7 +14,10 @@ struct ShotVideoPage: View {
   @State private var importing = false
   @State private var problem: String?
 
-  init(onRecorded: @escaping (URL) -> Void) { self.onRecorded = onRecorded }
+  init(onRecorded: @escaping (URL) -> Void, onImported: ((URL) -> Void)? = nil) {
+    self.onRecorded = onRecorded
+    self.onImported = onImported ?? onRecorded
+  }
 
   private enum Mode: String, CaseIterable {
     case display = "Display"
@@ -87,7 +91,7 @@ struct ShotVideoPage: View {
       } footer: {
         Text(
           problem
-            ?? "A small bar with Stop, Pause and the time stays on screen. It doesn’t appear in your video."
+            ?? "Record at up to native resolution. When you stop, drag the original file from its preview or open Studio to edit and export."
         ).foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
       }
       Section {
@@ -190,7 +194,7 @@ struct ShotVideoPage: View {
       defer { importing = false }
       do {
         let copy = try await ShotVideoImport.copy(url)
-        onRecorded(copy)
+        onImported(copy)
         // Removes the folder only once the movie has been moved out of it.
         rmdir(copy.deletingLastPathComponent().path)
       } catch { problem = error.localizedDescription }

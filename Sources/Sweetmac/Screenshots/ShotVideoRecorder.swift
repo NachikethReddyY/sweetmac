@@ -4,6 +4,7 @@ import ApplicationServices
 import Carbon.HIToolbox
 import ScreenCaptureKit
 import SwiftUI
+import VideoToolbox
 
 enum ShotVideoTarget: Hashable {
   case display(CGDirectDisplayID)
@@ -18,7 +19,7 @@ struct ShotVideoOptions {
   var showsClicks = true
   var smartZooms = true
   /// Leaves the pointer out of the picture and records its path, to be drawn smoothly later.
-  var smoothCursor = true
+  var smoothCursor = false
   var countdown = 3
   // Off at every launch: these need a deliberate choice.
   var microphone = false
@@ -233,13 +234,15 @@ struct ShotVideoOptions {
       let global = rect.offsetBy(dx: bounds.minX, dy: bounds.minY)
       captureRect = { global }
     }
-    let size = ShotVideoSource.fit(
-      CGSize(width: points.width * scale, height: points.height * scale), longest: 3840)
+    let native = CGSize(width: points.width * scale, height: points.height * scale)
+    let writer = try Self.makeWriter(native: native, options: options)
+    self.writer = writer
+    let size = writer.size
     configuration.width = Int(size.width)
     configuration.height = Int(size.height)
     configuration.minimumFrameInterval = CMTime(
       value: 1, timescale: CMTimeScale(options.frameRate))
-    configuration.queueDepth = 6
+    configuration.queueDepth = 4
     configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
     configuration.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
     configuration.colorSpaceName = CGColorSpace.itur_709
@@ -249,9 +252,6 @@ struct ShotVideoOptions {
     configuration.sampleRate = 48_000
     configuration.channelCount = 2
 
-    let writer = try ShotVideoWriter(
-      url: Self.newURL(), size: size, frameRate: options.frameRate,
-      systemAudio: options.systemAudio, microphone: options.microphone, camera: options.camera)
     writer.onFailure = { [weak self, weak writer] error in
       Task { @MainActor in
         guard let self, let writer, self.writer === writer,
@@ -260,7 +260,6 @@ struct ShotVideoOptions {
         self.fail(error)
       }
     }
-    self.writer = writer
     capture?.deliver(to: writer)
     let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
     try stream.addStreamOutput(writer, type: .screen, sampleHandlerQueue: writer.queue)
@@ -278,6 +277,39 @@ struct ShotVideoOptions {
     self.stream = stream
     try Task.checkCancellation()
     watch(options)
+  }
+
+  private static func makeWriter(native: CGSize, options: ShotVideoOptions) throws -> ShotVideoWriter {
+    let size = ShotVideoSource.fit(native, longest: .infinity)
+    func writer(_ size: CGSize, codec: AVVideoCodecType = .h264) throws -> ShotVideoWriter {
+      let url = newURL()
+      do {
+        return try ShotVideoWriter(
+          url: url, size: size, frameRate: options.frameRate, systemAudio: options.systemAudio,
+          microphone: options.microphone, camera: options.camera, codec: codec)
+      } catch {
+        try? FileManager.default.removeItem(at: url)
+        throw error
+      }
+    }
+    if max(size.width, size.height) > 3840, supportsNativeHEVC(size),
+      let nativeWriter = try? writer(size, codec: .hevc)
+    {
+      return nativeWriter
+    }
+    return try writer(ShotVideoSource.fit(native, longest: 3840))
+  }
+
+  private static func supportsNativeHEVC(_ size: CGSize) -> Bool {
+    var session: VTCompressionSession?
+    let status = VTCompressionSessionCreate(
+      allocator: nil, width: Int32(size.width), height: Int32(size.height), codecType: kCMVideoCodecType_HEVC,
+      encoderSpecification: [kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: true] as CFDictionary,
+      imageBufferAttributes: nil, compressedDataAllocator: nil, outputCallback: nil, refcon: nil,
+      compressionSessionOut: &session)
+    guard status == noErr, let session else { return false }
+    defer { VTCompressionSessionInvalidate(session) }
+    return VTCompressionSessionPrepareToEncodeFrames(session) == noErr
   }
 
   static func newURL() -> URL {

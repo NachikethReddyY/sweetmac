@@ -275,6 +275,22 @@ final class IslandLayoutTests: XCTestCase {
     XCTAssertEqual(layout(.bare).hit(CGPoint(x: 0, y: 0)), .notch)
   }
 
+  func testPendantKeepsTheCompactIslandAndReservesItsOwnRoom() {
+    var island = layout(.compact(wing: 60))
+    let compact = island.body
+    island.pendant = .level
+    let level = island.pendantOut(.level)
+    XCTAssertEqual(island.body, compact)
+    XCTAssertGreaterThan(level.minY, compact.height)
+    XCTAssertGreaterThan(island.window.height, level.maxY)
+    XCTAssertNil(island.hit(CGPoint(x: 0, y: level.midY)))
+
+    island.pendant = .completion
+    let completion = island.pendantOut(.completion)
+    XCTAssertEqual(island.hit(CGPoint(x: 0, y: completion.midY)), .news)
+    XCTAssertEqual(island.hit(CGPoint(x: 0, y: compact.height / 2)), .notch)
+  }
+
   func testTheWindowHoldsWhateverIsOut() {
     var open = layout(.tucked)
     XCTAssertGreaterThanOrEqual(open.window.width / 2, -open.card.minX)

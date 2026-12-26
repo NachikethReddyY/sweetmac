@@ -596,9 +596,12 @@ enum ShotVideoExport {
     progress: @escaping @MainActor (Double) -> Void
   ) async throws {
     let asset = try source.edited(edit)
+    let size = source.renderSize(edit, longest: longest)
+    let preset = max(size.width, size.height) > 4096
+      ? AVAssetExportPresetHEVCHighestQuality : AVAssetExportPresetHighestQuality
     guard
       let session = AVAssetExportSession(
-        asset: asset, presetName: AVAssetExportPresetHighestQuality)
+        asset: asset, presetName: preset)
     else { throw ShotVideoError.message("This video can’t be exported on this Mac.") }
     session.outputURL = url
     session.outputFileType = .mp4

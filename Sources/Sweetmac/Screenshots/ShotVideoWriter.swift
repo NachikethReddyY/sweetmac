@@ -1,11 +1,13 @@
 import AVFoundation
 import ScreenCaptureKit
+import VideoToolbox
 
 /// Puts screen, camera and audio samples on one clock and leaves out paused time.
 /// All mutable state belongs to `queue`, which also delivers every sample.
 final class ShotVideoWriter: NSObject, @unchecked Sendable {
   let queue = DispatchQueue(label: "com.nachikethreddyy.sweetmac.recording", qos: .userInitiated)
   let url: URL
+  let size: CGSize
   /// Called once on `queue`.
   var onFailure: ((Error) -> Void)?
   var now: () -> CMTime = { CMClockGetTime(CMClockGetHostTimeClock()) }
@@ -27,9 +29,11 @@ final class ShotVideoWriter: NSObject, @unchecked Sendable {
   private var closed = false
 
   init(
-    url: URL, size: CGSize, frameRate: Int, systemAudio: Bool, microphone: Bool, camera: Bool
+    url: URL, size: CGSize, frameRate: Int, systemAudio: Bool, microphone: Bool, camera: Bool,
+    codec: AVVideoCodecType = .h264
   ) throws {
     self.url = url
+    self.size = size
     let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
     self.writer = writer
     func add(_ type: AVMediaType, _ settings: [String: Any]) throws -> AVAssetWriterInput {
@@ -41,9 +45,9 @@ final class ShotVideoWriter: NSObject, @unchecked Sendable {
       writer.add(input)
       return input
     }
-    func video(_ size: CGSize, _ bitRate: Double) -> [String: Any] {
+    func video(_ size: CGSize, _ bitRate: Double, codec: AVVideoCodecType = .h264) -> [String: Any] {
       [
-        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: Int(size.width),
+        AVVideoCodecKey: codec, AVVideoWidthKey: Int(size.width),
         AVVideoHeightKey: Int(size.height),
         AVVideoScalingModeKey: AVVideoScalingModeResizeAspectFill,
         AVVideoColorPropertiesKey: [
@@ -55,7 +59,7 @@ final class ShotVideoWriter: NSObject, @unchecked Sendable {
           AVVideoAverageBitRateKey: Int(bitRate),
           // Frequent key frames keep scrubbing quick in the editor.
           AVVideoMaxKeyFrameIntervalDurationKey: 1,
-          AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+          AVVideoProfileLevelKey: codec == .h264 ? AVVideoProfileLevelH264HighAutoLevel : kVTProfileLevel_HEVC_Main_AutoLevel as String,
         ] as [String: Any],
       ]
     }
@@ -68,7 +72,8 @@ final class ShotVideoWriter: NSObject, @unchecked Sendable {
     screen = try add(
       .video,
       video(
-        size, min(60_000_000, max(2_000_000, size.width * size.height * Double(frameRate) * 0.12))))
+        size, min(60_000_000, max(2_000_000, size.width * size.height * Double(frameRate) * 0.12)),
+        codec: codec))
     pixels = AVAssetWriterInputPixelBufferAdaptor(
       assetWriterInput: screen, sourcePixelBufferAttributes: nil)
     self.systemAudio = systemAudio ? try add(.audio, audio(2)) : nil

@@ -590,8 +590,8 @@ enum NotchFlash: Equatable {
         .panel(size, window: CGSize(width: max(size.width + sides, 520), height: size.height + 46))
       } else if card != nil {
         .tucked
-      } else if let news, !news.flash.droplet {
-        if case .level = news.flash { .level } else { .banner }
+      } else if let news, !news.flash.droplet, !news.flash.belowNotch {
+        .banner
       } else if let item {
         .compact(wing: item.wing + (stack.order.count > 1 ? 7 : 0))
       } else {
@@ -601,6 +601,9 @@ enum NotchFlash: Equatable {
     layout.side = side
     layout.cardHeight = item?.cardHeight ?? 112
     if let news, news.flash.droplet, !stack.rejoining { layout.bead = holding ? .wide : .ball }
+    if let news, news.flash.belowNotch {
+      layout.pendant = news.flash.agent == nil ? .level : .completion
+    }
     return layout
   }
 
@@ -805,7 +808,10 @@ enum NotchFlash: Equatable {
   }()
 
   /// Nothing to show and no notch to sit behind.
-  private var hidden: Bool { !metrics.physical && island.face == .bare && island.bead == nil }
+  private var hidden: Bool {
+    let layout = island
+    return !metrics.physical && layout.face == .bare && layout.bead == nil && layout.pendant == nil
+  }
 
   private var screen: NSScreen? {
     NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first
@@ -857,13 +863,14 @@ enum NotchFlash: Equatable {
     let current = panel.frame.size
     let roomy = CGSize(width: max(target.width, current.width), height: max(target.height, current.height))
     let place = { [weak panel] (size: CGSize) in
-      panel?.setFrame(
-        NSRect(
+      let frame = NSRect(
           x: (screen.frame.midX - size.width / 2).rounded(), y: screen.frame.maxY - size.height,
-          width: size.width, height: size.height), display: true)
+          width: size.width, height: size.height)
+      guard let panel, panel.frame != frame else { return }
+      panel.setFrame(frame, display: true)
       // The view stays put at the top centre while the window changes around it.
       let canvas = Self.canvas
-      panel?.contentView?.subviews.first?.setFrameOrigin(
+      panel.contentView?.subviews.first?.setFrameOrigin(
         CGPoint(x: (size.width - canvas.width) / 2, y: size.height - canvas.height))
     }
     if hidden {
@@ -873,7 +880,7 @@ enum NotchFlash: Equatable {
       return
     }
     place(roomy)
-    panel.orderFrontRegardless()
+    if !panel.isVisible { panel.orderFrontRegardless() }
     if roomy != target {
       let work = DispatchWorkItem { place(target) }
       shrink = work

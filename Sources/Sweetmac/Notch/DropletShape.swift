@@ -54,7 +54,7 @@ struct DropletShape: Shape {
     let pull = max(gap / reach, 0)
     // Worked out as if it leaves to the right, then turned round for the left.
     let side: CGFloat = edge < 0 ? -1 : 1
-    let middle = blob.rect.minY + radius
+    let middle = blob.rect.midY
     let centre = abs(edge) + gap + radius
     let start = abs(edge) - 1
     let point = { (x: CGFloat, y: CGFloat) in CGPoint(x: x * side, y: middle + y) }

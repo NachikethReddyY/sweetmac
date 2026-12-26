@@ -224,6 +224,11 @@ import Vision
 
   @discardableResult func present(_ image: NSImage, job: ShotJob? = nil) -> UUID {
     let id = UUID()
+    presentCard(id: id, view: ShotPreview(image: image, controller: self, id: id, job: job))
+    return id
+  }
+
+  private func presentCard(id: UUID, view: some View) {
     let panel = NSPanel(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
       backing: .buffered, defer: false)
@@ -234,14 +239,13 @@ import Vision
     panel.isMovableByWindowBackground = true
     panel.level = .floating
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    let view = NSHostingView(rootView: ShotPreview(image: image, controller: self, id: id, job: job))
-    panel.contentView = view
-    panel.setContentSize(view.fittingSize)
+    let host = NSHostingView(rootView: view)
+    panel.contentView = host
+    panel.setContentSize(host.fittingSize)
     previews.insert((id, panel), at: 0)
     let limit = max(1, min(3, Int(((NSScreen.main?.visibleFrame.height ?? 700) - 32) / (panel.frame.height + 10))))
     while previews.count > limit { previews.removeLast().panel.close() }
     arrange()
-    return id
   }
 
   func withImage(_ url: URL, action: (NSImage) -> Void) {
@@ -261,11 +265,24 @@ import Vision
   }
 
   func recorded(_ temporary: URL) {
+    archiveMovie(temporary) { file in
+      let id = UUID()
+      presentCard(id: id, view: ShotRecordingPreview(
+        file: ShotFile(url: file, date: .now), id: id,
+        open: { [weak self] in self?.dismiss(id); self?.studio(file) },
+        close: { [weak self] in self?.dismiss(id) }))
+    }
+  }
+
+  func imported(_ temporary: URL) {
+    archiveMovie(temporary, then: studio)
+  }
+
+  private func archiveMovie(_ temporary: URL, then present: (URL) -> Void) {
     do {
       let file = try CaptureArchive.shared.archiveMovie(temporary)
       if UtilityStore.shared.isEnabled(.screenshot) {
-        ShotOptimizer.shared.add(file)
-        studio(file)
+        present(file)
       }
     } catch {
       showError("Couldn’t archive recording", "Your video is at " + temporary.path)

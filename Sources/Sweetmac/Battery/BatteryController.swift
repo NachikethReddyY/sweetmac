@@ -1,4 +1,5 @@
 import Combine
+import CoreText
 import IOKit.ps
 import SwiftUI
 
@@ -13,6 +14,8 @@ import SwiftUI
 
   @Published private(set) var reading: BatteryReading?
   @Published private(set) var history: BatteryHistory
+  @Published private(set) var calibration: BatteryCalibration?
+  @Published private(set) var lastCalibration: Date?
   @Published var rules: BatteryRules {
     didSet { if rules != oldValue { defaults.set(try? JSONEncoder().encode(rules), forKey: "batteryRules") } }
   }
@@ -37,10 +40,13 @@ import SwiftUI
   private var lowPower: NSObjectProtocol?
   private var clock: Timer?
   private var fullTimer: Timer?
+  private var calibrationTimer: Timer?
   /// The places the battery can be seen right now.
   private var viewers: Set<String> = []
   private var item: NSStatusItem?
   private var shownItem = ""
+  private var iconFill: CGFloat?
+  private var iconMotion: Task<Void, Never>?
   private let banner = BatteryBanner()
   private lazy var panel = BatteryPanel(controller: self)
   private var observation: AnyCancellable?
@@ -54,6 +60,7 @@ import SwiftUI
     self.history = history
     self.read = read
     self.readLimit = readLimit
+    lastCalibration = defaults.object(forKey: "batteryLastCalibration") as? Date
     rules = defaults.data(forKey: "batteryRules").flatMap { try? JSONDecoder().decode(BatteryRules.self, from: $0) }
       ?? BatteryRules()
     showsInMenuBar = defaults.object(forKey: "batteryMenuBar") as? Bool ?? true
@@ -81,6 +88,7 @@ import SwiftUI
       fullTimer?.invalidate()
       fullTimer = nil
       watch = BatteryWatch()
+      stopCalibration()
     }
     updateItem()
   }
@@ -160,7 +168,46 @@ import SwiftUI
     if history.add(next, now: now) { history.save() }
     watch.notices(next, rules: rules, now: now).last.map(banner.show)
     waitForFull(now)
+    updateCalibration(next, now: now)
     updateItem()
+  }
+
+  func startCalibration(dischargeOnly: Bool = false) {
+    guard enabled, reading != nil, calibration == nil else { return }
+    calibration = BatteryCalibration(dischargeOnly: dischargeOnly)
+    refresh()
+  }
+
+  func stopCalibration() {
+    calibrationTimer?.invalidate()
+    calibrationTimer = nil
+    calibration = nil
+  }
+
+  private func updateCalibration(_ reading: BatteryReading, now: Date) {
+    guard var run = calibration else { return }
+    if run.advance(reading, now: now) {
+      stopCalibration()
+      if run.dischargeOnly {
+        banner.show(.calibration("Discharge complete", "The battery reached 10%. Reconnect power."))
+      } else {
+        lastCalibration = now
+        defaults.set(now, forKey: "batteryLastCalibration")
+        banner.show(.calibration("Calibration complete", "The battery has returned to 80%."))
+      }
+    } else if run != calibration {
+      calibration = run
+      calibrationTimer?.invalidate()
+      calibrationTimer = nil
+      if let end = run.holdUntil {
+        let timer = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in
+          MainActor.assumeIsolated { self?.refresh() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        calibrationTimer = timer
+      }
+      banner.show(.calibration(run.stage.title, run.stage.instruction))
+    }
   }
 
   /// Nothing changes while a full battery sits plugged in, so one timer marks when it has been long.
@@ -189,6 +236,8 @@ import SwiftUI
       if let item { NSStatusBar.system.removeStatusItem(item) }
       item = nil
       shownItem = ""
+      iconMotion?.cancel()
+      iconFill = nil
       return
     }
     if item == nil {
@@ -196,40 +245,89 @@ import SwiftUI
       item.autosaveName = "SweetmacBattery"
       item.button?.target = self
       item.button?.action = #selector(clicked)
-      item.button?.imagePosition = .imageTrailing
+      item.button?.imagePosition = .imageOnly
       self.item = item
     }
     let title = BatteryStory.title(reading)
     // Drawing it is the costly part, so only when it would look different.
-    let next = "\(reading.percent) \(showsPercent) \(reading.pluggedIn) \(title)"
+    let next = "\(reading.percent) \(showsPercent) \(reading.charging) \(reading.pluggedIn) \(title)"
     guard next != shownItem else { return }
     shownItem = next
-    item?.button?.title = showsPercent ? "\(reading.percent)%" : ""
-    item?.button?.image = Self.icon(reading)
+    updateIcon(reading)
     item?.button?.toolTip = title
     item?.button?.setAccessibilityLabel("Battery, \(reading.percent)%, \(title)")
   }
 
-  /// A battery filled to the percent, with a plug beside it on the adapter.
-  static func icon(_ reading: BatteryReading) -> NSImage {
-    let image = NSImage(size: NSSize(width: 27, height: 14), flipped: false) { _ in
+  private func updateIcon(_ reading: BatteryReading) {
+    iconMotion?.cancel()
+    let target = CGFloat(reading.percent) / 100
+    let start = iconFill ?? target
+    let digits = showsPercent
+    iconFill = start
+    guard start != target, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+      iconFill = target
+      item?.button?.image = Self.icon(reading, showsPercent: digits)
+      return
+    }
+    iconMotion = Task { [weak self] in
+      for frame in 0...6 {
+        guard let self, !Task.isCancelled else { return }
+        let remaining = 1 - CGFloat(frame) / 6
+        let fill = target + (start - target) * remaining * remaining
+        iconFill = fill
+        item?.button?.image = Self.icon(reading, showsPercent: digits, fill: fill)
+        try? await Task.sleep(for: .milliseconds(28))
+      }
+    }
+  }
+
+  /// An outlined template, with numerals that remain readable across the fill.
+  static func icon(_ reading: BatteryReading, showsPercent: Bool = true, fill: CGFloat? = nil) -> NSImage {
+    let width: CGFloat = showsPercent ? 41 : 21
+    let mark = reading.charging ? "bolt.fill" : reading.pluggedIn ? "powerplug.fill" : nil
+    let image = NSImage(size: NSSize(width: width + 6, height: 16), flipped: false) { _ in
       NSColor.black.setStroke()
       NSColor.black.setFill()
-      let body = NSBezierPath(roundedRect: NSRect(x: 1, y: 1.5, width: 21, height: 11), xRadius: 3.4, yRadius: 3.4)
+      let body = NSBezierPath(roundedRect: NSRect(x: 1, y: 1.5, width: width, height: 13), xRadius: 3.4, yRadius: 3.4)
       body.lineWidth = 1.1
       body.stroke()
-      NSBezierPath(roundedRect: NSRect(x: 23.4, y: 5, width: 1.7, height: 4), xRadius: 0.8, yRadius: 0.8).fill()
-      let inside = NSRect(x: 2.8, y: 3.3, width: 17.4, height: 7.4)
+      NSBezierPath(roundedRect: NSRect(x: width + 2.4, y: 6, width: 1.7, height: 4), xRadius: 0.8, yRadius: 0.8).fill()
+      let inside = NSRect(x: 2.8, y: 3.3, width: width - 3.6, height: 9.4)
+      let filled = NSRect(
+        x: inside.minX, y: inside.minY,
+        width: inside.width * (fill ?? CGFloat(reading.percent) / 100), height: inside.height)
+      let charge = NSBezierPath(roundedRect: inside, xRadius: 1.9, yRadius: 1.9)
       NSGraphicsContext.saveGraphicsState()
-      NSBezierPath(roundedRect: inside, xRadius: 1.9, yRadius: 1.9).addClip()
-      NSRect(x: inside.minX, y: inside.minY, width: max(1.5, inside.width * CGFloat(reading.percent) / 100), height: inside.height).fill()
+      charge.addClip()
+      filled.fill()
       NSGraphicsContext.restoreGraphicsState()
-      let mark = reading.charging ? "bolt.fill" : reading.pluggedIn ? "powerplug.fill" : nil
+      if showsPercent, let context = NSGraphicsContext.current?.cgContext {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(
+          string: "\(reading.percent)%",
+          attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor.black]))
+        let textWidth = CTLineGetTypographicBounds(line, nil, nil, nil)
+        let center = body.bounds.midX - (mark == nil ? 0 : 4)
+        func drawDigits() {
+          context.textPosition = CGPoint(x: center - textWidth / 2, y: 4.8)
+          CTLineDraw(line, context)
+        }
+        context.saveGState()
+        context.clip(to: CGRect(x: filled.maxX, y: 0, width: inside.maxX - filled.maxX, height: 16))
+        drawDigits()
+        context.restoreGState()
+        context.saveGState()
+        charge.addClip()
+        context.clip(to: filled)
+        context.setBlendMode(.destinationOut)
+        drawDigits()
+        context.restoreGState()
+      }
       if let mark, let glyph = NSImage(systemSymbolName: mark, accessibilityDescription: nil)?
-        .withSymbolConfiguration(.init(pointSize: 9, weight: .black))
+        .withSymbolConfiguration(.init(pointSize: showsPercent ? 7 : 9, weight: .black))
       {
         // Cut out of the fill with a little room around it, so it reads at any level.
-        let spot = NSRect(x: 11.5 - glyph.size.width / 2, y: 7 - glyph.size.height / 2, width: glyph.size.width, height: glyph.size.height)
+        let center = showsPercent ? width - 3.5 : body.bounds.midX
+        let spot = NSRect(x: center - glyph.size.width / 2, y: 8 - glyph.size.height / 2, width: glyph.size.width, height: glyph.size.height)
         for (x, y) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
           glyph.draw(in: spot.offsetBy(dx: CGFloat(x), dy: CGFloat(y)), from: .zero, operation: .destinationOut, fraction: 1)
         }
@@ -253,11 +351,6 @@ import SwiftUI
     NotificationCenter.default.post(name: .openPage, object: SuitePage.battery)
   }
 
-  /// Battery in System Settings, where macOS keeps its charge limit.
-  func openSystemSettings() {
-    panel.close()
-    if let url = URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension") { NSWorkspace.shared.open(url) }
-  }
 }
 
 /// The panel under the menu bar item. It never activates Sweetmac, and is thrown away when closed.

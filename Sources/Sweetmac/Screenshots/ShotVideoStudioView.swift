@@ -400,7 +400,7 @@ struct ShotVideoExportPanel: View {
   @ObservedObject var model: ShotStudioModel
   let done: () -> Void
   @State private var format = ShotVideoFormat.mp4
-  @State private var longest = 1920.0
+  @State private var longest = Double.infinity
   @State private var rate = 0
   @State private var gifRate = 15
 
@@ -416,7 +416,7 @@ struct ShotVideoExportPanel: View {
       }.pickerStyle(.segmented)
       Picker("Size", selection: $longest) {
         if format == .mp4 {
-          Text("Original").tag(4096.0)
+          Text("Full resolution").tag(Double.infinity)
           Text("4K").tag(3840.0)
         }
         Text("1080p").tag(1920.0)
@@ -458,7 +458,7 @@ struct ShotVideoExportPanel: View {
         .keyboardShortcut(.defaultAction)
     }
     .padding(18).frame(width: 300).tint(.accentColor)
-    .onChange(of: format) { _, new in longest = new == .gif ? 1280 : 1920 }
+    .onChange(of: format) { _, new in longest = new == .gif ? 1280 : .infinity }
   }
 }
 
