@@ -110,6 +110,11 @@ struct SkyView: View {
       }
       Text(sky.target.map { "Ask about \($0.name)" } ?? "No window in front").fontWeight(.medium).lineLimit(1)
       Spacer()
+      Button(sky.speaksAnswers ? "Mute" : "Speak Answers", systemImage: sky.speaksAnswers ? "speaker.wave.2.fill" : "speaker.slash.fill") {
+        sky.speaksAnswers.toggle()
+      }
+      .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
+      .frame(width: 24, height: 24).contentShape(Rectangle()).help(sky.speaksAnswers ? "Mute" : "Speak answers")
       Button("Close", systemImage: "xmark") { sky.close() }
         .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
         .frame(width: 24, height: 24).contentShape(Rectangle()).help("Close")
@@ -141,6 +146,11 @@ struct SkyView: View {
     "When you send a question, a picture and the text of the front window go to Anthropic through your own Claude Code account. Nothing is read until you send one, and Sweetmac doesn’t save any of it."
 
   @ViewBuilder private var notices: some View {
+    if sky.listening {
+      notice("Listening… let go of the shortcut to ask.", symbol: "mic.fill") {}
+    } else if let deaf = sky.deaf {
+      notice(deaf, symbol: "mic.slash.fill") {}
+    }
     if sky.isBlocked {
       notice("\(sky.target?.name ?? "This app") is on your blocked list, so Sky High doesn’t read it.", symbol: "hand.raised.fill") {
         Button("Blocked Apps…") { NotificationCenter.default.post(name: .openPage, object: SuitePage.skyhigh) }
@@ -194,8 +204,8 @@ struct SkyView: View {
         axis: .vertical
       )
       .textFieldStyle(.plain).font(.system(size: 15)).lineLimit(1...5).focused($typing).padding(.vertical, 4)
-      if sky.isRunning {
-        Button("Stop", systemImage: "stop.circle.fill") { sky.stop() }.help("Stop  esc")
+      if sky.isRunning || sky.speaking {
+        Button("Stop", systemImage: "stop.circle.fill") { sky.hush() }.help("Stop  esc")
       } else {
         Button("Ask", systemImage: "arrow.up.circle.fill") { sky.ask() }.disabled(!sky.canAsk).help("Ask  ↩")
       }

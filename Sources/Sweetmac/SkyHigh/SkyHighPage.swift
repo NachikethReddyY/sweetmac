@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct SkyHighPage: View {
@@ -6,6 +7,7 @@ struct SkyHighPage: View {
   /// What is wrong with Claude Code, once that is known.
   @State var problem: SkyProblem?
   @State private var picking = false
+  @State private var voices: [SkyVoiceInfo] = []
 
   @MainActor init() { self.init(sky: .shared) }
 
@@ -37,7 +39,40 @@ struct SkyHighPage: View {
           Text("Every question uses your Claude plan. Opus uses the most of it.")
         }
       } footer: {
-        Text("Press the shortcut in any app and type a question. Claude can only look and answer. It can’t click, type, open files or run commands. Escape stops an answer or closes the panel.")
+        Text("Press the shortcut in any app and type a question, or hold it and say one. Claude can only look and answer. It can’t click, type, open files or run commands. Escape stops an answer or closes the panel.")
+      }
+      Section {
+        Toggle(isOn: $sky.draws) {
+          Text("Draw on the window")
+          Text("Claude can point, circle and number things. It still can’t click. Needs the picture of the window.")
+        }
+        Toggle("Show the character by the pointer", isOn: $sky.showsCharacter)
+        if SkyEars.engine != nil {
+          Toggle(isOn: $sky.holdsToTalk) {
+            Text("Hold the shortcut to talk")
+            Text("Your voice is turned into text on this Mac.")
+          }
+        }
+      } header: {
+        Text("On Screen")
+      }
+      Section {
+        Toggle("Speak answers", isOn: $sky.speaksAnswers)
+        if sky.speaksAnswers {
+          Picker("Voice", selection: $sky.voice) {
+            Text("Automatic").tag("")
+            ForEach(voices) { Text($0.title).tag($0.id) }
+          }
+          LabeledContent("Speed") {
+            Slider(value: $sky.speed, in: 0.7...1.6, step: 0.1) { Text("Speed") }
+              .labelsHidden().frame(width: 180)
+            Text("\(sky.speed.formatted(.number.precision(.fractionLength(1))))×").monospacedDigit()
+          }
+        }
+      } header: {
+        Text("Voice")
+      } footer: {
+        Text("Spoken by the voices on this Mac. Escape stops at once.")
       }
       Section {
         Toggle(isOn: $sky.sendsPicture) {
@@ -85,6 +120,7 @@ struct SkyHighPage: View {
     }
     .fileDialogDefaultDirectory(URL(fileURLWithPath: "/Applications"))
     .task {
+      voices = SkyVoiceInfo.offered(SkyVoiceInfo.installed(), language: AVSpeechSynthesisVoice.currentLanguageCode())
       sky.checkPermissions()
       if problem == nil { await check() }
     }

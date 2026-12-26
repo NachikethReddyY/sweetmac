@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case 1: delegate.toggle()
         case GlobalShortcut.clipCycleID: MainActor.assumeIsolated { ClipCycleController.shared.press() }
         case GlobalShortcut.findID: MainActor.assumeIsolated { delegate.find.toggle() }
-        case GlobalShortcut.skyHighID: MainActor.assumeIsolated { SkyHigh.shared.toggle() }
+        case GlobalShortcut.skyHighID: MainActor.assumeIsolated { SkyHigh.shared.pressed() }
         case GlobalShortcut.appRingID: MainActor.assumeIsolated { AppRing.shared.toggle() }
         case 2: MainActor.assumeIsolated { delegate.toggleNotes() }
         case RemindersController.hotKeyID:

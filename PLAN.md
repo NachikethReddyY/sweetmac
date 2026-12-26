@@ -40,9 +40,9 @@ Branch `island-and-studio`, from `main` at 756fa9b. Ticked means built **and** c
 - [x] Finder right-click tools: convert, new file, copy path, rename, send to shelf (tests; not tried in Finder)
 
 ## Sky High visuals
-- [ ] Draws on screen: points, circles and arrows
-- [ ] Animated character while listening, thinking and speaking
-- [ ] Spoken answers with the built-in Siri voice, no API key
+- [x] Draws on screen: points, circles and arrows (tests and renders; not run with a live model)
+- [x] Animated character while listening, thinking and speaking (renders)
+- [x] Spoken answers with the built-in Siri voice, no API key (tests; not heard yet)
 
 ## Tie together
 - [ ] Every new feature reachable from Settings, Quick Find and the menu bar, and can be turned off
