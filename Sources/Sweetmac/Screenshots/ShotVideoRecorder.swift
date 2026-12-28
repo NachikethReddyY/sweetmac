@@ -36,7 +36,12 @@ struct ShotVideoOptions {
   }
 
   @Published private(set) var phase = Phase.idle {
-    didSet { KeepAwake.shared.hold(.recording, isActive) }
+    didSet {
+      KeepAwake.shared.hold(.recording, isActive)
+      if phase == .finishing {
+        for case let shade as ShotVideoShadePanel in panels { shade.orderOut(nil) }
+      }
+    }
   }
   @Published var options = ShotVideoOptions()
 
@@ -178,6 +183,7 @@ struct ShotVideoOptions {
       await capture?.run()
       try Task.checkCancellation()
     }
+    if let area { shadeOutside(area.1, on: screen) }
     showPanels(on: screen, camera: options.camera)
     if options.countdown > 0 {
       let big = panel(NSHostingView(rootView: ShotVideoCountdown()))
@@ -522,6 +528,16 @@ struct ShotVideoOptions {
 
   // MARK: Panels
 
+  private func shadeOutside(_ selection: CGRect, on selectedScreen: NSScreen) {
+    for screen in NSScreen.screens {
+      let opening = screen.displayID == selectedScreen.displayID ? selection : .zero
+      let view = ShotVideoShade(frame: CGRect(origin: .zero, size: screen.frame.size), opening: opening)
+      let shade = panel(view, shade: true)
+      shade.setFrame(screen.frame, display: true)
+      shade.orderFrontRegardless()
+    }
+  }
+
   private func showPanels(on screen: NSScreen, camera: Bool) {
     let bounds = screen.visibleFrame
     let controls = panel(NSHostingView(rootView: ShotVideoControls()))
@@ -537,23 +553,50 @@ struct ShotVideoOptions {
     for panel in panels { panel.orderFrontRegardless() }
   }
 
-  private func panel(_ view: NSView) -> NSPanel {
-    let panel = NSPanel(
-      contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
-      defer: false)
+  private func panel(_ view: NSView, shade: Bool = false) -> NSPanel {
+    let style: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
+    let panel = shade
+      ? ShotVideoShadePanel(contentRect: .zero, styleMask: style, backing: .buffered, defer: false)
+      : NSPanel(contentRect: .zero, styleMask: style, backing: .buffered, defer: false)
     panel.isReleasedWhenClosed = false
     panel.isOpaque = false
     panel.backgroundColor = .clear
-    panel.hasShadow = true
+    panel.hasShadow = !shade
     panel.hidesOnDeactivate = false
-    panel.isMovableByWindowBackground = true
-    panel.level = .statusBar
+    panel.isMovableByWindowBackground = !shade
+    panel.ignoresMouseEvents = shade
+    panel.level = shade ? NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue - 1) : .statusBar
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-    let size = view is ShotVideoCameraView ? view.frame.size : view.fittingSize
+    let size = shade || view is ShotVideoCameraView ? view.frame.size : view.fittingSize
     panel.contentView = view
     panel.setContentSize(size)
     panels.append(panel)
     return panel
+  }
+}
+
+private final class ShotVideoShadePanel: NSPanel {
+  override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+private final class ShotVideoShade: NSView {
+  private let opening: CGRect
+
+  init(frame: CGRect, opening: CGRect) {
+    self.opening = opening
+    super.init(frame: frame)
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  override var isFlipped: Bool { true }
+
+  override func draw(_ dirtyRect: NSRect) {
+    let mask = NSBezierPath(rect: bounds)
+    if !opening.isEmpty { mask.appendRect(opening) }
+    mask.windingRule = .evenOdd
+    NSColor.black.withAlphaComponent(0.38).setFill()
+    mask.fill()
   }
 }
 
