@@ -118,7 +118,8 @@ struct NotchView: View {
             .frame(width: size.width, height: size.height, alignment: .top)
             .transition(reveal)
         } else if let banner {
-          IslandBanner(flash: banner).frame(width: size.width).padding(.top, controller.metrics.height)
+          IslandBanner(flash: banner, openBattery: controller.openPage, dismissBattery: controller.dismissBatteryNotice)
+            .frame(width: size.width).padding(.top, controller.metrics.height)
             .id(banner.source).transition(reveal)
         }
       }
@@ -130,7 +131,11 @@ struct NotchView: View {
           glassy: banner == nil && controller.arrangement.glass)
       }
       .contentShape(shape)
-      .onTapGesture { if banner == nil { controller.setExpanded(true) } else { controller.openPage() } }
+      .onTapGesture {
+        if banner == nil { controller.setExpanded(true) }
+        else if case .batteryNotice = banner { return }
+        else { controller.openPage() }
+      }
       .id(reduceMotion ? layout.stage : 0).transition(.opacity)
       // The ripple as a droplet lands.
       .keyframeAnimator(initialValue: CGFloat(0), trigger: reduceMotion ? 0 : controller.merges) { view, ripple in
@@ -311,7 +316,7 @@ struct NotchSettings: View {
               set: { controller.arrangement.announce(activity, $0) }))
         }
         Toggle("Claude Code and Codex", isOn: $controller.showAgents)
-        Toggle("Charging and low battery", isOn: $controller.showPower)
+        Toggle("Battery alerts", isOn: $controller.showPower)
         Toggle("Volume and brightness changes", isOn: $controller.showVolume)
         Toggle("Follow the pointer across displays", isOn: $controller.followsDisplays)
         CalendarToggle(place: .notch)

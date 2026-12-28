@@ -55,6 +55,22 @@ final class IslandStackTests: XCTestCase {
     XCTAssertFalse(alone.step(1))
   }
 
+  func testBatteryAlertWaitsForTheIslandAndCanBeDismissed() {
+    let now = Date()
+    let alert = NotchFlash.batteryNotice(.warm(40))
+    var stack = IslandStack()
+    stack.cover()
+    XCTAssertFalse(stack.post(alert, now: now))
+    XCTAssertNil(stack.current)
+    stack.blocked = false
+    XCTAssertTrue(stack.advance(now: now))
+    XCTAssertEqual(stack.current?.flash, alert)
+    XCTAssertFalse(alert.droplet)
+    XCTAssertEqual(stack.wait, 10)
+    stack.withdraw(source: alert.source, now: now)
+    XCTAssertNil(stack.current)
+  }
+
   func testNewsTurnsBackIntoWhatWasThere() {
     var stack = stack(.music)
     XCTAssertTrue(stack.post(.agent(session("a", .claude, .done)), now: now))

@@ -20,6 +20,7 @@ struct NotchMetrics: Equatable {
 enum NotchFlash: Equatable {
   case level(SoundOrLight)
   case power(PowerState)
+  case batteryNotice(BatteryNotice)
   /// A Bluetooth device that has come, gone or is running down.
   case device(DeviceAlert)
   /// An agent that has finished, and one that can't go on without an answer.
@@ -430,6 +431,23 @@ enum NotchFlash: Equatable {
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.4, execute: work)
   }
 
+  /// Accept the notice even when the Island is busy. Its queue decides when to show it.
+  func presentBatteryNotice(_ notice: BatteryNotice) -> Bool {
+    guard enabled, showPower, panel != nil, screen != nil else { return false }
+    present(.batteryNotice(notice))
+    return true
+  }
+
+  func dismissBatteryNotice() {
+    let wasShowing: Bool = if case .batteryNotice = flash { true } else { false }
+    stack.withdraw(source: "battery-notice", now: .now)
+    if wasShowing {
+      holding = false
+      layout()
+      pace()
+    }
+  }
+
   /// The way in for all news. One thing is shown at a time; the rest waits its turn.
   func present(_ flash: NotchFlash) {
     // An open agent already shows its own news.
@@ -757,13 +775,18 @@ enum NotchFlash: Equatable {
 
   /// The whole notch, on the page about what the island is showing.
   func openPage() {
+    if case .batteryNotice = flash {
+      dismissBatteryNotice()
+      NotificationCenter.default.post(name: .openPage, object: SuitePage.battery)
+      return
+    }
     var kind = stack.shown
     switch flash {
     case .agent(let session), .asks(let session):
       kind = .agent(session.kind)
       agentPicked = session.id
     case .joined(let new): kind = new
-    case .power, .device: kind = nil
+    case .power, .batteryNotice, .device: kind = nil
     case .level, nil:
       if case .agent(_, let sessions)? = shownItem { agentPicked = sessions.first?.id }
     }

@@ -99,13 +99,18 @@ struct BatteryWatch {
   }
 }
 
-/// Shows a notice in the corner for a while, without taking the keyboard.
+/// Routes battery notices to the Island when available, with a corner banner as a fallback.
 @MainActor final class BatteryBanner {
   private var panel: Panel?
   private var expiry: DispatchWorkItem?
+  private var usingIsland = false
 
   func show(_ notice: BatteryNotice) {
     dismiss()
+    if NotchController.shared.presentBatteryNotice(notice) {
+      usingIsland = true
+      return
+    }
     let host = FirstClickHostingView(rootView: BatteryBannerView(notice: notice) { [weak self] in self?.dismiss() })
     let size = host.fittingSize
     let screen = NSScreen.main?.visibleFrame ?? .zero
@@ -127,6 +132,10 @@ struct BatteryWatch {
   }
 
   func dismiss() {
+    if usingIsland {
+      NotchController.shared.dismissBatteryNotice()
+      usingIsland = false
+    }
     expiry?.cancel()
     panel?.orderOut(nil)
     panel = nil

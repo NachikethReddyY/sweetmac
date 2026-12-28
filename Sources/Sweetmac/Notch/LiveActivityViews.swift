@@ -568,6 +568,8 @@ private struct BeadFace: View {
 /// News with words to read, which the island becomes for a moment.
 struct IslandBanner: View {
   let flash: NotchFlash
+  var openBattery: () -> Void = {}
+  var dismissBattery: () -> Void = {}
 
   var body: some View {
     HStack(spacing: 12) {
@@ -585,11 +587,24 @@ struct IslandBanner: View {
       case .power(let state):
         Image(systemName: "battery.25percent").font(.system(size: 20)).foregroundStyle(.red).frame(width: 34)
         words("Low battery", "\(state.percent)% left. Plug in soon.")
+      case .batteryNotice(let notice):
+        let warning: Bool = switch notice {
+        case .warm, .drained: true
+        default: false
+        }
+        Image(systemName: warning ? "battery.25percent" : "battery.75percent")
+          .font(.system(size: 20)).foregroundStyle(warning ? NotchStyle.orange : NotchStyle.green).frame(width: 34)
+        Button(action: openBattery) {
+          words(notice.title, notice.detail, lines: 2)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Open Battery settings")
+        NotchRound(title: "Dismiss battery alert", symbol: "xmark", side: 24, action: dismissBattery)
       case .device(let device): DeviceBanner(device: device).id(device)
       case .level, .joined: EmptyView()
       }
     }
-    .padding(.horizontal, 28).frame(height: 56).accessibilityElement(children: .combine)
+    .padding(.horizontal, 28).frame(height: 56)
+    .accessibilityElement(children: flash.source == "battery-notice" ? .contain : .combine)
   }
 
   private func character(_ session: AgentSession, _ act: AgentCharacter.Act) -> some View {
