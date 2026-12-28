@@ -12,6 +12,7 @@ struct DockPlace: Equatable {
   /// False while it is hidden or under a full screen window.
   var up = true
   var shade = 0.3
+  var lightGlass = false
 }
 
 enum DockPlayerGeometry {
@@ -57,6 +58,7 @@ enum DockPlayerGeometry {
   @Published private(set) var present = false
   @Published private(set) var stripWidth = DockPlayerGeometry.strip.width
   @Published private(set) var shade = 0.3
+  @Published private(set) var lightGlass = false
 
   private var dock: DockPlace?
   private var panel: DockPanel?
@@ -121,6 +123,7 @@ enum DockPlayerGeometry {
     let width = DockPlayerGeometry.stripWidth(dock)
     if width != stripWidth { stripWidth = width }
     if dock.shade != shade { shade = dock.shade }
+    if dock.lightGlass != lightGlass { lightGlass = dock.lightGlass }
     if panel == nil { makePanel() }
     if !present {
       shrinking?.cancel()
@@ -327,15 +330,16 @@ struct DockPlayerView: View {
         list(section)
           .frame(width: width, height: controller.sectionHeight)
           .transition(still ? .opacity : .slideUp)
-        LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [.clear, (controller.lightGlass ? Color.white : .black).opacity(0.35)], startPoint: .top, endPoint: .bottom)
           .frame(height: 14).padding(.top, -14).allowsHitTesting(false)
-        Rectangle().fill(.white.opacity(0.14)).frame(height: 1).padding(.top, -1)
+        Rectangle().fill(.primary.opacity(0.14)).frame(height: 1).padding(.top, -1)
       }
       face(width).frame(width: width, height: height)
     }
     .frame(width: width)
     .clipShape(shape)
-    .modifier(DockGlass(shape: shape, shade: controller.shade + (open ? 0.12 : 0.05), usesGlass: usesGlass))
+    .modifier(DockGlass(shape: shape, shade: controller.shade + (open ? 0.12 : 0.05),
+      light: controller.lightGlass, usesGlass: usesGlass))
     .contentShape(shape)
     .onHover { controller.pointed($0) }
     .contextMenu {
@@ -348,8 +352,8 @@ struct DockPlayerView: View {
     .offset(y: controller.present ? 0 : height + 4)
     .opacity(controller.present || still ? 1 : 0.4)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-    .foregroundStyle(.white)
-    .environment(\.colorScheme, .dark)
+    .foregroundStyle(controller.lightGlass ? Color.black : .white)
+    .environment(\.colorScheme, controller.lightGlass ? .light : .dark)
     .environment(\.controlActiveState, .key)
     .animation(spring, value: open)
     .animation(spring, value: section)
@@ -411,7 +415,7 @@ struct DockPlayerView: View {
   private var names: some View {
     VStack(alignment: .leading, spacing: open ? 2 : 0) {
       Text(model.source?.title ?? "").growing(open ? 14 : 11, .semibold)
-      Text(model.source?.detail ?? "").growing(open ? 12 : 9, .regular).foregroundStyle(.white.opacity(0.65))
+      Text(model.source?.detail ?? "").growing(open ? 12 : 9, .regular).foregroundStyle(.secondary)
     }
     .lineLimit(1)
     .contentShape(Rectangle())
@@ -478,16 +482,18 @@ struct PlayerPictureButton: View {
 private struct DockGlass<S: InsettableShape>: ViewModifier {
   let shape: S
   let shade: Double
+  let light: Bool
   let usesGlass: Bool
   @Environment(\.accessibilityReduceTransparency) private var opaque
 
   func body(content: Content) -> some View {
+    let tint = light ? Color.white : .black
     if opaque || !usesGlass {
-      content.background(Color(white: 0.13), in: shape).overlay(edge)
+      content.background(Color(white: light ? 0.94 : 0.13), in: shape).overlay(edge)
     } else if #available(macOS 26, *) {
-      content.glassEffect(.clear.tint(.black.opacity(shade)), in: shape)
+      content.glassEffect(.clear.tint(tint.opacity(shade)), in: shape)
     } else {
-      content.background(.black.opacity(shade), in: shape).background(.ultraThinMaterial, in: shape).overlay(edge)
+      content.background(tint.opacity(shade), in: shape).background(.ultraThinMaterial, in: shape).overlay(edge)
     }
   }
 

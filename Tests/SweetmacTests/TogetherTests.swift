@@ -123,6 +123,22 @@ final class TogetherTests: XCTestCase {
     model.close()
   }
 
+  @MainActor func testHighlightKeepsTheSearchAtTheSameTopEdgeWhenItExpands() {
+    let screen = CGRect(x: 1500, y: 240, width: 1440, height: 900)
+    let visible = screen.insetBy(dx: 0, dy: 30)
+    let attached = HighlightPlacement(frame: screen, visible: visible, metrics: NotchMetrics())
+    let compact = attached.frame(expanded: false)
+    XCTAssertEqual(compact.maxY, screen.maxY)
+    XCTAssertEqual(compact.midX, screen.midX)
+    XCTAssertEqual(attached.frame(expanded: true).maxY, compact.maxY)
+    XCTAssertEqual(compact.height, 32 + 10 + QuickFind.compactHeight)
+
+    let floating = HighlightPlacement(frame: screen, visible: visible, metrics: NotchMetrics(physical: false))
+    XCTAssertNil(floating.camera)
+    XCTAssertLessThan(floating.frame(expanded: false).maxY, visible.maxY)
+    XCTAssertEqual(floating.frame(expanded: false).height, QuickFind.compactHeight)
+  }
+
   /// `TOGETHER_SHOTS=folder swift test --filter testDrawQuickFind`
   @MainActor func testDrawQuickFind() throws {
     guard let folder = ProcessInfo.processInfo.environment["TOGETHER_SHOTS"] else {
@@ -165,6 +181,9 @@ final class TogetherTests: XCTestCase {
     try draw(
       FindView(model: FindModel(app: nil), choose: { _ in }, close: {}),
       CGSize(width: QuickFind.size.width, height: QuickFind.compactHeight), "find-compact", .darkAqua)
+    try draw(FindView(model: model, choose: { _ in }, close: {}, camera: CGSize(width: 185, height: 32))
+      .background(Color(nsColor: .windowBackgroundColor)),
+      CGSize(width: QuickFind.size.width, height: QuickFind.size.height + 42), "find-attached", .darkAqua)
     try draw(Form { FindSettings() }.formStyle(.grouped), CGSize(width: 640, height: 190), "find-settings", .aqua)
   }
 }

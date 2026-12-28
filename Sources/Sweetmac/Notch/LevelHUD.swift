@@ -40,7 +40,7 @@ enum LevelRules {
   static func frame(on screen: CGRect, below top: CGFloat) -> CGRect {
     let size = LevelPill.window
     return CGRect(
-      x: (screen.midX - size.width / 2).rounded(), y: screen.maxY - top - 8 + LevelPill.margin - size.height,
+      x: (screen.midX - size.width / 2).rounded(), y: screen.maxY - top - 5 + LevelPill.margin - size.height,
       width: size.width, height: size.height)
   }
 }

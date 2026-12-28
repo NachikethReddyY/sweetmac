@@ -4,6 +4,7 @@ import SwiftUI
 /// it magnifies.
 final class DockHover: ObservableObject {
   /// From the window's left edge. Nil while the pointer is elsewhere.
+  @Published var lightGlass = false
   @Published var x: CGFloat?
   @Published var headroom: CGFloat = 0
   /// The window's width, which nothing magnified may pass.

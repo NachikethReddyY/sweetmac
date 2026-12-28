@@ -136,7 +136,7 @@ final class LevelHUDTests: XCTestCase {
     let screen = CGRect(x: -1920, y: 300, width: 1920, height: 1080)
     let pill = LevelRules.frame(on: screen, below: 24).insetBy(dx: LevelPill.margin, dy: LevelPill.margin)
     XCTAssertEqual(pill.midX, screen.midX)
-    XCTAssertEqual(pill.maxY, screen.maxY - 32)
+    XCTAssertEqual(pill.maxY, screen.maxY - 29)
     XCTAssertEqual(pill.size, LevelPill.size)
   }
 

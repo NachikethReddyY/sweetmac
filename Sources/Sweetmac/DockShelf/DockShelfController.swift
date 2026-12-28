@@ -216,6 +216,10 @@ final class DockPanel: NSPanel {
   private var covered = false
   /// How dark the glass is shaded, the same for every piece.
   private var shade = 0.3
+  private var lightGlass = false
+  private var toneSample: Task<Void, Never>?
+  private var lastToneSample = Date.distantPast
+  private var liveBrightness: (screen: CGDirectDisplayID, value: Double)?
   private let hovers: [DockSide: DockHover] = [.left: DockHover(), .right: DockHover()]
   /// Where each shelf's glass is. Its window reaches higher, for what is magnified.
   private var glassFrames: [DockSide: CGRect] = [:]
@@ -268,6 +272,10 @@ final class DockPanel: NSPanel {
     timer = nil
     listening?.cancel()
     listening = nil
+    toneSample?.cancel()
+    toneSample = nil
+    lastToneSample = .distantPast
+    liveBrightness = nil
     DesktopController.shared.stop()
     DesktopShortcuts.shared.update(desktops: false, tiling: false)
     ShelfAlerts.shared.update(active: false)
@@ -358,6 +366,10 @@ final class DockPanel: NSPanel {
           self?.tracksDock = false
           // Each Space can have its own wallpaper.
           self?.toned = nil
+          self?.toneSample?.cancel()
+          self?.toneSample = nil
+          self?.liveBrightness = nil
+          self?.lastToneSample = .distantPast
           self?.place()
         }
       }
@@ -563,23 +575,47 @@ final class DockPanel: NSPanel {
     reveal()
     layoutPanels()
 
-    // A revealed shelf is over someone's window, which is taken to be bright.
+    // Sample only the shelf and player strip, rather than the entire display.
     var areas: [CGRect] = []
-    for side in DockSide.allCases where !hidden {
+    for side in DockSide.allCases {
       guard let shelf = glassFrames[side] else { continue }
       areas += (pieces[side]?.sections ?? []).map {
         CGRect(x: shelf.minX + $0.x, y: shelf.minY, width: $0.width, height: shelf.height)
       }
     }
+    if store.config.showsDockPlayer, DockMedia.shared.audible, !hidden || revealed {
+      let dock = DockPlace(screen: screen.frame, span: atBottom ? span : nil, height: shelfHeight,
+        shown: hidden && tracksDock ? shown ?? 1 : 1)
+      areas.append(DockPlayerGeometry.frame(DockPlayerGeometry.strip, on: dock))
+    }
     // Nothing announces a new wallpaper, so it is looked at again now and then.
     if toned?.areas != areas || Date().timeIntervalSince(toned?.at ?? .distantPast) > 20 {
-      toned = (areas, Date(), hidden ? 0.8 : Wallpaper.brightest(under: areas, on: screen))
+      toned = (areas, Date(), Wallpaper.brightest(under: areas, on: screen))
     }
-    let next = DockTone.shade(brightness: toned?.brightness ?? 0.5)
-    if next != shade {
-      shade = next
-      DockSide.allCases.forEach { layoutGlass($0, animated: false) }
+    let sampled = liveBrightness.flatMap { $0.screen == screen.displayID ? $0.value : nil }
+    applyTone(sampled ?? toned?.brightness ?? 0.5)
+    if toneSample == nil, Date().timeIntervalSince(lastToneSample) >= 2,
+      let first = areas.first, !ScreenLock.shared.locked {
+      let region = areas.dropFirst().reduce(first) { $0.union($1) }.intersection(screen.frame)
+      lastToneSample = .now
+      toneSample = Task { [weak self] in
+        let brightness = await DockTone.sample(region, on: screen)
+        guard !Task.isCancelled, let self else { return }
+        self.toneSample = nil
+        self.liveBrightness = brightness.map { (screen.displayID, $0) }
+        if let brightness, self.screen == screen.frame, !ScreenLock.shared.locked { self.applyTone(brightness) }
+      }
     }
+  }
+
+  private func applyTone(_ brightness: Double) {
+    let nextLight = DockTone.lightGlass(brightness: brightness, wasLight: lightGlass)
+    let nextShade = nextLight ? 0.24 : DockTone.shade(brightness: brightness)
+    guard nextLight != lightGlass || abs(nextShade - shade) >= 0.025 else { return }
+    lightGlass = nextLight
+    shade = nextShade
+    for hover in hovers.values where hover.lightGlass != lightGlass { hover.lightGlass = lightGlass }
+    layoutPanels()
   }
 
   private func layoutPanels() {
@@ -630,7 +666,7 @@ final class DockPanel: NSPanel {
     DockPlayerController.shared.follow(
       DockPlace(
         screen: screen, span: atBottom ? span : nil, height: shelfHeight,
-        shown: hidden && tracksDock ? shown ?? 1 : 1, up: !hidden || revealed, shade: shade))
+        shown: hidden && tracksDock ? shown ?? 1 : 1, up: !hidden || revealed, shade: shade, lightGlass: lightGlass))
   }
 
   /// AppKit's clear glass is the closest to the Dock's own. A piece lies under each section, below
@@ -660,7 +696,7 @@ final class DockPanel: NSPanel {
         }
       }
       // Clear glass needs a layer under its text to stay readable.
-      let tint = NSColor(white: 0, alpha: shade)
+      let tint = NSColor(white: lightGlass ? 1 : 0, alpha: shade)
       if glass.tintColor != tint { glass.tintColor = tint }
       if glass.cornerRadius != layout.radius { glass.cornerRadius = layout.radius }
     }

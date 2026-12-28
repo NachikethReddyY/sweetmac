@@ -107,7 +107,7 @@ struct NotchView: View {
     let shape = NotchShape(
       radius: open ? 38 : banner != nil ? 28 : 16, flare: open ? 20 : banner != nil ? 15 : IslandLayout.flare)
     let scale = controller.arrangement.scale
-    return VStack(spacing: 8) {
+    return VStack(spacing: 5) {
       HStack(alignment: .top, spacing: 8) {
       if open && controller.sides > 0 { side(left: true).transition(drip) }
       ZStack(alignment: .top) {

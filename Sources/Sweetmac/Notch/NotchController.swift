@@ -138,6 +138,7 @@ enum NotchFlash: Equatable {
   private let power = NotchPower()
   let bluetooth = BluetoothMonitor()
   private var enabled = false
+  private var highlightPresented = false
   private var observation: AnyCancellable?
   private var changes: Set<AnyCancellable> = []
   private var screens: NSObjectProtocol?
@@ -429,6 +430,20 @@ enum NotchFlash: Equatable {
     let work = DispatchWorkItem { [weak self] in self?.openLevel = nil }
     openLevelExpiry = work
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.4, execute: work)
+  }
+
+  func setHighlightPresented(_ presented: Bool) {
+    guard highlightPresented != presented else { return }
+    highlightPresented = presented
+    guard enabled else { return }
+    if presented {
+      hover?.cancel()
+      if !expanded && card == nil { cover(true) }
+      panel?.orderOut(nil)
+    } else {
+      if !expanded && card == nil { cover(false) }
+      layout()
+    }
   }
 
   /// Accept the notice even when the Island is busy. Its queue decides when to show it.
@@ -945,7 +960,7 @@ enum NotchFlash: Equatable {
   private func layout() {
     refreshItems()
     updateStats()
-    guard let panel, let screen else { return }
+    guard !highlightPresented, let panel, let screen else { return }
     let metrics = NotchMetrics.of(screen)
     if metrics != self.metrics { self.metrics = metrics }
     shrink?.cancel()

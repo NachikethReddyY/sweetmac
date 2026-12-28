@@ -1,10 +1,49 @@
 import AppKit
+import ScreenCaptureKit
 import SwiftUI
 
-/// Both shelves look alike, as the Dock does: light text on shaded glass. How deep the shade
-/// goes is set once for all of it, by the brightest wallpaper under any piece.
+/// Give both shelves the same glass and ink, keeping the current choice near the threshold.
 enum DockTone {
   static func shade(brightness: Double) -> Double { min(0.5, max(0.2, (brightness - 0.35) * 0.9)) }
+
+  static func lightGlass(brightness: Double, wasLight: Bool) -> Bool {
+    brightness >= (wasLight ? 0.55 : 0.65)
+  }
+
+  /// An in-memory, low-resolution sample of the strip behind the shelves and the player.
+  /// Capture is used only if the app already has Screen Recording access.
+  @MainActor static func sample(_ area: CGRect, on screen: NSScreen) async -> Double? {
+    guard CGPreflightScreenCaptureAccess(), !area.isEmpty else { return nil }
+    guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+      let display = content.displays.first(where: { $0.displayID == screen.displayID }),
+      !Task.isCancelled else { return nil }
+    let dockLevel = Int(CGWindowLevelForKey(.dockWindow))
+    let excluded = content.windows.filter { window in
+      guard let owner = window.owningApplication else { return false }
+      // Keep normal Sweetmac windows and the Dock process's wallpaper in the sample.
+      return (owner.processID == ProcessInfo.processInfo.processIdentifier && window.windowLayer >= dockLevel - 1)
+        || (owner.bundleIdentifier == "com.apple.dock" && window.windowLayer >= dockLevel)
+    }
+    let filter = SCContentFilter(display: display, excludingWindows: excluded)
+    let setup = SCStreamConfiguration()
+    setup.sourceRect = CGRect(x: area.minX - screen.frame.minX, y: screen.frame.maxY - area.maxY,
+      width: area.width, height: area.height)
+    setup.width = 128
+    setup.height = 16
+    setup.showsCursor = false
+    guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: setup),
+      let context = CGContext(data: nil, width: 128, height: 16, bitsPerComponent: 8,
+        bytesPerRow: 128 * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let data = context.data
+      else { return nil }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: 128, height: 16))
+    let bytes = data.assumingMemoryBound(to: UInt8.self)
+    var light = 0.0
+    for offset in stride(from: 0, to: 128 * 16 * 4, by: 4) {
+      light += 0.299 * Double(bytes[offset]) + 0.587 * Double(bytes[offset + 1]) + 0.114 * Double(bytes[offset + 2])
+    }
+    return light / (128 * 16 * 255)
+  }
 }
 
 @MainActor enum Wallpaper {

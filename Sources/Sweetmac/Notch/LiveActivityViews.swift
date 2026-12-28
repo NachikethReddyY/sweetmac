@@ -122,7 +122,7 @@ private struct Droplet: ViewModifier, Animatable {
       let turned = Blob(
         rect: CGRect(x: rect.minY, y: -rect.maxX, width: rect.height, height: rect.width),
         radius: blob.radius)
-      return DropletShape(blob: turned, edge: edge).path(in: .zero)
+      return DropletShape(blob: turned, edge: edge, reachScale: 0.5).path(in: .zero)
         .applying(CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: frame.midX, ty: frame.minY))
     }
   }

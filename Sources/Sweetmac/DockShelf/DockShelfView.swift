@@ -1,10 +1,13 @@
 import QuickLookThumbnailing
 import SwiftUI
 
-/// Light text, with a little shadow to lift it off the glass.
 private struct Toned: ViewModifier {
+  @EnvironmentObject private var hover: DockHover
+
   func body(content: Content) -> some View {
-    content.shadow(color: .black.opacity(0.4), radius: 1).environment(\.colorScheme, .dark)
+    content.foregroundStyle(hover.lightGlass ? Color.black : .white)
+      .shadow(color: hover.lightGlass ? .clear : .black.opacity(0.4), radius: 1)
+      .environment(\.colorScheme, hover.lightGlass ? .light : .dark)
   }
 }
 
@@ -150,13 +153,15 @@ private struct SideClip: ViewModifier {
 
 /// macOS 26 draws the glass behind this view. Older versions get a frosted material.
 private struct DockBackground: ViewModifier {
+  @EnvironmentObject private var hover: DockHover
   let shape: RoundedRectangle
 
   func body(content: Content) -> some View {
     if #available(macOS 26, *) {
       content
     } else {
-      content.background(.regularMaterial, in: shape).overlay(shape.strokeBorder(.primary.opacity(0.1)))
+      content.background((hover.lightGlass ? Color.white : .black).opacity(0.26), in: shape)
+        .background(.regularMaterial, in: shape).overlay(shape.strokeBorder(.primary.opacity(0.1)))
     }
   }
 }

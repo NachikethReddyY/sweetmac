@@ -28,6 +28,7 @@ struct DropletShape: Shape {
   var blob: Blob
   /// The island's edge on the side the blob leaves from: left of the middle is negative.
   var edge: CGFloat
+  var reachScale: CGFloat = 1
 
   func path(in frame: CGRect) -> Path {
     var path = Path(roundedRect: blob.rect, cornerRadius: blob.radius, style: .continuous)
@@ -40,14 +41,14 @@ struct DropletShape: Shape {
 
   /// The half width of the neck at its thinnest, and nothing once it has given way.
   var waist: CGFloat {
-    let reach = blob.reach
+    let reach = blob.reach * reachScale
     guard reach > 0.5 else { return 0 }
     let pull = gap / reach
     return pull >= 1 ? 0 : blob.radius * 0.72 * pow(1 - max(pull, 0), 1.15)
   }
 
   private func neck() -> Path? {
-    let reach = blob.reach
+    let reach = blob.reach * reachScale
     let radius = blob.radius
     let away = 2 * radius + gap
     guard reach > 0.5, away > 1, gap < reach * 1.4 else { return nil }

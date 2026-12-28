@@ -291,6 +291,10 @@ final class DockShelfTests: XCTestCase {
     XCTAssertEqual(LoadLevel(.cpu, 0.9), .heavy)
     XCTAssertEqual(LoadLevel(.battery, 0.9), .normal)
     XCTAssertEqual(LoadLevel(.battery, 0.1), .heavy)
+    XCTAssertTrue(DockTone.lightGlass(brightness: 0.9, wasLight: false))
+    XCTAssertFalse(DockTone.lightGlass(brightness: 0.2, wasLight: true))
+    XCTAssertTrue(DockTone.lightGlass(brightness: 0.6, wasLight: true))
+    XCTAssertFalse(DockTone.lightGlass(brightness: 0.6, wasLight: false))
     XCTAssertEqual(DockTone.shade(brightness: 0.1), 0.2)
     XCTAssertEqual(DockTone.shade(brightness: 1), 0.5)
   }

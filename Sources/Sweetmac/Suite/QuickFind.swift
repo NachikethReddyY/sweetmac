@@ -65,6 +65,7 @@ enum FindQuery {
     }
   }
   @Published var expanded = false
+  @Published var dismissing = false
   @Published private(set) var results: [FindResult] = []
   @Published var selected: String?
   private weak var app: AppDelegate?
@@ -82,6 +83,7 @@ enum FindQuery {
   }
 
   func open() {
+    dismissing = false
     target = PasteTarget.focused()
     selection = SelectedText.read()
     AppIndex.shared.refresh { [weak self] in
@@ -357,6 +359,29 @@ enum FindQuery {
   }
 }
 
+/// The search field and results grow downward from the same top edge.
+struct HighlightPlacement {
+  let width: CGFloat
+  let expandedHeight: CGFloat
+  let camera: CGSize?
+  let top: CGFloat
+  let center: CGFloat
+
+  init(frame: CGRect, visible: CGRect, metrics: NotchMetrics) {
+    camera = metrics.physical ? CGSize(width: metrics.width, height: metrics.height) : nil
+    width = min(QuickFind.size.width, visible.width - 32)
+    expandedHeight = min(QuickFind.size.height, visible.height - 40)
+    center = frame.midX
+    top = metrics.physical ? frame.maxY : min(visible.maxY - 20,
+      visible.midY + expandedHeight / 2 + visible.height * 0.08)
+  }
+
+  func frame(expanded: Bool) -> CGRect {
+    let height = (camera.map { $0.height + 10 } ?? 0) + (expanded ? expandedHeight : QuickFind.compactHeight)
+    return CGRect(x: center - width / 2, y: top - height, width: width, height: height)
+  }
+}
+
 /// Searches every utility from anywhere. Like the menu bar panel it never activates Sweetmac, so
 /// what is chosen can go straight back into the app in front.
 @MainActor final class QuickFind {
@@ -367,25 +392,20 @@ enum FindQuery {
   private var keys: Any?
   private var resigned: NSObjectProtocol?
   private var expansion: AnyCancellable?
+  private var attached = false
+  private var dismissal: DispatchWorkItem?
 
   init(app: AppDelegate) { model = FindModel(app: app) }
 
-  func toggle() { if panel == nil { open() } else { close() } }
+  func toggle() { if panel == nil { open() } else { collapse() } }
 
   func open() {
     guard panel == nil else { return }
+    guard let screen = NSScreen.underPointer else { return }
     model.open()
-    let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
-    guard let frame = screen?.visibleFrame else { return }
-    let width = min(Self.size.width, frame.width - 32)
-    let expandedHeight = min(Self.size.height, frame.height - 40)
-    let top = min(frame.maxY - 20, frame.midY + expandedHeight / 2 + frame.height * 0.08)
-    func panelFrame(expanded: Bool) -> CGRect {
-      let height = expanded ? expandedHeight : Self.compactHeight
-      return CGRect(x: frame.midX - width / 2, y: top - height, width: width, height: height)
-    }
+    let placement = HighlightPlacement(frame: screen.frame, visible: screen.visibleFrame, metrics: .of(screen))
     let panel = Panel(
-      contentRect: panelFrame(expanded: model.expanded),
+      contentRect: placement.frame(expanded: model.expanded),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel.isOpaque = false
     panel.backgroundColor = .clear
@@ -396,7 +416,8 @@ enum FindQuery {
     panel.isReleasedWhenClosed = false
     let host = FirstClickHostingView(
       rootView: FindView(model: model, choose: { [weak self] in self?.choose($0) },
-        close: { [weak self] in self?.close() }, width: width, expandedHeight: expandedHeight,
+        close: { [weak self] in self?.close() }, width: placement.width, expandedHeight: placement.expandedHeight,
+        camera: placement.camera,
         ask: { [weak self] in
           self?.close()
           DispatchQueue.main.async { SkyHigh.shared.open() }
@@ -404,8 +425,11 @@ enum FindQuery {
     host.sizingOptions = []
     panel.contentView = host
     self.panel = panel
+    attached = placement.camera != nil
+    if attached { NotchController.shared.setHighlightPresented(true) }
     expansion = model.$expanded.removeDuplicates().dropFirst().sink { [weak panel] expanded in
-      panel?.setFrame(panelFrame(expanded: expanded), display: true)
+      panel?.setFrame(placement.frame(expanded: expanded), display: true,
+        animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
     panel.makeKeyAndOrderFront(nil)
     keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -416,9 +440,20 @@ enum FindQuery {
     ) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
   }
 
+  private func collapse() {
+    guard dismissal == nil else { return }
+    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return close() }
+    model.dismissing = true
+    let work = DispatchWorkItem { [weak self] in self?.close() }
+    dismissal = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
+  }
+
   func close() {
     guard let panel else { return }
     self.panel = nil
+    dismissal?.cancel()
+    dismissal = nil
     expansion = nil
     keys.map(NSEvent.removeMonitor)
     keys = nil
@@ -427,14 +462,19 @@ enum FindQuery {
     model.close()
     panel.orderOut(nil)
     panel.contentView = nil
+    if attached {
+      attached = false
+      NotchController.shared.setHighlightPresented(false)
+    }
   }
 
   private func handle(_ event: NSEvent) -> Bool {
     guard let panel, event.window === panel else { return false }
     // The keys belong to an input method while it is composing.
     if (panel.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
+    if model.dismissing { return true }
     switch event.keyCode {
-    case 53: close()
+    case 53: collapse()
     case 125:
       if model.expanded { model.move(1) } else { model.expanded = true }
     case 126:
@@ -469,14 +509,18 @@ struct FindView: View {
   let close: () -> Void
   var width = QuickFind.size.width
   var expandedHeight = QuickFind.size.height
+  var camera: CGSize?
   var ask: () -> Void = {}
+  @State private var emerged = false
   @FocusState private var typing: Bool
   @Environment(\.accessibilityReduceTransparency) private var opaque
   @Environment(\.accessibilityReduceMotion) private var still
   @ObservedObject private var utilities = UtilityStore.shared
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: model.expanded ? 22 : 30, style: .continuous)
+    let shape = HighlightShape(camera: camera, expanded: model.expanded)
+    let cameraHeight = camera.map { $0.height + 10 } ?? 0
+    let visible = emerged && !model.dismissing
     VStack(spacing: 0) {
       searchBar
       if model.expanded {
@@ -493,21 +537,37 @@ struct FindView: View {
         footer
       }
     }
-    .frame(width: width, height: model.expanded ? expandedHeight : QuickFind.compactHeight, alignment: .top)
+    .padding(.top, cameraHeight)
+    .frame(width: width, height: cameraHeight + (model.expanded ? expandedHeight : QuickFind.compactHeight), alignment: .top)
     .background {
       if opaque {
         shape.fill(Color(nsColor: .windowBackgroundColor))
       } else if #available(macOS 26, *) {
-        shape.fill(.clear).glassEffect(.regular, in: shape)
+        if camera != nil {
+          // Let the regular Spotlight glass draw a rounded body. The backdrop extends the
+          // same material through the camera housing without refracting the concave shoulders.
+          shape.fill(.regularMaterial)
+          Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: model.expanded ? 22 : 29))
+            .padding(.top, cameraHeight)
+        } else {
+          Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: model.expanded ? 22 : 30))
+        }
       } else {
         shape.fill(.regularMaterial)
       }
     }
     .overlay { shape.strokeBorder(.primary.opacity(0.13)).allowsHitTesting(false) }
     .clipShape(shape)
+    .scaleEffect(x: visible || still ? 1 : camera.map { $0.width / width } ?? 0.94,
+      y: visible || still ? 1 : camera == nil ? 0.89 : 0.52, anchor: .top)
+    .opacity(visible || still ? 1 : camera == nil ? 0 : 0.6)
+    .animation(still ? nil : .easeIn(duration: 0.18), value: model.dismissing)
     .animation(still ? nil : .easeOut(duration: 0.15), value: model.expanded)
     .environment(\.controlActiveState, .key)
-    .onAppear { typing = true }
+    .onAppear {
+      typing = true
+      withAnimation(still ? nil : .spring(duration: 0.32, bounce: 0.12)) { emerged = true }
+    }
   }
 
   private var searchBar: some View {
@@ -605,6 +665,45 @@ struct FindView: View {
     .padding(.horizontal, 10).frame(height: 32)
     .background(.primary.opacity(chosen ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     .contentShape(Rectangle())
+  }
+}
+
+/// On a notched display the glass begins at the camera housing and widens into the search surface.
+private struct HighlightShape: InsettableShape {
+  var camera: CGSize?
+  var expanded: Bool
+  var insetAmount: CGFloat = 0
+
+  func inset(by amount: CGFloat) -> some InsettableShape {
+    var shape = self
+    shape.insetAmount += amount
+    return shape
+  }
+
+  func path(in bounds: CGRect) -> Path {
+    let rect = bounds.insetBy(dx: insetAmount, dy: insetAmount)
+    let radius: CGFloat = expanded ? 22 : 29
+    guard let camera else { return RoundedRectangle(cornerRadius: radius).path(in: rect) }
+    let half = min(camera.width / 2, rect.width / 2 - 1)
+    let shoulder = rect.minY + camera.height + 10
+    let left = rect.midX - half, right = rect.midX + half
+    var path = Path()
+    path.move(to: CGPoint(x: left, y: rect.minY))
+    path.addLine(to: CGPoint(x: right, y: rect.minY))
+    path.addLine(to: CGPoint(x: right, y: shoulder - 13))
+    path.addQuadCurve(to: CGPoint(x: right + 14, y: shoulder), control: CGPoint(x: right, y: shoulder))
+    path.addLine(to: CGPoint(x: rect.maxX - radius, y: shoulder))
+    path.addQuadCurve(to: CGPoint(x: rect.maxX, y: shoulder + radius), control: CGPoint(x: rect.maxX, y: shoulder))
+    path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - radius))
+    path.addQuadCurve(to: CGPoint(x: rect.maxX - radius, y: rect.maxY), control: CGPoint(x: rect.maxX, y: rect.maxY))
+    path.addLine(to: CGPoint(x: rect.minX + radius, y: rect.maxY))
+    path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - radius), control: CGPoint(x: rect.minX, y: rect.maxY))
+    path.addLine(to: CGPoint(x: rect.minX, y: shoulder + radius))
+    path.addQuadCurve(to: CGPoint(x: rect.minX + radius, y: shoulder), control: CGPoint(x: rect.minX, y: shoulder))
+    path.addLine(to: CGPoint(x: left - 14, y: shoulder))
+    path.addQuadCurve(to: CGPoint(x: left, y: shoulder - 13), control: CGPoint(x: left, y: shoulder))
+    path.closeSubpath()
+    return path
   }
 }
 

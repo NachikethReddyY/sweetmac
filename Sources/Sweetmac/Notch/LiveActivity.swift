@@ -245,7 +245,7 @@ struct IslandLayout: Equatable {
   /// A droplet, once it has left. It goes to the right, clear of the menus of the app in front.
   var beadOut: CGRect {
     let width = bead == .wide ? Self.beadWidth : ball
-    return CGRect(x: edge + 24, y: (metrics.height - ball) / 2, width: width, height: ball)
+    return CGRect(x: edge + 19, y: (metrics.height - ball) / 2, width: width, height: ball)
   }
   /// Out of sight behind the island's edge.
   var beadHome: CGRect {
@@ -256,7 +256,7 @@ struct IslandLayout: Equatable {
   func pendantOut(_ kind: Pendant) -> CGRect {
     let width: CGFloat = kind == .completion ? 294 : 216
     let height: CGFloat = kind == .completion ? 48 : 36
-    return CGRect(x: -width / 2, y: body.height + 18, width: width, height: height)
+    return CGRect(x: -width / 2, y: body.height + 8, width: width, height: height)
   }
 
   var pendantHome: CGRect {
