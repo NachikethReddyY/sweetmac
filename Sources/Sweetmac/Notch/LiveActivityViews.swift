@@ -587,16 +587,7 @@ struct IslandBanner: View {
         Image(systemName: "battery.25percent").font(.system(size: 20)).foregroundStyle(.red).frame(width: 34)
         words("Low battery", "\(state.percent)% left. Plug in soon.")
       case .batteryNotice(let notice):
-        let warning: Bool = switch notice {
-        case .warm, .drained: true
-        default: false
-        }
-        Image(systemName: warning ? "battery.25percent" : "battery.75percent")
-          .font(.system(size: 20)).foregroundStyle(warning ? NotchStyle.orange : NotchStyle.green).frame(width: 34)
-        Button(action: openBattery) {
-          words(notice.title, notice.detail, lines: 2)
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain).help("Open Battery settings")
+        BatteryIslandAlert(notice: notice, openSettings: openBattery)
       case .device(let device): DeviceBanner(device: device).id(device)
       case .level, .joined: EmptyView()
       }
@@ -618,5 +609,58 @@ struct IslandBanner: View {
       Text(title).font(.system(size: 13, weight: .bold))
       Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(lines)
     }.frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+
+private struct BatteryIslandAlert: View {
+  let notice: BatteryNotice
+  let openSettings: () -> Void
+
+  private var presentation: (icon: String, tint: Color, title: String, detail: String, temperature: String?) {
+    switch notice {
+    case .warm(let celsius):
+      ("thermometer.medium", NotchStyle.orange, "Battery warm", "Give your Mac some air or ease the load.",
+        BatteryStory.degrees(celsius))
+    case .drained:
+      ("battery.25percent", NotchStyle.orange, notice.title, notice.detail, nil)
+    case .stillPluggedIn:
+      ("powerplug", NotchStyle.yellow, notice.title, notice.detail, nil)
+    case .charged, .calibration:
+      ("battery.100percent", NotchStyle.green, notice.title, notice.detail, nil)
+    }
+  }
+
+  var body: some View {
+    let style = presentation
+    Button(action: openSettings) {
+      HStack(spacing: 11) {
+        Image(systemName: style.icon)
+          .font(.system(size: 15, weight: .semibold))
+          .foregroundStyle(style.tint)
+          .frame(width: 32, height: 32)
+          .background(style.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 9))
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 3) {
+          Text(style.title).font(.system(size: 13, weight: .semibold))
+          Text(style.detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.73))
+            .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if let temperature = style.temperature {
+          Text(temperature)
+            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+            .fixedSize()
+            .foregroundStyle(style.tint)
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(style.tint.opacity(0.12), in: Capsule())
+        }
+      }
+      .frame(height: 50)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .combine)
+    .help("Open Battery settings")
   }
 }

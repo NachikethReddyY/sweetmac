@@ -385,7 +385,7 @@ struct HighlightPlacement {
 /// Searches every utility from anywhere. Like the menu bar panel it never activates Sweetmac, so
 /// what is chosen can go straight back into the app in front.
 @MainActor final class QuickFind {
-  static let size = CGSize(width: 650, height: 416)
+  static let size = CGSize(width: 560, height: 416)
   static let compactHeight: CGFloat = 64
   private let model: FindModel
   private var panel: Panel?
@@ -525,7 +525,7 @@ struct FindView: View {
     VStack(spacing: 0) {
       searchBar
       if model.expanded {
-        Divider().padding(.horizontal, 16)
+        Rectangle().fill(.white.opacity(0.10)).frame(height: 1).padding(.horizontal, 16)
         if model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
           HighlightWidgets(close: close)
         }
@@ -541,29 +541,47 @@ struct FindView: View {
     .padding(.top, cameraHeight)
     .frame(width: width, height: cameraHeight + (model.expanded ? expandedHeight : QuickFind.compactHeight), alignment: .top)
     .background {
-      if opaque {
-        shape.fill(Color(nsColor: .windowBackgroundColor))
-      } else if #available(macOS 26, *) {
-        if camera != nil {
-          // Let the regular Spotlight glass draw a rounded body. The backdrop extends the
-          // same material through the camera housing without refracting the concave shoulders.
-          shape.fill(.regularMaterial)
-          Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: model.expanded ? 22 : 29))
+      ZStack(alignment: .top) {
+        if opaque {
+          shape.fill(Color(white: 0.12))
+        } else if #available(macOS 26, *) {
+          Color.clear
+            .glassEffect(.clear.tint(.black.opacity(0.24)),
+              in: RoundedRectangle(cornerRadius: model.expanded ? 22 : 29))
             .padding(.top, cameraHeight)
         } else {
-          Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: model.expanded ? 22 : 30))
+          shape.fill(.ultraThinMaterial)
+          shape.fill(Color.black.opacity(0.36))
         }
-      } else {
-        shape.fill(.regularMaterial)
+        VStack(spacing: 0) {
+          if camera != nil {
+            Color.black.frame(height: cameraHeight - 10)
+          }
+          LinearGradient(
+            stops: [
+              .init(color: .black.opacity(camera == nil ? 0.64 : 0.92), location: 0),
+              .init(color: .black.opacity(0.32), location: model.expanded ? 0.18 : 0.42),
+              .init(color: .black.opacity(0.06), location: 1),
+            ],
+            startPoint: .top, endPoint: .bottom
+          )
+        }
       }
     }
-    .overlay { shape.strokeBorder(.primary.opacity(0.13)).allowsHitTesting(false) }
+    .overlay {
+      shape.strokeBorder(
+        LinearGradient(colors: [.white.opacity(0.06), .white.opacity(0.24)],
+          startPoint: .top, endPoint: .bottom),
+        lineWidth: 0.75
+      ).allowsHitTesting(false)
+    }
     .clipShape(shape)
     .scaleEffect(x: visible || still ? 1 : camera.map { $0.width / width } ?? 0.94,
       y: visible || still ? 1 : camera == nil ? 0.89 : 0.52, anchor: .top)
     .opacity(visible || still ? 1 : camera == nil ? 0 : 0.6)
     .animation(still ? nil : .easeIn(duration: 0.18), value: model.dismissing)
     .animation(still ? nil : .easeOut(duration: 0.15), value: model.expanded)
+    .environment(\.colorScheme, .dark)
     .environment(\.controlActiveState, .key)
     .onAppear {
       typing = true
@@ -574,10 +592,10 @@ struct FindView: View {
   private var searchBar: some View {
     HStack(spacing: 13) {
       Image(systemName: "magnifyingglass")
-        .font(.system(size: 19, weight: .medium)).foregroundStyle(.secondary)
+        .font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
         .accessibilityHidden(true)
       TextField("Highlight", text: $model.query, prompt: Text("Search apps, files, or commands"))
-        .textFieldStyle(.plain).font(.system(size: 21)).focused($typing)
+        .textFieldStyle(.plain).font(.system(size: 20)).focused($typing)
       if utilities.isEnabled(.skyhigh) {
         Button(action: ask) {
           Label("Ask Sky High", systemImage: "sparkle").labelStyle(.iconOnly)
@@ -591,7 +609,7 @@ struct FindView: View {
         Image(systemName: model.expanded ? "chevron.up" : "chevron.down")
           .font(.system(size: 12, weight: .semibold))
           .frame(width: 29, height: 29)
-          .background(.primary.opacity(0.08), in: Circle())
+          .background(.white.opacity(0.09), in: Circle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel(model.expanded ? "Collapse Highlight" : "Show widgets and suggestions")

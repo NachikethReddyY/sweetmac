@@ -104,6 +104,7 @@ struct NotchView: View {
     let size = layout.body
     let open = controller.expanded
     let banner = layout.face == .banner ? controller.flash : nil
+    let batteryAlert: Bool = if case .batteryNotice = banner { true } else { false }
     let shape = NotchShape(
       radius: open ? 38 : banner != nil ? 28 : 16, flare: open ? 20 : banner != nil ? 15 : IslandLayout.flare)
     let scale = controller.arrangement.scale
@@ -128,7 +129,8 @@ struct NotchView: View {
       .background {
         NotchGlass(
           shape: shape, open: open || banner != nil, top: controller.metrics.height,
-          glassy: banner == nil && controller.arrangement.glass)
+          glassy: (banner == nil || batteryAlert) && controller.arrangement.glass,
+          blackGlass: batteryAlert)
       }
       .contentShape(shape)
       .onTapGesture {
@@ -220,6 +222,7 @@ private struct NotchGlass: View {
   /// How far down the camera housing reaches.
   let top: CGFloat
   let glassy: Bool
+  var blackGlass = false
   @Environment(\.accessibilityReduceTransparency) private var opaque
 
   var body: some View {
@@ -232,8 +235,8 @@ private struct NotchGlass: View {
           LinearGradient(
             stops: [
               .init(color: .black, location: 0), .init(color: .black, location: edge),
-              .init(color: .black.opacity(0.78), location: min(edge + 0.3, 1)),
-              .init(color: .black.opacity(0.66), location: 1),
+              .init(color: .black.opacity(blackGlass ? 0.34 : 0.78), location: min(edge + 0.3, 1)),
+              .init(color: .black.opacity(blackGlass ? 0.08 : 0.66), location: 1),
             ], startPoint: .top, endPoint: .bottom)
         )
         shape.fill(.black).opacity(lit ? 0 : 1)
@@ -246,7 +249,12 @@ private struct NotchGlass: View {
 
   @ViewBuilder private var glass: some View {
     if #available(macOS 26, *) {
-      Color.clear.glassEffect(lit ? .regular.tint(.black.opacity(0.35)) : .identity, in: shape)
+      Color.clear.glassEffect(
+        lit ? (blackGlass ? .clear.tint(.black.opacity(0.32)) : .regular.tint(.black.opacity(0.35))) : .identity,
+        in: shape)
+        .overlay {
+          if lit && blackGlass { shape.stroke(.white.opacity(0.14), lineWidth: 1) }
+        }
     } else {
       shape.fill(.ultraThinMaterial).opacity(lit ? 1 : 0)
     }
