@@ -569,7 +569,6 @@ private struct BeadFace: View {
 struct IslandBanner: View {
   let flash: NotchFlash
   var openBattery: () -> Void = {}
-  var dismissBattery: () -> Void = {}
 
   var body: some View {
     HStack(spacing: 12) {
@@ -598,7 +597,6 @@ struct IslandBanner: View {
           words(notice.title, notice.detail, lines: 2)
             .contentShape(Rectangle())
         }.buttonStyle(.plain).help("Open Battery settings")
-        NotchRound(title: "Dismiss battery alert", symbol: "xmark", side: 24, action: dismissBattery)
       case .device(let device): DeviceBanner(device: device).id(device)
       case .level, .joined: EmptyView()
       }

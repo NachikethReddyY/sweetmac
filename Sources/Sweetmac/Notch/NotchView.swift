@@ -118,7 +118,7 @@ struct NotchView: View {
             .frame(width: size.width, height: size.height, alignment: .top)
             .transition(reveal)
         } else if let banner {
-          IslandBanner(flash: banner, openBattery: controller.openPage, dismissBattery: controller.dismissBatteryNotice)
+          IslandBanner(flash: banner, openBattery: controller.openPage)
             .frame(width: size.width).padding(.top, controller.metrics.height)
             .id(banner.source).transition(reveal)
         }
