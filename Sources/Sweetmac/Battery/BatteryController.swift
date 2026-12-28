@@ -281,60 +281,57 @@ import SwiftUI
     }
   }
 
-  /// An outlined template, with numerals that remain readable across the fill.
+  /// A single battery silhouette. The desktop shows through the unfilled track and the digits.
   static func icon(_ reading: BatteryReading, showsPercent: Bool = true, fill: CGFloat? = nil) -> NSImage {
-    let width: CGFloat = showsPercent ? (reading.charging || reading.pluggedIn ? 32 : 26) : 21
+    let body = NSRect(x: 1, y: 2, width: 24, height: 12)
     let mark = reading.charging ? "bolt.fill" : reading.pluggedIn ? "powerplug.fill" : nil
-    let image = NSImage(size: NSSize(width: width + 6, height: 16), flipped: false) { _ in
-      let ink: NSColor = reading.charging ? .systemGreen
-        : reading.percent <= 10 && !reading.pluggedIn ? .systemRed
-        : reading.percent <= 20 && !reading.pluggedIn ? .systemOrange : .black
-      ink.setStroke()
+    let ink: NSColor = reading.charging ? .systemGreen
+      : reading.percent <= 10 && !reading.pluggedIn ? .systemRed
+      : reading.percent <= 20 && !reading.pluggedIn ? .systemOrange : .black
+    let charge = min(1, max(0, fill ?? CGFloat(reading.percent) / 100))
+    let image = NSImage(size: NSSize(width: 29, height: 16), flipped: false) { _ in
+      guard let context = NSGraphicsContext.current?.cgContext else { return false }
+      // Keep the cutouts local to the icon when AppKit draws directly over the menu bar.
+      context.beginTransparencyLayer(auxiliaryInfo: nil)
+      defer { context.endTransparencyLayer() }
+
+      let shape = NSBezierPath(roundedRect: body, xRadius: 3.6, yRadius: 3.6)
+      ink.withAlphaComponent(0.48).setFill()
+      shape.fill()
+      NSBezierPath(
+        roundedRect: NSRect(x: body.maxX + 1, y: 6, width: 1.6, height: 4),
+        xRadius: 0.8, yRadius: 0.8
+      ).fill()
+
+      context.saveGState()
+      shape.addClip()
       ink.setFill()
-      let body = NSBezierPath(roundedRect: NSRect(x: 1, y: 1.5, width: width, height: 13), xRadius: 3.4, yRadius: 3.4)
-      body.lineWidth = 1.1
-      body.stroke()
-      NSBezierPath(roundedRect: NSRect(x: width + 2.4, y: 6, width: 1.7, height: 4), xRadius: 0.8, yRadius: 0.8).fill()
-      let inside = NSRect(x: 2.8, y: 3.3, width: width - 3.6, height: 9.4)
-      let filled = NSRect(
-        x: inside.minX, y: inside.minY,
-        width: inside.width * (fill ?? CGFloat(reading.percent) / 100), height: inside.height)
-      let charge = NSBezierPath(roundedRect: inside, xRadius: 1.9, yRadius: 1.9)
-      NSGraphicsContext.saveGraphicsState()
-      charge.addClip()
-      filled.fill()
-      NSGraphicsContext.restoreGraphicsState()
-      if showsPercent, let context = NSGraphicsContext.current?.cgContext {
+      CGRect(x: body.minX, y: body.minY, width: body.width * charge, height: body.height).fill()
+      context.restoreGState()
+
+      context.saveGState()
+      context.setBlendMode(.destinationOut)
+      if showsPercent {
         let line = CTLineCreateWithAttributedString(NSAttributedString(
           string: "\(reading.percent)",
-          attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold), .foregroundColor: ink]))
-        let textWidth = CTLineGetTypographicBounds(line, nil, nil, nil)
-        let center = body.bounds.midX - (mark == nil ? 0 : 4)
-        func drawDigits() {
-          context.textPosition = CGPoint(x: center - textWidth / 2, y: 4.8)
-          CTLineDraw(line, context)
-        }
-        context.saveGState()
-        context.clip(to: CGRect(x: filled.maxX, y: 0, width: inside.maxX - filled.maxX, height: 16))
-        drawDigits()
-        context.restoreGState()
-        context.saveGState()
-        charge.addClip()
-        context.clip(to: filled)
-        context.setBlendMode(.destinationOut)
-        drawDigits()
-        context.restoreGState()
+          attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .semibold),
+            .foregroundColor: NSColor.black]))
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+        let center = body.midX - (mark == nil ? 0 : 3)
+        context.textPosition = CGPoint(x: center - width / 2, y: body.midY - (ascent - descent) / 2)
+        CTLineDraw(line, context)
       }
+      context.restoreGState()
+
       if let mark, let glyph = NSImage(systemSymbolName: mark, accessibilityDescription: nil)?
-        .withSymbolConfiguration(.init(pointSize: showsPercent ? 7 : 9, weight: .black))
+        .withSymbolConfiguration(.init(pointSize: showsPercent ? 6 : 9, weight: .bold))
       {
-        // Cut out of the fill with a little room around it, so it reads at any level.
-        let center = showsPercent ? width - 3.5 : body.bounds.midX
-        let spot = NSRect(x: center - glyph.size.width / 2, y: 8 - glyph.size.height / 2, width: glyph.size.width, height: glyph.size.height)
-        for (x, y) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-          glyph.draw(in: spot.offsetBy(dx: CGFloat(x), dy: CGFloat(y)), from: .zero, operation: .destinationOut, fraction: 1)
-        }
-        glyph.draw(in: spot)
+        let center = showsPercent ? body.maxX - 4.5 : body.midX
+        let spot = NSRect(x: center - glyph.size.width / 2, y: body.midY - glyph.size.height / 2,
+          width: glyph.size.width, height: glyph.size.height)
+        glyph.draw(in: spot, from: .zero, operation: .destinationOut, fraction: 1)
       }
       return true
     }
