@@ -60,7 +60,7 @@ enum FindQuery {
   @Published var query = "" {
     didSet {
       guard query != oldValue else { return }
-      if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { expanded = true }
+      show([])
       search()
     }
   }
@@ -90,7 +90,7 @@ enum FindQuery {
       if self?.query.isEmpty == false { self?.search() }
     }
     query = ""
-    expanded = UserDefaults.standard.bool(forKey: "highlightOpenExpanded")
+    expanded = false
     if store.isEnabled(.dockshelf) || store.isEnabled(.notch) { DockMedia.shared.refresh() }
     if store.isEnabled(.screenshot) {
       CaptureArchive.shared.reload()
@@ -481,9 +481,10 @@ struct HighlightPlacement {
       if model.expanded { model.move(-1) } else { return false }
     case 36, 76:
       guard !event.isARepeat else { return true }
-      if !model.expanded { model.expanded = true }
-      else if let result = model.current { choose(result) }
-    case 40 where event.modifierFlags.contains(.command): sendMenu()
+      if let result = model.current, model.expanded || !model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        choose(result)
+      }
+    case 40 where model.expanded && event.modifierFlags.contains(.command): sendMenu()
     default: return false
     }
     return true
@@ -584,8 +585,8 @@ struct FindView: View {
         }.buttonStyle(.plain).help("Ask Sky High about the front window")
       }
       Button {
-        if model.expanded { model.query = "" }
         model.expanded.toggle()
+        typing = true
       } label: {
         Image(systemName: model.expanded ? "chevron.up" : "chevron.down")
           .font(.system(size: 12, weight: .semibold))
@@ -711,20 +712,12 @@ private struct HighlightShape: InsettableShape {
 struct FindSettings: View {
   @ObservedObject private var shortcut = GlobalShortcut.find
   @AppStorage(FileSearch.key) private var files = true
-  @AppStorage("highlightOpenExpanded") private var expanded = false
-  @AppStorage("highlightWidgetMedia") private var media = true
-  @AppStorage("highlightWidgetCalendar") private var calendar = true
-  @AppStorage("highlightWidgetFocus") private var focus = true
   @AppStorage(WebSearch.key) private var web = WebSearch.google
 
   var body: some View {
     Section {
       LabeledContent("Search everything") { KeyRecorder(label: shortcut.key.label, register: shortcut.register) }
       if let problem = shortcut.problem { Text(problem).foregroundStyle(.red) }
-      Toggle("Open with widgets and suggestions", isOn: $expanded)
-      Toggle("Now Playing widget", isOn: $media)
-      Toggle("Calendar widget", isOn: $calendar)
-      Toggle("Focus & Reminders widget", isOn: $focus)
       Toggle(isOn: $files) {
         Text("Find files on this Mac")
         Text("By name, in your home folder, using Spotlight’s index. Some folders need Full Disk Access.")
@@ -733,7 +726,8 @@ struct FindSettings: View {
     } header: {
       Text("Highlight")
     } footer: {
-      Text("Opens apps and finds copies, notes, captures, dictations, shelved files and actions. It also does sums, starts timers (“tea 5 min”) and sends what it finds to another utility with ⌘K. Select text in an app first to act on it.")
+      Text("Highlight opens as a search bar. Press ↓ to show results and widgets, or Return to open the first match.")
     }
+    HighlightWidgetSettings()
   }
 }

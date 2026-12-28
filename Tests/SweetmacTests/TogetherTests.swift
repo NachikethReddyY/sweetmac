@@ -115,12 +115,16 @@ final class TogetherTests: XCTestCase {
     XCTAssertNil(HighlightRaycastCommand.url("raycast://script-commands/calendar/my-schedule"))
   }
 
-  @MainActor func testHighlightExpandsAsSoonAsAQueryIsTyped() {
+  @MainActor func testHighlightStaysCompactWhileTyping() {
     let model = FindModel(app: nil)
     XCTAssertFalse(model.expanded)
     model.query = "Finder"
-    XCTAssertTrue(model.expanded)
+    XCTAssertFalse(model.expanded)
     model.close()
+  }
+
+  func testWidgetOrderRestoresMissingWidgetsAndIgnoresDuplicates() {
+    XCTAssertEqual(HighlightWidget.ordered("focus,unknown,focus,media"), [.focus, .media, .calendar])
   }
 
   @MainActor func testHighlightKeepsTheSearchAtTheSameTopEdgeWhenItExpands() {
