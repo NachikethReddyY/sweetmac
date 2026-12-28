@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 
 struct ClipboardPage: View {
@@ -101,12 +102,13 @@ private struct HistoryRow: View {
   let copied: Bool
   let copy: () -> Void
   let remove: () -> Void
+  @State private var reveal = false
 
   var body: some View {
     let privacy = PreviewPrivacy.classify(clip)
     HStack(spacing: 12) {
       Group {
-        if privacy == .visible, clip.label == "Image",
+        if (privacy == .visible || reveal), clip.label == "Image",
           case .image(let data) = clip.availablePayload,
           let image = Clip.thumbnail(data, pixels: 144)
         {
@@ -123,7 +125,7 @@ private struct HistoryRow: View {
         RoundedRectangle(cornerRadius: 8))
       VStack(alignment: .leading, spacing: 5) {
         Text(
-          privacy == .checking ? "Analyzing image…" : privacy == .hidden ? "Private preview" : title
+          privacy == .checking ? "Analyzing image…" : privacy == .hidden ? privateSummary : title
         )
         .lineLimit(1).fontWeight(.medium)
         HStack(spacing: 5) {
@@ -142,6 +144,14 @@ private struct HistoryRow: View {
       .labelStyle(.iconOnly).buttonStyle(.borderless).help(copied ? "Copied" : "Copy")
       Menu {
         Button("Copy", action: copy)
+        if clip.label == "Image", case .image(let data) = clip.availablePayload {
+          if privacy == .hidden {
+            Button(reveal ? "Hide Preview" : "Reveal Preview") { reveal.toggle() }
+          }
+          Button("Optimize and Show in Finder…") {
+            ScreenshotController.shared.optimizeClipboardImage(data)
+          }
+        }
         SendToMenu(kind: SendKind(clip)) { clip.availablePayload }
         Button("Delete…", role: .destructive, action: remove)
       } label: {
@@ -149,6 +159,21 @@ private struct HistoryRow: View {
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(
         "More actions")
     }.padding(.vertical, 7).contentShape(Rectangle()).onTapGesture(count: 2, perform: copy)
+      .onDisappear { reveal = false }
+      .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+        reveal = false
+      }
+  }
+
+  private var privateSummary: String {
+    guard clip.label == "Image", case .image(let data) = clip.availablePayload,
+      let source = CGImageSourceCreateWithData(data as CFData, nil),
+      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let width = properties[kCGImagePropertyPixelWidth] as? Int,
+      let height = properties[kCGImagePropertyPixelHeight] as? Int
+    else { return "Private preview" }
+    let containsText = clip.index?.text.isEmpty == false
+    return "Private image · \(width) × \(height)" + (containsText ? " · contains text" : "")
   }
 
   private var title: String {

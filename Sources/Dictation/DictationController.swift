@@ -435,12 +435,12 @@ public final class DictationController {
     /// The take's own style when its key asks for one that still exists,
     /// otherwise the one the app rules pick.
     private func style(
-        bundleID: String?, windowTitle: String?, settings: DictationSettings, override: String? = nil
+        bundleID: String?, windowTitle: String?, websiteHost: String? = nil, settings: DictationSettings, override: String? = nil
     ) -> DictationStyle {
         if let id = override ?? styleOverrideID, let style = settings.styles.first(where: { $0.id == id }) {
             return style
         }
-        return StyleResolver.style(bundleID: bundleID, windowTitle: windowTitle, settings: settings)
+        return StyleResolver.style(bundleID: bundleID, windowTitle: windowTitle, websiteHost: websiteHost, settings: settings)
     }
 
     private func openHistoryIfNeeded() {
@@ -871,7 +871,7 @@ public final class DictationController {
         elapsed = 0
         isConnectingMicrophone = activeMicrophone?.kind == .bluetooth
         levels = [Float](repeating: 0, count: Self.levelCount)
-        let style = style(bundleID: focus?.bundleID, windowTitle: focus?.windowTitle, settings: current)
+        let style = style(bundleID: focus?.bundleID, windowTitle: focus?.windowTitle, websiteHost: focus?.websiteHost, settings: current)
         styleName = isEditing ? "Edit selection" : style.name
         if handsFree, !fromKey { machine.enterHandsFree() }
         phase = .recording
@@ -1199,7 +1199,7 @@ public final class DictationController {
                 switch purpose {
                 case .dictate:
                     let style = self.style(
-                        bundleID: target?.bundleID, windowTitle: target?.windowTitle, settings: current, override: styleID
+                        bundleID: target?.bundleID, windowTitle: target?.windowTitle, websiteHost: target?.websiteHost, settings: current, override: styleID
                     )
                     let refiner = self.services.makeRefiner(current)
                     if refiner != nil, style.useModel { self.phase = .polishing }

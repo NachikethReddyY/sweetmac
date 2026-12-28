@@ -49,7 +49,7 @@ struct CalendarAgenda: Equatable {
     }
   }
 
-  private static func events(_ events: [CalendarEvent], on day: DateInterval, clock: CalendarClock) -> [CalendarEvent] {
+  static func events(_ events: [CalendarEvent], on day: DateInterval, clock: CalendarClock) -> [CalendarEvent] {
     sorted(events.filter { clock.isOn($0, day: day) })
   }
 

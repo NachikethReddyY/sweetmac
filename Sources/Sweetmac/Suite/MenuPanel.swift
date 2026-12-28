@@ -216,7 +216,7 @@ struct MenuTools: View {
             editing = true
           }
         }
-        icon("magnifyingglass", "Quick Find  \(GlobalShortcut.find.key.label)") { run { app.find.open() } }
+        icon("magnifyingglass", "Highlight  \(GlobalShortcut.find.key.label)") { run { app.find.open() } }
         icon("macwindow", "Open Sweetmac") { run { app.openSuite() } }
         icon("gearshape", "Settings") { run { app.settings() } }
         icon("power", "Quit Sweetmac") { app.quit() }

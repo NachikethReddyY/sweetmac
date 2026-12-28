@@ -222,7 +222,11 @@ private struct ReminderSettings: View {
         Toggle(
           "Sync with Apple Reminders",
           isOn: Binding(get: { controller.sync }, set: { controller.setSync($0) }))
-        if let problem = controller.syncProblem { Text(problem).foregroundStyle(.red) }
+        if let problem = controller.syncProblem {
+          Text(problem).foregroundStyle(.red)
+          Link("Open Reminders Privacy Settings", destination: URL(
+            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders")!)
+        }
       } header: {
         Text("iPhone and Apple Watch")
       } footer: {

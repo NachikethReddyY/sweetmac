@@ -100,14 +100,14 @@ import XCTest
     XCTAssertEqual(layout.nookSize.width, 420)
   }
 
-  func testOptionalBlocksStartOffAndOnlyFitWhileThereIsRoom() {
+  func testOptionalBlocksCanScrollPastTheMaximumNookWidth() {
     var layout = NotchLayout()
     XCTAssertFalse(layout.shows(.mirror))
     layout.show(.mirror, true)
     XCTAssertTrue(layout.shows(.mirror))
     NookWidget.allCases.forEach { layout.show($0, true) }
-    XCTAssertLessThanOrEqual(layout.nookSize.width, NotchLayout.widest)
-    XCTAssertLessThan(layout.shownWidgets.count, NookWidget.allCases.count)
+    XCTAssertEqual(layout.nookSize.width, NotchLayout.widest)
+    XCTAssertEqual(layout.shownWidgets, NookWidget.allCases)
     layout.widths["Player"] = 9999
     XCTAssertEqual(layout.width(.player), NotchLayout.range(.player).upperBound)
   }

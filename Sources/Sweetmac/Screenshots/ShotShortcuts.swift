@@ -2,7 +2,7 @@ import Carbon.HIToolbox
 import SwiftUI
 
 enum ShotCommand: String, CaseIterable, Identifiable {
-  case area, window, display, scroll, text, record, history
+  case area, window, display, scroll, text, record, history, launcher
   var id: Self { self }
   var mode: ShotMode? {
     switch self {
@@ -11,10 +11,17 @@ enum ShotCommand: String, CaseIterable, Identifiable {
     case .display: .display
     case .scroll: .scroll
     case .text: .text
-    case .record, .history: nil
+    case .record, .history, .launcher: nil
     }
   }
-  var title: String { mode?.rawValue ?? (self == .record ? "Start or stop recording" : "Capture History") }
+  var title: String {
+    switch self {
+    case .launcher: "Capture and Recording Tools"
+    case .record: "Start or Stop Recording"
+    case .history: "Capture History"
+    default: mode?.rawValue ?? "Capture"
+    }
+  }
   /// Identifies the global shortcut in the app's hot key handler.
   var hotKeyID: UInt32 { 10 + UInt32(Self.allCases.firstIndex(of: self)!) }
   init?(hotKeyID: UInt32) {
@@ -35,9 +42,11 @@ enum ShotCommand: String, CaseIterable, Identifiable {
       case .text: (kVK_ANSI_7, "7")
       case .record: (kVK_ANSI_8, "8")
       case .history: (kVK_ANSI_9, "9")
+      case .launcher: (kVK_ANSI_8, "8")
       }
-    return NoteShortcut(
-      key: UInt32(key), flags: UInt32(controlKey | optionKey), label: "⌃⌥" + digit)
+    let modifiers = controlKey | optionKey | (self == .launcher ? shiftKey : 0)
+    return NoteShortcut(key: UInt32(key), flags: UInt32(modifiers),
+      label: (self == .launcher ? "⌃⌥⇧" : "⌃⌥") + digit)
   }
 }
 

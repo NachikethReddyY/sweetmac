@@ -283,11 +283,14 @@ import SwiftUI
 
   /// An outlined template, with numerals that remain readable across the fill.
   static func icon(_ reading: BatteryReading, showsPercent: Bool = true, fill: CGFloat? = nil) -> NSImage {
-    let width: CGFloat = showsPercent ? 41 : 21
+    let width: CGFloat = showsPercent ? (reading.charging || reading.pluggedIn ? 32 : 26) : 21
     let mark = reading.charging ? "bolt.fill" : reading.pluggedIn ? "powerplug.fill" : nil
     let image = NSImage(size: NSSize(width: width + 6, height: 16), flipped: false) { _ in
-      NSColor.black.setStroke()
-      NSColor.black.setFill()
+      let ink: NSColor = reading.charging ? .systemGreen
+        : reading.percent <= 10 && !reading.pluggedIn ? .systemRed
+        : reading.percent <= 20 && !reading.pluggedIn ? .systemOrange : .black
+      ink.setStroke()
+      ink.setFill()
       let body = NSBezierPath(roundedRect: NSRect(x: 1, y: 1.5, width: width, height: 13), xRadius: 3.4, yRadius: 3.4)
       body.lineWidth = 1.1
       body.stroke()
@@ -303,8 +306,8 @@ import SwiftUI
       NSGraphicsContext.restoreGraphicsState()
       if showsPercent, let context = NSGraphicsContext.current?.cgContext {
         let line = CTLineCreateWithAttributedString(NSAttributedString(
-          string: "\(reading.percent)%",
-          attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor.black]))
+          string: "\(reading.percent)",
+          attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold), .foregroundColor: ink]))
         let textWidth = CTLineGetTypographicBounds(line, nil, nil, nil)
         let center = body.bounds.midX - (mark == nil ? 0 : 4)
         func drawDigits() {
@@ -335,7 +338,7 @@ import SwiftUI
       }
       return true
     }
-    image.isTemplate = true
+    image.isTemplate = !reading.charging && (reading.pluggedIn || reading.percent > 20)
     return image
   }
 

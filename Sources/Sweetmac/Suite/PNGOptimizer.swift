@@ -10,7 +10,7 @@ enum PNGOptimizer {
   static let tolerance = 3.0
 
   /// Returns nil when a palette would visibly change the image, as with photos.
-  static func palette(_ image: CGImage, dpi: Double?) throws -> Data? {
+  static func palette(_ image: CGImage, dpi: Double?, lossless: Bool = false) throws -> Data? {
     let width = image.width, height = image.height
     let own = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
     guard let space = own ?? CGColorSpace(name: CGColorSpace.sRGB),
@@ -32,6 +32,7 @@ enum PNGOptimizer {
 
     var (colors, indexes) = try exact(pixels, width: width, height: height, stride: stride)
     if colors.isEmpty {
+      guard !lossless else { return nil }
       colors = try medianCut(pixels, width: width, height: height, stride: stride)
       guard let mapped = try map(pixels, width: width, height: height, stride: stride, to: colors)
       else { return nil }

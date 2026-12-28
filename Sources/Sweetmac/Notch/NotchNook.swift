@@ -6,23 +6,45 @@ struct NookPage: View {
   @ObservedObject var shelf: NotchShelf
 
   var body: some View {
-    HStack(alignment: .center, spacing: 14) {
-      ForEach(controller.arrangement.shownWidgets, id: \.self) { widget in
-        if widget != controller.arrangement.shownWidgets.first { NotchDivider() }
-        switch widget {
-        case .player: NookPlayer().frame(width: controller.arrangement.width(widget), alignment: .leading)
-        case .stats:
-          NookStats(stats: controller.stats)
-            .frame(width: controller.arrangement.width(widget))
-        case .timer: NookTimer(controller: controller).frame(width: controller.arrangement.width(widget))
-        case .calendar: NookCalendar().frame(width: controller.arrangement.width(widget))
-        case .mirror: NookMirror().frame(width: controller.arrangement.width(widget))
-        case .shortcuts: NookShortcuts(picked: controller.arrangement.shortcuts).frame(width: controller.arrangement.width(widget))
-        case .notes: NookScratch(controller: controller, shelf: shelf).frame(width: controller.arrangement.width(widget))
-        case .todos:
-          NookTodos(controller: controller, shelf: shelf).frame(maxWidth: .infinity, alignment: .leading)
+    VStack(alignment: .trailing, spacing: 4) {
+      Button {
+        controller.nookExpanded.toggle()
+      } label: {
+        Image(systemName: controller.nookExpanded ? "chevron.up" : "chevron.down")
+          .frame(width: 24, height: 16)
+      }.buttonStyle(.islandPill)
+        .accessibilityLabel(controller.nookExpanded ? "Collapse Nook" : "Expand Nook")
+      if controller.nookExpanded {
+        ScrollView {
+          LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 14)], spacing: 14) {
+            ForEach(controller.arrangement.shownWidgets, id: \.self) { widget in
+              block(widget).frame(height: 124)
+            }
+          }
         }
+      } else {
+        ScrollView(.horizontal) {
+          HStack(alignment: .center, spacing: 14) {
+            ForEach(controller.arrangement.shownWidgets, id: \.self) { widget in
+              if widget != controller.arrangement.shownWidgets.first { NotchDivider() }
+              block(widget).frame(width: controller.arrangement.width(widget))
+            }
+          }
+        }.scrollIndicators(.hidden)
       }
+    }
+  }
+
+  @ViewBuilder private func block(_ widget: NookWidget) -> some View {
+    switch widget {
+    case .player: NookPlayer()
+    case .stats: NookStats(stats: controller.stats)
+    case .timer: NookTimer(controller: controller)
+    case .calendar: NookCalendar()
+    case .mirror: NookMirror()
+    case .shortcuts: NookShortcuts(picked: controller.arrangement.shortcuts)
+    case .notes: NookScratch(controller: controller, shelf: shelf)
+    case .todos: NookTodos(controller: controller, shelf: shelf).frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 }

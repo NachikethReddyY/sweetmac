@@ -50,6 +50,16 @@ struct CalendarPage: View {
       } footer: {
         Text("macOS asks for access when you turn on the first one. Events are read on this Mac and stay on it. Sweetmac adds an event only when you click Add Event.")
       }
+      Section("Personal Week") {
+        Toggle("Show personal week in the island", isOn: Binding(
+          get: { calendar.personalWeekStart != nil },
+          set: { calendar.personalWeekStart = $0 ? calendar.now : nil }))
+        if calendar.personalWeekStart != nil {
+          DatePicker("First day of week 1", selection: Binding(
+            get: { calendar.personalWeekStart ?? calendar.now },
+            set: { calendar.personalWeekStart = $0 }), displayedComponents: [.date])
+        }
+      }
       Section("Events") {
         Picker("Count down in the menu bar", selection: $calendar.lead) {
           ForEach(CalendarController.leads, id: \.self) { Text($0 == 0 ? "Off" : "\($0) minutes before").tag($0) }

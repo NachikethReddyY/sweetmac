@@ -53,7 +53,7 @@ enum NotchFlash: Equatable {
   /// Stands in for what is really under way, for drawing and tests.
   var sample: (() -> [LiveItem])? { didSet { layout() } }
   var flash: NotchFlash? { stack.current?.flash }
-  /// How the Mac is doing, read while the Stats page is visible.
+  /// How the Mac is doing, sampled while the island is enabled.
   @Published private(set) var stats = NotchStats()
   /// More height for the list under the music player.
   @Published var musicRoom: CGFloat = 0 { didSet { if musicRoom != oldValue { layout() } } }
@@ -78,7 +78,9 @@ enum NotchFlash: Equatable {
     }
   }
   @Published var run = PrompterRun()
+  @Published var nookExpanded = false { didSet { scheduleLayout() } }
   private var sampler: SystemSampler?
+  private var statsTimer: Timer?
   private var beat: Timer?
   private var inside = false
   @Published private(set) var metrics = NotchMetrics()
@@ -200,7 +202,10 @@ enum NotchFlash: Equatable {
       hover?.cancel()
       beat?.invalidate()
       beat = nil
+      statsTimer?.invalidate()
+      statsTimer = nil
       sampler = nil
+      stats = NotchStats()
       expanded = false
       typing = false
       pinned = false
@@ -215,9 +220,16 @@ enum NotchFlash: Equatable {
       return
     }
     media.start()
+    let statsTimer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.updateStats(periodic: true) }
+    }
+    statsTimer.tolerance = 0.2
+    RunLoop.main.add(statsTimer, forMode: .common)
+    self.statsTimer = statsTimer
     hud = LevelHUD()
     levels.show = { [weak self] level, screen in self?.show(level, on: screen) }
     levels.changed = { [weak self] in self?.objectWillChange.send() }
+    levels.handledKey = { ShotRecorder.shared.noteHandledMediaKey($0) }
     volume.start()
     updateKeys()
     power.changed = { [weak self] state in
@@ -508,20 +520,14 @@ enum NotchFlash: Equatable {
   }
 
   private func tick() {
-    updateStats(periodic: true)
     refreshPanels()
   }
 
   private func updateStats(periodic: Bool = false) {
-    let reading = page == .stats || (page == .nook && arrangement.shows(.stats))
-    guard enabled && expanded && reading && panel != nil && screen != nil else {
-      sampler = nil
-      return
-    }
+    guard enabled && !ScreenLock.shared.locked else { return }
     guard periodic || sampler == nil else { return }
-    // Start a new history so the graphs omit time spent away from this page.
     var next = sampler ?? SystemSampler()
-    var history = sampler == nil ? NotchStats() : stats
+    var history = stats
     history.take(next.sample())
     sampler = next
     stats = history
@@ -566,7 +572,7 @@ enum NotchFlash: Equatable {
     guard expanded else { return turn(event) }
     if let slide { return slide(event) }
     // Elsewhere, sideways scrolling belongs to the page.
-    guard page == .nook || page == .music else { return }
+    guard page == .music else { return }
     if event.phase == .began {
       swipe = 0
       swiped = false
@@ -623,6 +629,10 @@ enum NotchFlash: Equatable {
     joined.forEach { present(.joined($0)) }
   }
 
+  func playerPlacementChanged() {
+    if enabled { scheduleLayout() }
+  }
+
   private func liveItems() -> [LiveItem] {
     var found = LiveItem.agents(agents.sessions)
     let focus = FocusController.shared
@@ -644,7 +654,7 @@ enum NotchFlash: Equatable {
         time: awake.minutesLeft.map { $0 < 60 ? "\($0)m" : "\($0 / 60)h\($0 % 60)" } ?? "On",
         left: awake.minutesLeft == nil ? 1 : awake.share)))
     }
-    guard arrangement.announces(.music) else { return found }
+    guard arrangement.announces(.music), !DockPlayerController.shared.present else { return found }
     let track = media.track.map { LiveTrack(title: $0.title, artist: $0.artist, playing: $0.playing) }
     if let track, track.playing {
       found.append(.music(track))
@@ -786,6 +796,7 @@ enum NotchFlash: Equatable {
   var size: CGSize {
     if expanded {
       var body = page == .nook ? arrangement.nookSize : page.body
+      if page == .nook { body.height = nookExpanded ? 306 : 146 }
       if page == .music { body.height += musicRoom }
       let scale = arrangement.scale
       let room = (screen?.frame.width ?? 1440) - 24 - sides

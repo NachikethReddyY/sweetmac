@@ -46,6 +46,50 @@ struct WindowSettings: View {
         }
       }
       Section {
+        ForEach(WindowCommand.builtIn, id: \.self) { command in
+          LabeledContent(command.title) { WindowKeyField(shortcuts: shortcuts, command: command) }
+        }
+        Button("Restore Standard Shortcuts", action: shortcuts.reset)
+      } header: {
+        Text("Shortcuts")
+      } footer: {
+        Text("Press a half again for two thirds, then one third. Delete removes a shortcut. While tiling is on, the arrows and −/= belong to it.")
+      }
+      Section("Your Sizes") {
+        ForEach($shortcuts.custom) { $size in
+          VStack(alignment: .leading) {
+            HStack {
+              TextField("Name", text: $size.name).labelsHidden()
+              WindowKeyField(shortcuts: shortcuts, command: .custom(size.id))
+              Button("Remove", systemImage: "minus.circle") { shortcuts.custom.removeAll { $0.id == size.id } }
+                .labelStyle(.iconOnly).buttonStyle(.borderless)
+            }
+            Slider(value: $size.width, in: 0.2...1, step: 0.05) { Text("Width \(Int(size.width * 100))%") }
+            Slider(value: $size.height, in: 0.2...1, step: 0.05) { Text("Height \(Int(size.height * 100))%") }
+            HStack(spacing: 16) {
+              GeometryReader { geometry in
+                let frame = size.frame(in: CGRect(origin: .zero, size: geometry.size), gap: 2)
+                RoundedRectangle(cornerRadius: 5).fill(.primary.opacity(0.08))
+                RoundedRectangle(cornerRadius: 3).fill(Color.accentColor.opacity(0.45))
+                  .frame(width: frame.width, height: frame.height)
+                  .position(x: frame.midX, y: geometry.size.height - frame.midY)
+              }
+              .frame(width: 104, height: 62)
+              .accessibilityHidden(true)
+              VStack {
+                Slider(value: $size.x, in: 0...1, step: 0.05) {
+                  Text("Across \(Int(size.x * 100))%")
+                }
+                Slider(value: $size.y, in: 0...1, step: 0.05) {
+                  Text("Down \(Int(size.y * 100))%")
+                }
+              }
+            }
+          }
+        }
+        Button("Add Size") { shortcuts.custom.append(CustomSize()) }
+      }
+      Section {
         Picker("Hold", selection: $controller.trigger) {
           ForEach(WindowTrigger.allCases) { Text($0.rawValue).tag($0) }
         }
@@ -77,43 +121,6 @@ struct WindowSettings: View {
         Text("Pointer")
       } footer: {
         Text("The top edge fills the screen and the bottom gives thirds. Swipe left or right for halves, up to fill, down to put back. macOS may show its own outline too; the window goes where Sweetmac’s shows.")
-      }
-      Section {
-        ForEach(WindowCommand.builtIn, id: \.self) { command in
-          LabeledContent(command.title) { WindowKeyField(shortcuts: shortcuts, command: command) }
-        }
-        Button("Restore Standard Shortcuts", action: shortcuts.reset)
-      } header: {
-        Text("Shortcuts")
-      } footer: {
-        Text("Press a half again for two thirds, then one third. Delete removes a shortcut. While tiling is on, the arrows and −/= belong to it.")
-      }
-      Section("Your Sizes") {
-        ForEach($shortcuts.custom) { $size in
-          VStack(alignment: .leading) {
-            HStack {
-              TextField("Name", text: $size.name).labelsHidden()
-              WindowKeyField(shortcuts: shortcuts, command: .custom(size.id))
-              Button("Remove", systemImage: "minus.circle") { shortcuts.custom.removeAll { $0.id == size.id } }
-                .labelStyle(.iconOnly).buttonStyle(.borderless)
-            }
-            Slider(value: $size.width, in: 0.2...1, step: 0.05) { Text("Width \(Int(size.width * 100))%") }
-            Slider(value: $size.height, in: 0.2...1, step: 0.05) { Text("Height \(Int(size.height * 100))%") }
-            HStack {
-              Picker("Across", selection: $size.x) {
-                Text("Left").tag(0.0)
-                Text("Middle").tag(0.5)
-                Text("Right").tag(1.0)
-              }
-              Picker("Down", selection: $size.y) {
-                Text("Top").tag(0.0)
-                Text("Middle").tag(0.5)
-                Text("Bottom").tag(1.0)
-              }
-            }
-          }
-        }
-        Button("Add Size") { shortcuts.custom.append(CustomSize()) }
       }
       Section("Keys while holding") {
         LabeledContent("Halves (press again for ⅔ and ⅓)", value: "← → ↑ ↓")

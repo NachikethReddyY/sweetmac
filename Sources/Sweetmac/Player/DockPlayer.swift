@@ -86,7 +86,9 @@ enum DockPlayerGeometry {
   func follow(_ place: DockPlace?) {
     guard let place else {
       dock = nil
+      let wasPresent = present
       present = false
+      if wasPresent { NotchController.shared.playerPlacementChanged() }
       setOpen(false)
       close()
       return
@@ -125,6 +127,7 @@ enum DockPlayerGeometry {
       place()
       panel?.orderFrontRegardless()
       present = true
+      NotchController.shared.playerPlacementChanged()
     } else {
       place()
     }
@@ -134,6 +137,7 @@ enum DockPlayerGeometry {
   private func leave() {
     guard present else { return }
     present = false
+    NotchController.shared.playerPlacementChanged()
     if open { setOpen(false) }
     shrinking?.cancel()
     if ScreenLock.shared.locked {

@@ -22,6 +22,23 @@ public enum CleanupGuard {
         if assistantOpenings.contains(where: { lowerOutput.hasPrefix($0) && !lowerRaw.contains($0) }) {
             return "The model replied instead of cleaning."
         }
+        let spoken = words(raw)
+        let written = words(output)
+        let spokenTerms = Set(spoken)
+        let echoesVocabulary = vocabulary.contains { term in
+            let suffix = words(term)
+            guard !suffix.isEmpty, written.suffix(suffix.count).elementsEqual(suffix),
+                  suffix.allSatisfy({ !spokenTerms.contains($0) }),
+                  let tail = output.range(of: term, options: [.caseInsensitive, .backwards])
+            else { return false }
+            let preceding = output[..<tail.lowerBound]
+            if preceding.trimmingCharacters(in: .whitespacesAndNewlines).last.map(".!?;:,–—".contains) == true {
+                return true
+            }
+            if preceding.last?.isNewline == true { return true }
+            return words(String(preceding)) == spoken
+        }
+        if echoesVocabulary { return "The model appended a dictionary entry." }
         if allowRewrite {
             return output.count > max(raw.count * 5, 600) ? "The model's output was far too long." : nil
         }
@@ -32,8 +49,6 @@ public enum CleanupGuard {
             if !keepsNumbers(lowerRaw, lowerOutput) { return "The model changed a number." }
         }
 
-        let spoken = words(raw)
-        let written = words(output)
         if written.count > Int(Double(spoken.count) * 1.4) + 6 { return "The model added text." }
         if spoken.count >= 5, written.count < spoken.count / 3 { return "The model dropped most of the text." }
 

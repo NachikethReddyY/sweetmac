@@ -58,7 +58,7 @@ import SwiftUI
   static let findID: UInt32 = 63
   static let find = GlobalShortcut(
     id: findID, name: "findShortcut",
-    standard: NoteShortcut(key: UInt32(kVK_ANSI_Q), flags: UInt32(controlKey | optionKey), label: "⌃⌥Q"))
+    standard: NoteShortcut(key: UInt32(kVK_Space), flags: UInt32(controlKey), label: "⌃Space"))
   static let skyHighID: UInt32 = 64
   static let skyHigh = GlobalShortcut(
     id: skyHighID, name: "skyHighShortcut",

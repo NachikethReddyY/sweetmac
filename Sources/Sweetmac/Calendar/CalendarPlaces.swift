@@ -4,6 +4,7 @@ import SwiftUI
 struct NotchCalendarPage: View {
   let notch: NotchController
   @ObservedObject var calendar: CalendarController = .shared
+  @State private var selectedDay: Date?
 
   var body: some View {
     HStack(alignment: .top, spacing: 28) {
@@ -11,10 +12,12 @@ struct NotchCalendarPage: View {
         header
         if !calendar.shows(.notch) || calendar.access != .allowed {
           CalendarPrompt(controller: calendar, place: .notch, size: 12)
-        } else if calendar.loaded && calendar.week.isEmpty {
-          Text("Nothing in the next week").font(.system(size: 12)).foregroundStyle(.secondary)
+        } else if calendar.loaded && days.isEmpty {
+          Text(selectedDay == nil ? "Nothing in the next week" : "No events on this day").font(.system(size: 12)).foregroundStyle(.secondary)
         } else {
-          ScrollView(showsIndicators: false) { agenda }
+          ScrollView { agenda }
+            .defaultScrollAnchor(.top)
+            .id(selectedDay)
         }
       }.frame(width: 260, alignment: .leading)
       VStack(alignment: .trailing, spacing: 8) {
@@ -39,7 +42,7 @@ struct NotchCalendarPage: View {
           Text(calendar.now.formatted(.dateTime.month(.abbreviated)).uppercased())
             .font(.system(size: 13, weight: .bold)).foregroundStyle(.red)
         }.frame(width: 236)
-        MonthGrid(now: calendar.now, busy: calendar.shows(.notch) ? calendar.busy : [], calendar: calendar.clock.calendar)
+        MonthGrid(now: calendar.now, busy: calendar.shows(.notch) ? calendar.busy : [], calendar: calendar.clock.calendar, selected: $selectedDay)
       }.frame(maxWidth: .infinity, alignment: .trailing)
     }
     .onAppear { calendar.checkAccess() }
@@ -49,13 +52,24 @@ struct NotchCalendarPage: View {
     HStack(spacing: 5) {
       Text(calendar.now.formatted(.dateTime.weekday(.abbreviated)).uppercased()).foregroundStyle(.red)
       Text(calendar.now.formatted(.dateTime.day()))
-      Text("W\(calendar.clock.calendar.component(.weekOfYear, from: calendar.now))").foregroundStyle(.white.opacity(0.7))
+      if let week = calendar.personalWeek {
+        Text("Week \(week)").foregroundStyle(.secondary)
+      }
+      if selectedDay != nil {
+        Button("Upcoming") { selectedDay = nil }.buttonStyle(.borderless)
+      }
     }.font(.system(size: 13, weight: .bold)).frame(height: 22)
+  }
+
+  private var days: [CalendarAgenda.Day] {
+    guard let selectedDay else { return calendar.week }
+    let events = calendar.events(on: selectedDay)
+    return events.isEmpty ? [] : [.init(date: selectedDay, events: events)]
   }
 
   private var agenda: some View {
     VStack(alignment: .leading, spacing: 6) {
-      ForEach(calendar.week) { day in
+      ForEach(days) { day in
         if day.date != calendar.clock.calendar.startOfDay(for: calendar.now) {
           Text(calendar.clock.day(day.date, now: calendar.now))
             .font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary).padding(.top, 2)
@@ -77,6 +91,7 @@ struct MonthGrid: View {
   let now: Date
   let busy: Set<Date>
   let calendar: Calendar
+  var selected: Binding<Date?> = .constant(nil)
 
   var body: some View {
     let start = calendar.dateInterval(of: .month, for: now)?.start ?? now
@@ -93,13 +108,20 @@ struct MonthGrid: View {
         let day = index - blanks + 1
         if day > 0 {
           let date = calendar.date(byAdding: .day, value: day - 1, to: start) ?? start
-          VStack(spacing: 1) {
-            Text("\(day)").font(.system(size: 12, weight: day == today ? .bold : .medium))
+          Button {
+            selected.wrappedValue = date
+          } label: {
+            VStack(spacing: 1) {
+              Text("\(day)").font(.system(size: 12, weight: day == today ? .bold : .medium))
               .foregroundStyle(day == today ? .white : calendar.isDateInWeekend(date) ? .secondary : .primary)
-              .frame(width: 24, height: 24).background(day == today ? Color.red : .clear, in: Circle())
+              .frame(width: 24, height: 24).background(day == today ? Color.red : selected.wrappedValue == date ? Color.white.opacity(0.2) : .clear, in: Circle())
             Circle().fill(busy.contains(calendar.startOfDay(for: date)) ? Color.secondary : .clear)
-              .frame(width: 3, height: 3)
+                .frame(width: 3, height: 3)
+            }
           }
+          .buttonStyle(.plain)
+          .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+          .accessibilityAddTraits(selected.wrappedValue == date ? .isSelected : [])
         } else {
           Color.clear.frame(height: 28)
         }

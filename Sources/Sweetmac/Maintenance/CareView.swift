@@ -51,7 +51,7 @@ struct CareView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage("careScanFolder") private var savedFolder = ""
   private enum Location { case folder, map, disk }
-  @State private var location = Location.folder
+  @State private var location = Location.disk
   private var wholeDisk: Bool { location == .disk }
   @State private var confirmTrash = false
   @State private var pending: AvailableUpdate?

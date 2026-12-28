@@ -1,5 +1,19 @@
 import SwiftUI
 
+struct AppLauncherSettings: View {
+  @State private var ring = false
+
+  var body: some View {
+    VStack(spacing: 8) {
+      Picker("Launcher", selection: $ring) {
+        Text("Keyboard").tag(false)
+        Text("App Ring").tag(true)
+      }.pickerStyle(.segmented).labelsHidden().fixedSize()
+      if ring { AppRingPage() } else { AppKeysPage() }
+    }
+  }
+}
+
 struct AppKeysPage: View {
   @ObservedObject var keys: AppKeys
   @ObservedObject private var hyper = HyperController.shared
@@ -58,7 +72,7 @@ struct AppKeysPage: View {
         LabeledContent("Go to an app", value: "A – Z")
         LabeledContent("Give the front app a letter", value: "\(keys.key.otherName) A – Z")
         LabeledContent("Move between matches · Cancel", value: "← → Tab  esc")
-        LabeledContent("Quick Find", value: "Space")
+        LabeledContent("Highlight", value: "Space")
         LabeledContent("Window switcher", value: "Tab")
         LabeledContent("Go to a desktop · Previous and next", value: "1 – 9  [ ]")
         LabeledContent("Move the front window to a desktop", value: "\(keys.key.otherName) 1 – 9")

@@ -74,14 +74,14 @@ import UniformTypeIdentifiers
     output = nil
   }
 
-  func save() {
+  @discardableResult func save() -> URL? {
     let panel = NSSavePanel()
     let file = current
     panel.nameFieldStringValue = (saveName ?? file.deletingPathExtension().lastPathComponent + " (copy)") + "." + file.pathExtension
     if let type = UTType(filenameExtension: file.pathExtension) { panel.allowedContentTypes = [type] }
     NSApp.activate(ignoringOtherApps: true)
     guard panel.runModal() == .OK, let url = panel.url,
-      url.standardizedFileURL != source.standardizedFileURL else { return }
+      url.standardizedFileURL != source.standardizedFileURL else { return nil }
     do {
       let temporary = url.deletingLastPathComponent().appendingPathComponent(".sweetmac-" + UUID().uuidString)
       defer { try? FileManager.default.removeItem(at: temporary) }
@@ -89,7 +89,8 @@ import UniformTypeIdentifiers
       if FileManager.default.fileExists(atPath: url.path) {
         _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
       } else { try FileManager.default.moveItem(at: temporary, to: url) }
-    } catch { status = error.localizedDescription }
+      return url
+    } catch { status = error.localizedDescription; return nil }
   }
 }
 

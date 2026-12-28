@@ -20,6 +20,7 @@ public struct FocusSnapshot: Equatable, Sendable {
     public var bundleID: String?
     public var appName: String?
     public var windowTitle: String?
+    public var websiteHost: String?
     /// A password field, or secure keyboard entry is on.
     public var isSecure: Bool
     public var selectedText: String?
@@ -147,6 +148,11 @@ public final class SystemTextInserter: TextInserting {
         if let window = Self.element(root, kAXFocusedWindowAttribute) {
             snapshot.window = AXHandle(window)
             snapshot.windowTitle = Self.string(window, kAXTitleAttribute)
+            if let bundle = app.bundleIdentifier, StyleResolver.browserBundleIDs.contains(bundle),
+               let address = Self.string(window, kAXDocumentAttribute),
+               let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                snapshot.websiteHost = url.host?.lowercased()
+            }
         }
         guard let field = Self.element(root, kAXFocusedUIElementAttribute) else { return snapshot }
         AXUIElementSetMessagingTimeout(field, 0.15)

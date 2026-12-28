@@ -62,7 +62,7 @@ struct LevelBar: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let filled = level.shown == 0 ? 0 : max(height, width * level.shown)
+    let filled = level.shown <= 0 ? 0 : min(width, max(height, width * level.shown))
     Capsule().fill(.white.opacity(0.22)).frame(width: width, height: height)
       .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: filled) }
       .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: filled)
@@ -80,7 +80,8 @@ struct LevelReadout: View {
         .frame(width: 22).accessibilityHidden(true)
       LevelBar(level: level, width: barWidth, height: 5)
       Text(level.percent).font(.system(size: 12, weight: .semibold)).monospacedDigit()
-        .frame(width: 34, alignment: .trailing).accessibilityHidden(true)
+        .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+        .frame(minWidth: 42, alignment: .trailing).accessibilityHidden(true)
     }
   }
 }
@@ -244,6 +245,7 @@ private struct LevelGlass: ViewModifier {
   var show: (SoundOrLight, NSScreen) -> Void = { _, _ in }
   /// Whether the keys are ours has changed.
   var changed: () -> Void = {}
+  var handledKey: (LevelKey) -> Void = { _ in }
   private let keys = LevelKeys()
   private var watch: Timer?
   private enum Target: Equatable {
@@ -263,7 +265,11 @@ private struct LevelGlass: ViewModifier {
       if recent(.audio(volume.output)) != nil { return }
       show(.volume(level, muted: muted), screen)
     }
-    keys.handle = { [weak self] key, flags in self?.press(key, flags) ?? false }
+    keys.handle = { [weak self] key, flags in
+      guard let self, press(key, flags) else { return false }
+      DispatchQueue.main.async { [weak self] in self?.handledKey(key) }
+      return true
+    }
   }
 
   /// Accessibility can be granted or taken away while we run, so this keeps an eye on it.

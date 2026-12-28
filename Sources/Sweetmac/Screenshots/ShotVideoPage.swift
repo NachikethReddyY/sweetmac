@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct ShotVideoPage: View {
   let onRecorded: (URL) -> Void
   let onImported: (URL) -> Void
+  @AppStorage("shotRecordingFormat") private var format = ShotVideoFormat.mp4
   @ObservedObject private var recorder = ShotRecorder.shared
   @State private var mode = Mode.display
   @State private var display = CGMainDisplayID()
@@ -80,6 +81,10 @@ struct ShotVideoPage: View {
           bigButton("Record", "record.circle") { record() }
             .keyboardShortcut(.defaultAction).disabled(mode == .window && window == nil)
         }
+        Picker("Format", selection: $format) {
+          Text("Video").tag(ShotVideoFormat.mp4)
+          Text("GIF").tag(ShotVideoFormat.gif)
+        }.pickerStyle(.segmented).disabled(recorder.isActive)
         Picker("Countdown", selection: $recorder.options.countdown) {
           Text("Off").tag(0)
           ForEach([3, 5, 10], id: \.self) { Text("\($0) s").tag($0) }
@@ -121,7 +126,7 @@ struct ShotVideoPage: View {
         Text("Effects")
       } footer: {
         Text(
-          "Only shortcuts that use ⌘ or ⌃ are saved. Text you type never is. macOS asks for Accessibility access the first time."
+          "Records ⌘ and ⌃ shortcuts and supported media keys. Text you type never is. macOS asks for Accessibility access the first time."
         )
       }.disabled(recorder.isActive)
     }.formStyle(.grouped).toggleStyle(.switch).tint(.accentColor)
@@ -155,7 +160,11 @@ struct ShotVideoPage: View {
       recorder.options.target = .window(window)
     case .area: recorder.options.target = .area
     }
-    recorder.start(hiding: NSApp.keyWindow, onRecorded: onRecorded)
+    let output = format
+    recorder.start(hiding: NSApp.keyWindow) { file in
+      if output == .gif { ScreenshotController.shared.recordedGIF(file) }
+      else { onRecorded(file) }
+    }
   }
 
   private func loadWindows() async {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The latest readings while the notch is open, and how each has moved.
+/// The latest background readings, and how each has moved.
 struct NotchStats {
   /// Half a minute at a reading a second.
   static let length = 30

@@ -278,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
   }
 
-  /// Copies something Quick Find turned up and pastes it where the keyboard was.
+  /// Copies something Highlight turned up and pastes it where the keyboard was.
   /// A clip is in the history already, so it isn't saved again.
   @MainActor func use(_ payload: Payload, at target: PasteTarget?, saved: Bool) {
     guard payload.write(to: .general) else { return NSSound.beep() }
@@ -409,7 +409,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       }
       let store = UtilityStore.shared
       item("Open Sweetmac",#selector(openSuite))
-      item("Quick Find…",#selector(quickFind))
+      item("Highlight…",#selector(quickFind))
       if store.isEnabled(.screenshot) {
         let shots = ScreenshotController.shared
         item(shots.busy ? "Cancel Capture" : "Take Screenshot…", #selector(takeScreenshot))

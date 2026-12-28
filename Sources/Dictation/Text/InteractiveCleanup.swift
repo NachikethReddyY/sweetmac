@@ -11,8 +11,11 @@ final class InteractiveCleanup {
     func polish(_ text: String, settings: DictationSettings, style: DictationStyle,
                 refiner: (any TextRefiner)?, hints: [String], context: CleanupContext?,
                 appName: String?) async -> PipelineResult {
-        var pipeline = DictationPipeline(settings: settings, refiner: refiner,
-                                        timeout: settings.interactiveTimeout(for: text, style: style))
+        // Give a cold local model time to load, while keeping ordinary dictation responsive.
+        // An explicit rewrite still waits because basic rules can't perform that request.
+        let localBudget: Duration? = style.allowRewrite ? nil : .seconds(6)
+        let timeout = settings.interactiveTimeout(for: text, style: style) ?? localBudget
+        var pipeline = DictationPipeline(settings: settings, refiner: refiner, timeout: timeout)
         pipeline.hints = hints
         pipeline.context = context
         let task = Task { [pipeline] in

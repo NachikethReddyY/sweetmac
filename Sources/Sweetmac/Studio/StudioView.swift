@@ -6,13 +6,14 @@ struct StudioView: View {
   @ObservedObject private var store = PluginStore.shared
   @State private var reviewing: Plugin?
   @State private var target: String?
+  var inIslandSettings = false
 
   var body: some View {
     VStack(spacing: 12) {
       Picker("Studio", selection: $part) {
-        ForEach(Part.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
+        ForEach(Part.allCases.filter { !inIslandSettings || $0 != .layout }, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
       }.pickerStyle(.segmented).labelsHidden().fixedSize()
-      switch Part(rawValue: part) ?? .layout {
+      switch (inIslandSettings && part == Part.layout.rawValue) ? .plugins : Part(rawValue: part) ?? .layout {
       case .layout:
         NotchLayoutEditor()
       case .plugins:
@@ -26,7 +27,10 @@ struct StudioView: View {
         BuildView(store: store, target: $target, review: { reviewing = $0 })
       }
     }
-    .onAppear { store.reload() }
+    .onAppear {
+      if inIslandSettings && part == Part.layout.rawValue { part = Part.plugins.rawValue }
+      store.reload()
+    }
     .sheet(item: $reviewing) { plugin in PluginReview(store: store, plugin: plugin) }
   }
 }

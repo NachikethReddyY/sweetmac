@@ -33,6 +33,18 @@ import SwiftUI
   /// The first read is in.
   @Published private(set) var loaded = false
 
+  @Published var personalWeekStart: Date? {
+    didSet { defaults.set(personalWeekStart, forKey: "calendarPersonalWeekStart") }
+  }
+
+  var personalWeek: Int? {
+    guard let personalWeekStart else { return nil }
+    let calendar = clock.calendar
+    let elapsed = calendar.dateComponents([.day], from: calendar.startOfDay(for: personalWeekStart),
+      to: calendar.startOfDay(for: now)).day ?? 0
+    return elapsed >= 0 ? elapsed / 7 + 1 : nil
+  }
+
   /// Calendars switched off, so new ones show by themselves.
   @Published var hidden: Set<String> {
     didSet {
@@ -77,6 +89,7 @@ import SwiftUI
     now: @escaping () -> Date = Date.init
   ) {
     self.defaults = defaults
+    personalWeekStart = defaults.object(forKey: "calendarPersonalWeekStart") as? Date
     self.source = source
     self.utilities = utilities
     self.dock = dock
@@ -278,6 +291,10 @@ import SwiftUI
   }
 
   var isWaiting: Bool { alarm?.isValid == true }
+  func events(on day: Date) -> [CalendarEvent] {
+    CalendarAgenda.events(events, on: clock.span(day), clock: clock)
+  }
+
   var week: [CalendarAgenda.Day] { CalendarAgenda.week(events, now: now, clock: clock) }
   var busy: Set<Date> { CalendarAgenda.busy(events, now: now, clock: clock) }
   /// What the menu bar counts down to.

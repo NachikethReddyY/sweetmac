@@ -189,9 +189,6 @@ struct NotchLayoutEditor: View {
       choice(
         "Liquid Glass background", "When open, the notch shows what is behind it through glass.", "drop",
         $controller.arrangement.glass)
-      choice(
-        "Glass instead of black", "When closed, the sides of the notch are glass rather than solid black.",
-        "square.on.square", $controller.arrangement.glassClosed)
     }
     .padding(14)
     .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -236,13 +233,12 @@ struct NotchWidgets: View {
   private var list: some View {
     VStack(spacing: 2) {
       ForEach(layout.orderedWidgets, id: \.self) { widget in
-        let room = layout.shows(widget) || layout.fits(widget)
         HStack(spacing: 10) {
           Image(systemName: widget.symbol).foregroundStyle(.white).frame(width: 28, height: 28)
             .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
           VStack(alignment: .leading, spacing: 0) {
             Text(widget.rawValue).font(.body.weight(.medium))
-            Text(room ? "\(Int(layout.width(widget))) pt" : "No room").font(.caption).foregroundStyle(.secondary)
+            Text("\(Int(layout.width(widget))) pt").font(.caption).foregroundStyle(.secondary)
           }
           Spacer(minLength: 0)
           Toggle(
@@ -253,7 +249,7 @@ struct NotchWidgets: View {
                 controller.arrangement.show(widget, $0)
                 selected = widget
               })
-          ).toggleStyle(.switch).controlSize(.mini).labelsHidden().disabled(!room)
+          ).toggleStyle(.switch).controlSize(.mini).labelsHidden()
         }
         .padding(8)
         .background(

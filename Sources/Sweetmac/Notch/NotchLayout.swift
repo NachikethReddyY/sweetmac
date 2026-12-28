@@ -120,7 +120,7 @@ struct NotchLayout: Codable, Equatable {
   var left: [String] = []
   var right: [String] = [NotchAction.settings.rawValue]
   var size = NotchScale.standard.rawValue
-  /// Liquid Glass below the camera while open, and in place of black while closed.
+  /// Dark glass below the camera while open.
   var glass = true
   var glassClosed = false
 
@@ -185,7 +185,6 @@ struct NotchLayout: Codable, Equatable {
 
   /// Turning one on does nothing if the page has no room left.
   mutating func show(_ widget: NookWidget, _ on: Bool) {
-    if on && !shows(widget) && !fits(widget) { return }
     if widget.optional {
       if on { extras.insert(widget.rawValue) } else { extras.remove(widget.rawValue) }
     } else {
@@ -205,8 +204,6 @@ struct NotchLayout: Codable, Equatable {
     // A rule and its margins sit between neighbours.
     widgets.map { width($0) }.reduce(0, +) + 29 * CGFloat(max(widgets.count - 1, 0))
   }
-
-  func fits(_ widget: NookWidget) -> Bool { span(shownWidgets.filter { $0 != widget } + [widget]) <= Self.widest }
 
   private static func ordered<Item: RawRepresentable & Equatable>(_ saved: [String], _ all: [Item]) -> [Item]
   where Item.RawValue == String {

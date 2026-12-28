@@ -14,6 +14,7 @@ import Vision
   @Published var reading = false
   private var windows: [NSWindow] = []
   private var copyPreview: UUID?
+  private var captureOrigin: NSRunningApplication?
   private var recognition: Task<Void, Never>?
 
   func observe() {
@@ -37,7 +38,10 @@ import Vision
 
   /// Runs a global shortcut. Any capture shortcut also cancels a capture in progress.
   func run(_ command: ShotCommand) {
-    if command == .history {
+    if command == .launcher {
+      tab = "Capture"
+      openPage()
+    } else if command == .history {
       if !busy { CaptureShelf.shared.toggle() }
     } else if let mode = command.mode {
       if busy { cancelCapture() } else { capture(mode) }
@@ -95,6 +99,7 @@ import Vision
       }
       return
     }
+    captureOrigin = NSWorkspace.shared.frontmostApplication
     let defaults = UserDefaults.standard
     let delay = max(0, min(10, defaults.integer(forKey: "shotDelay")))
     let command = Process()
@@ -201,7 +206,7 @@ import Vision
       job = ShotOptimizer.shared.add(file)
     } catch { showError("Couldn’t add to History", error.localizedDescription) }
     switch UserDefaults.standard.string(forKey: "shotAfter") {
-    case "Edit": arrange(); openEditor(image)
+    case "Edit": arrange(); openEditor(image, returningTo: captureOrigin)
     case "Copy": arrange(); if copy(image) { notify("Image copied") }
     case "Pin": arrange(); pin(image)
     default:
@@ -274,6 +279,29 @@ import Vision
     }
   }
 
+  func recordedGIF(_ temporary: URL) {
+    archiveMovie(temporary) { file in
+      Task {
+        do {
+          let source = try await ShotVideoSource.load(file)
+          guard source.duration <= ShotVideoExport.longestGIF else {
+            studio(file)
+            notify("Trim the recording to 60 seconds to export a GIF")
+            return
+          }
+          let output = file.deletingPathExtension().appendingPathExtension("gif")
+          notify("Making GIF…")
+          try await ShotVideoExport.write(
+            source, ShotVideoEdit(end: source.duration), as: .gif, longest: 960, to: output, progress: { _ in })
+          NSWorkspace.shared.activateFileViewerSelecting([output])
+        } catch {
+          showError("Couldn’t make GIF", error.localizedDescription)
+          studio(file)
+        }
+      }
+    }
+  }
+
   func imported(_ temporary: URL) {
     archiveMovie(temporary, then: studio)
   }
@@ -307,9 +335,10 @@ import Vision
     let controller = NSHostingController(rootView: view)
     controller.sizingOptions = []
     let window = NSWindow(contentViewController: controller)
-    window.styleMask = [.titled, .closable, .resizable]
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
     window.isReleasedWhenClosed = false
     window.title = pinned ? "Pinned Screenshot" : title
+    if !pinned && title == "Edit Screenshot" { window.titleVisibility = .hidden }
     window.contentMinSize =
       pinned ? NSSize(width: 100, height: 60) : NSSize(width: 780, height: 420)
     window.setContentSize(size)
@@ -325,7 +354,8 @@ import Vision
     window.makeKeyAndOrderFront(nil)
   }
 
-  func openEditor(_ image: NSImage) {
+  func openEditor(_ image: NSImage, returningTo origin: NSRunningApplication? = nil) {
+    let previous = origin ?? NSWorkspace.shared.frontmostApplication
     let editor = ShotEditor(
       image: image,
       onCopy: { [weak self] in
@@ -333,7 +363,12 @@ import Vision
         notify("Image copied")
         return true
       },
-      onSave: { [weak self] in self?.saveOptimized($0) }, onPin: { [weak self] in self?.pin($0) })
+      onSave: { [weak self] in self?.saveOptimized($0) }, onPin: { [weak self] in self?.pin($0) },
+      onCopyAndClose: {
+        if let previous, previous.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+          previous.activate()
+        }
+      })
     let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
     open(
       editor,
@@ -367,8 +402,18 @@ import Vision
 
   @discardableResult func copy(_ image: NSImage) -> Bool {
     let board = NSPasteboard.general
+    var png = try? Self.png(image)
+    if !UserDefaults.standard.bool(forKey: "shotSkipOptimize"), let original = png,
+      let pixels = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+      pixels.bitsPerComponent == 8, pixels.width <= 4096, pixels.height <= 4096,
+      pixels.alphaInfo == .none || pixels.alphaInfo == .noneSkipLast || pixels.alphaInfo == .noneSkipFirst,
+      let compact = try? PNGOptimizer.palette(pixels, dpi: 72 * CGFloat(pixels.width) / max(1, image.size.width), lossless: true),
+      compact.count < original.count
+    {
+      png = compact
+    }
     board.clearContents()
-    if !board.writeObjects([image]) {
+    if !(png.map { board.setData($0, forType: .png) } ?? board.writeObjects([image])) {
       showError("Couldn’t copy screenshot", "Try saving a PNG instead.")
       return false
     }
@@ -409,21 +454,35 @@ import Vision
   }
 
   /// Saves once optimization ends. Cancel keeps the original file.
-  func save(_ job: ShotJob, finished: @escaping () -> Void = {}) {
+  func save(_ job: ShotJob, reveal: Bool = false, finished: @escaping () -> Void = {}) {
     if job.pending { notify("Optimizing…", cancel: { job.revert() }) }
     Task {
       if job.pending { for await pending in job.$pending.values where !pending { break } }
       toast?.close()
       guard let folder = Self.saveFolder(UserDefaults.standard.string(forKey: "shotSaveFolder") ?? "")
       else {
-        job.save()
+        if let file = job.save(), reveal { NSWorkspace.shared.activateFileViewerSelecting([file]) }
         return
       }
       do {
-        _ = try Self.place(job.current, in: folder, name: Self.newName)
+        let file = try Self.place(job.current, in: folder, name: Self.newName)
+        if reveal { NSWorkspace.shared.activateFileViewerSelecting([file]) }
         notify("Saved to " + FileManager.default.displayName(atPath: folder.path))
         finished()
       } catch { showError("Couldn’t save screenshot", error.localizedDescription) }
+    }
+  }
+
+  func optimizeClipboardImage(_ data: Data) {
+    do {
+      guard let image = NSImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
+      let source = try ShotOptimizer.shared.stage(Self.png(image), name: Self.newName)
+      guard let job = ShotOptimizer.shared.add(source, manual: true) else {
+        throw CocoaError(.fileReadCorruptFile)
+      }
+      save(job, reveal: true)
+    } catch {
+      showError("Couldn’t optimize image", error.localizedDescription)
     }
   }
 

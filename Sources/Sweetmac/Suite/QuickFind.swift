@@ -1,7 +1,7 @@
 import Dictation
 import SwiftUI
 
-/// One thing Quick Find turned up, whichever utility it lives in.
+/// One thing Highlight turned up, whichever utility it lives in.
 struct FindResult: Identifiable {
   enum Section: String { case selection = "Selected Text", answer = "Answer", apps = "Apps", actions = "Actions", clipboard = "Clipboard", notes = "Notes",
     captures = "Captures", dictations = "Dictations", files = "Files", todo = "Timers and To-dos", create = "Create" }

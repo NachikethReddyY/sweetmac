@@ -105,13 +105,16 @@ struct FocusTimerView: View {
 }
 
 struct FocusPage: View {
-  private enum Tab: String, CaseIterable { case timer = "Timer", progress = "Progress", blocking = "Blocking", settings = "Settings" }
+  private enum Tab: String, CaseIterable { case timer = "Timer", reminders = "Reminders", progress = "Progress", blocking = "Blocking", settings = "Settings" }
   @ObservedObject var controller: FocusController
-  @State private var tab = Tab.timer
+  @State private var tab: Tab
 
-  @MainActor init() { self.init(controller: .shared) }
+  @MainActor init(reminders: Bool = false) { self.init(controller: .shared, reminders: reminders) }
 
-  init(controller: FocusController) { self.controller = controller }
+  init(controller: FocusController, reminders: Bool = false) {
+    self.controller = controller
+    _tab = State(initialValue: reminders ? .reminders : .timer)
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -125,6 +128,7 @@ struct FocusPage: View {
       switch tab {
       case .timer:
         ScrollView { FocusTimerView(controller: controller).padding(.top, 24).frame(maxWidth: .infinity) }
+      case .reminders: RemindersPage()
       case .progress: FocusProgress(store: controller.store)
       case .blocking: FocusBlocking(controller: controller)
       case .settings: FocusSettings(controller: controller)

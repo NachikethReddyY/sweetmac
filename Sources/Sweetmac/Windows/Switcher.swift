@@ -153,7 +153,8 @@ enum SwitcherStyle: String, CaseIterable {
     let app: NSRunningApplication
     let icon: NSImage
     let number: CGWindowID
-    let window: AXUIElement
+    let window: AXUIElement?
+    var local: NSWindow? = nil
     let name: String
     let title: String
     let frame: CGRect
@@ -313,7 +314,7 @@ enum SwitcherStyle: String, CaseIterable {
 
   private func listen() {
     guard port == nil, AXIsProcessTrusted() else { return }
-    let mask = [CGEventType.keyDown, .flagsChanged].reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }
+    let mask = [CGEventType.keyDown, .flagsChanged, .leftMouseDown].reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }
     // At the HID level, which is ahead of macOS's own ⌘Tab.
     guard
       let port = CGEvent.tapCreate(
@@ -369,6 +370,11 @@ enum SwitcherStyle: String, CaseIterable {
       case .cancel: cancel()
       }
       return true
+    case .leftMouseDown:
+      if holding != nil, let panel, !panel.frame.contains(NSEvent.mouseLocation) {
+        cancel()
+      }
+      return false
     case .flagsChanged:
       if let holding, !event.flags.contains(holding) {
         // After any opening still waiting its turn.
@@ -443,7 +449,7 @@ enum SwitcherStyle: String, CaseIterable {
     let mainHeight = NSScreen.screens.first?.frame.height ?? 0
     icons = icons.filter { byPID[$0.key] != nil }
     let pids = SwitcherRules.order(apps.map(\.processIdentifier), recent: recent)
-    return zip(pids, Self.find(in: pids)).flatMap { pid, found -> [Entry] in
+    let external = zip(pids, Self.find(in: pids)).flatMap { pid, found -> [Entry] in
       guard let app = byPID[pid], !found.isEmpty else { return [] }
       let name = app.localizedName ?? "Window"
       let hidden = app.isHidden
@@ -458,6 +464,18 @@ enum SwitcherStyle: String, CaseIterable {
           image: pictures[$0.window])
       }
     }
+    let app = NSRunningApplication.current
+    let icon = app.icon ?? NSApp.applicationIconImage ?? NSImage()
+    let local = NSApp.orderedWindows.filter {
+      OwnWindows.isOrdinary($0) && ($0.isVisible || $0.isMiniaturized)
+    }.map { window in
+      Entry(app: app, icon: icon, number: CGWindowID(exactly: window.windowNumber) ?? 0,
+        window: nil, local: window, name: "Sweetmac", title: window.title, frame: window.frame,
+        desktop: desktops.store.current, minimized: window.isMiniaturized, hidden: app.isHidden)
+    }
+    let order = SwitcherRules.order(pids + [app.processIdentifier], recent: recent)
+    let grouped = Dictionary(grouping: external + local) { $0.app.processIdentifier }
+    return order.flatMap { grouped[$0] ?? [] }
   }
 
   private func open(back: Bool, appOnly: Bool, pressed: ContinuousClock.Instant) {
@@ -465,7 +483,7 @@ enum SwitcherStyle: String, CaseIterable {
     query = nil
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
     let all = windows()
-    let open = Set(all.map(\.window))
+    let open = Set(all.compactMap(\.window))
     pictures = pictures.filter { open.contains($0.key) }
     let pointer = NSEvent.mouseLocation
     let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main
@@ -568,17 +586,27 @@ enum SwitcherStyle: String, CaseIterable {
     guard let entry = chosen ?? (shown.indices.contains(index) ? shown[index] : nil) else { return }
     switch action {
     case .close:
-      guard let button = WindowController.value(entry.window, kAXCloseButtonAttribute),
-        CFGetTypeID(button) == AXUIElementGetTypeID(),
-        AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString) == .success
-      else { return }
+      if let local = entry.local {
+        local.performClose(nil)
+        guard !local.isVisible else { return }
+      } else {
+        guard let window = entry.window, let button = WindowController.value(window, kAXCloseButtonAttribute),
+          CFGetTypeID(button) == AXUIElementGetTypeID(),
+          AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString) == .success
+        else { return }
+      }
       entries.removeAll { $0.id == entry.id }
       closed += 1
     case .minimize:
       let minimized = !entry.minimized
-      guard AXUIElementSetAttributeValue(
-        entry.window, kAXMinimizedAttribute as CFString, minimized ? kCFBooleanTrue : kCFBooleanFalse) == .success
-      else { return }
+      if let local = entry.local {
+        if minimized { local.miniaturize(nil) } else { local.deminiaturize(nil) }
+        guard local.isMiniaturized == minimized else { return }
+      } else {
+        guard let window = entry.window, AXUIElementSetAttributeValue(
+          window, kAXMinimizedAttribute as CFString, minimized ? kCFBooleanTrue : kCFBooleanFalse) == .success
+        else { return }
+      }
       if let at = entries.firstIndex(where: { $0.id == entry.id }) { entries[at].minimized = minimized }
     case .fullScreen:
       point(at: entry)
@@ -631,18 +659,27 @@ enum SwitcherStyle: String, CaseIterable {
       }
       Self.raise(entry)
       guard fullScreen else { return }
+      if let local = entry.local { local.toggleFullScreen(nil); return }
+      guard let window = entry.window else { return }
       // Coming out of the Dock, it has to land first.
       if entry.minimized { try? await Task.sleep(for: .milliseconds(450)) }
-      let full = WindowController.value(entry.window, "AXFullScreen") as? Bool == true
-      AXUIElementSetAttributeValue(entry.window, "AXFullScreen" as CFString, full ? kCFBooleanFalse : kCFBooleanTrue)
+      let full = WindowController.value(window, "AXFullScreen") as? Bool == true
+      AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, full ? kCFBooleanFalse : kCFBooleanTrue)
     }
   }
 
   private static func raise(_ entry: Entry) {
-    if entry.minimized {
-      AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    if let local = entry.local {
+      NSApp.activate(ignoringOtherApps: true)
+      if local.isMiniaturized { local.deminiaturize(nil) }
+      local.makeKeyAndOrderFront(nil)
+      return
     }
-    WindowMover.raise(entry.window, of: entry.app.processIdentifier)
+    guard let window = entry.window else { return }
+    if entry.minimized {
+      AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    }
+    WindowMover.raise(window, of: entry.app.processIdentifier)
   }
 
   // MARK: Showing
@@ -746,7 +783,7 @@ enum SwitcherStyle: String, CaseIterable {
         // One that fails keeps its last picture.
         guard !Task.isCancelled, let image = await Self.picture(of: window, within: most),
           !Task.isCancelled, let self, self.on else { return }
-        self.pictures[entry.window] = image
+        if let window = entry.window { self.pictures[window] = image }
         if let at = self.entries.firstIndex(where: { $0.id == entry.id }) { self.entries[at].image = image }
       })
     }

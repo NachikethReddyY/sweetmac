@@ -21,6 +21,24 @@ import Testing
         #expect(CleanupGuard.rejection(raw: "it is not ready, no, it is ready now", cleaned: "It is ready now.") == nil)
     }
 
+    @Test func anUnspokenDictionaryEntryAtTheEndIsRefused() {
+        #expect(CleanupGuard.rejection(
+            raw: "please send the report tomorrow", cleaned: "Please send the report tomorrow. Nachiketh",
+            vocabulary: ["Nachiketh"]) != nil)
+        #expect(CleanupGuard.rejection(
+            raw: "please ask Nachiketh", cleaned: "Please ask Nachiketh.",
+            vocabulary: ["Nachiketh"]) == nil)
+    }
+
+    @Test func browserDomainsMatchOnLabelBoundaries() {
+        var settings = DictationSettings()
+        settings.appRules = [AppRule(kind: .website, match: "example.org", label: "Example", styleID: "formal")]
+        #expect(StyleResolver.style(bundleID: "com.google.Chrome", windowTitle: nil,
+            websiteHost: "docs.example.org", settings: settings).id == "formal")
+        #expect(StyleResolver.style(bundleID: "com.google.Chrome", windowTitle: "example.org",
+            websiteHost: "otherexample.org", settings: settings).id == settings.defaultStyleID)
+    }
+
     private func tone(_ level: Float, seconds: Double) -> [Float] {
         (0..<Int(seconds * 16_000)).map { $0 % 2 == 0 ? level : -level }
     }

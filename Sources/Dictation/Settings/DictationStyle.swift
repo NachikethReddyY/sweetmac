@@ -156,16 +156,23 @@ public enum StyleResolver {
     public static func style(
         bundleID: String?,
         windowTitle: String?,
+        websiteHost: String? = nil,
         settings: DictationSettings
     ) -> DictationStyle {
         func find(_ id: String) -> DictationStyle? { settings.styles.first { $0.id == id } }
         let fallback = find(settings.defaultStyleID) ?? .natural
         guard let bundleID else { return fallback }
-        if browserBundleIDs.contains(bundleID), let windowTitle {
+        if browserBundleIDs.contains(bundleID) {
             for rule in settings.appRules where rule.kind == .website && !rule.match.isEmpty {
-                if windowTitle.localizedCaseInsensitiveContains(rule.match), let style = find(rule.styleID) {
-                    return style
+                let ruleHost = URL(string: rule.match.contains("://") ? rule.match : "https://" + rule.match)?.host?.lowercased()
+                let matches: Bool
+                if let ruleHost, ruleHost.contains(".") {
+                    matches = websiteHost.map { $0 == ruleHost || $0.hasSuffix("." + ruleHost) }
+                        ?? (windowTitle?.localizedCaseInsensitiveContains(ruleHost) ?? false)
+                } else {
+                    matches = windowTitle?.localizedCaseInsensitiveContains(rule.match) ?? false
                 }
+                if matches, let style = find(rule.styleID) { return style }
             }
         }
         for rule in settings.appRules where rule.kind == .app {

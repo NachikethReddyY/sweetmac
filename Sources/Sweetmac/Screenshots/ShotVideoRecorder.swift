@@ -341,7 +341,7 @@ struct ShotVideoOptions {
     if options.showsClicks || options.smartZooms {
       events.formUnion([.leftMouseDown, .rightMouseDown])
     }
-    if options.shortcuts { events.insert(.keyDown) }
+    if options.shortcuts { events.formUnion([.keyDown, .systemDefined]) }
     guard !events.isEmpty else { return }
     if let monitor = NSEvent.addGlobalMonitorForEvents(
       matching: events, handler: { [weak self] event in
@@ -404,19 +404,46 @@ struct ShotVideoOptions {
     guard phase == .recording, !panels.contains(where: { $0 === event.window }),
       let time = writer?.movieTime(at: event.timestamp)
     else { return }
-    if event.type == .keyDown {
+    if event.type == .systemDefined, event.subtype.rawValue == 8 {
+      guard !IsSecureEventInputEnabled(), let media = LevelKeyEvent.media(event.data1),
+        media.down, !media.repeats else { return }
+      appendMediaKey(media.key, at: time)
+    } else if event.type == .keyDown {
       guard !event.isARepeat, !IsSecureEventInputEnabled(),
         let label = ShotVideoKeys.label(
           event.modifierFlags, keyCode: event.keyCode,
           characters: event.charactersIgnoringModifiers)
       else { return }
       timeline.shortcuts.append(ShotVideoShortcut(time: time, label: label))
-    } else if let point = event.cgEvent?.location, let rect = captureRect(), rect.contains(point) {
+    } else if [.leftMouseDown, .rightMouseDown].contains(event.type),
+      let point = event.cgEvent?.location, let rect = captureRect(), rect.contains(point) {
       timeline.clicks.append(
         ShotVideoClick(
           time: time, x: (point.x - rect.minX) / rect.width, y: (point.y - rect.minY) / rect.height)
       )
     }
+  }
+
+  func noteHandledMediaKey(_ key: LevelKey) {
+    guard phase == .recording, active?.shortcuts == true, !IsSecureEventInputEnabled(),
+      let time = writer?.movieTime(at: ProcessInfo.processInfo.systemUptime)
+    else { return }
+    appendMediaKey(key, at: time)
+  }
+
+  private func appendMediaKey(_ key: LevelKey, at time: Double) {
+    let label: String
+    switch key {
+    case .volumeUp: label = "Volume Up"
+    case .volumeDown: label = "Volume Down"
+    case .mute: label = "Mute"
+    case .brightnessUp: label = "Brightness Up"
+    case .brightnessDown: label = "Brightness Down"
+    }
+    if let previous = timeline.shortcuts.last, previous.label == label, time - previous.time < 0.18 {
+      return
+    }
+    timeline.shortcuts.append(ShotVideoShortcut(time: time, label: label))
   }
 
   // MARK: Ending

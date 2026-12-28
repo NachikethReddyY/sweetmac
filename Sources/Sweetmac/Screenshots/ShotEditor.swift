@@ -6,21 +6,26 @@ struct ShotEditor: View {
   @StateObject private var session: ShotSession
   @AppStorage("shotEditorCloses") private var closesAfterCopy = true
   @State private var exportFailed = false
+  @State private var configured = false
   @State private var showsResize = false
   /// When the image was last copied, while the button still says so.
   @State private var copied: Date?
   private let onCopy: (NSImage) -> Bool
+  private let onCopyAndClose: () -> Void
   private let onSave: (NSImage) -> Void
   private let onPin: (NSImage) -> Void
+  private let startsWithCrop: Bool
 
   init(
     image: NSImage, onCopy: @escaping (NSImage) -> Bool, onSave: @escaping (NSImage) -> Void,
-    onPin: @escaping (NSImage) -> Void
+    onPin: @escaping (NSImage) -> Void, onCopyAndClose: @escaping () -> Void = {}
   ) {
     _session = StateObject(wrappedValue: ShotSession(image: image, defaults: .standard))
     self.onCopy = onCopy
     self.onSave = onSave
     self.onPin = onPin
+    startsWithCrop = true
+    self.onCopyAndClose = onCopyAndClose
   }
 
   /// Shows an existing session, for previews and tests.
@@ -29,6 +34,8 @@ struct ShotEditor: View {
     onCopy = { _ in true }
     onSave = { _ in }
     onPin = { _ in }
+    startsWithCrop = false
+    onCopyAndClose = {}
   }
 
   var body: some View {
@@ -56,7 +63,11 @@ struct ShotEditor: View {
       }
     }
     .frame(minWidth: 780, minHeight: 420)
-    .onAppear { session.finish = copy }
+    .onAppear {
+      session.finish = copy
+      if startsWithCrop && !configured { session.setTool(.crop) }
+      configured = true
+    }
     .alert("Couldn’t create the image", isPresented: $exportFailed) {
       Button("OK", role: .cancel) {}
     } message: {
@@ -68,14 +79,10 @@ struct ShotEditor: View {
 
   private var toolbar: some View {
     HStack(spacing: 6) {
-      HStack(spacing: 0) {
-        ForEach(ShotTool.allCases) { tool in
-          if tool.startsGroup { Divider().frame(height: 20).padding(.horizontal, 3) }
-          ShotToolButton(
-            title: tool.title, symbol: tool.symbol, help: tool.help, isOn: session.tool == tool
-          ) { session.setTool(tool) }
-        }
+      ShotToolButton(title: "Close Editor", symbol: "chevron.left", help: "Close Screenshot Editor") {
+        session.requestClose()
       }
+      Text("Edit Screenshot").font(.headline)
       Spacer(minLength: 0)
       HStack(spacing: 0) {
         ShotToolButton(title: "Undo", symbol: "arrow.uturn.backward", help: "Undo (⌘Z)") {
@@ -127,6 +134,28 @@ struct ShotEditor: View {
   // MARK: Options for the current tool
 
   private var options: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 12) {
+        HStack(spacing: 0) {
+          ForEach(ShotTool.allCases) { tool in
+            if tool.startsGroup { Divider().frame(height: 20).padding(.horizontal, 3) }
+            ShotToolButton(
+              title: tool.title, symbol: tool.symbol, help: tool.help, isOn: session.tool == tool
+            ) { session.setTool(tool) }
+          }
+        }
+        Divider().frame(height: 20)
+        toolOptions
+      }
+      .padding(.horizontal, 10)
+    }
+    .scrollIndicators(.hidden)
+    .controlSize(.small)
+    .frame(height: 40)
+    .background(.bar)
+  }
+
+  private var toolOptions: some View {
     HStack(spacing: 12) {
       if session.tool == .crop {
         cropOptions
@@ -142,10 +171,7 @@ struct ShotEditor: View {
         Spacer(minLength: 0)
       }
     }
-    .controlSize(.small)
-    .padding(.horizontal, 12)
-    .frame(height: 36)
-    .background(.bar)
+    .fixedSize(horizontal: true, vertical: false)
   }
 
   @ViewBuilder private func styleOptions(_ kind: ShotMark.Kind) -> some View {
@@ -399,6 +425,7 @@ struct ShotEditor: View {
     session.markExported()
     if closesAfterCopy {
       session.closeWindow()
+      onCopyAndClose()
     } else {
       copied = Date()
       NSAccessibility.post(

@@ -51,7 +51,7 @@ struct DictationStylesView: View {
                     .fixedSize()
                 }
                 HStack {
-                    TextField("Add a website", text: $website, prompt: Text("Text in the window title, such as Linear"))
+                    TextField("Add a website", text: $website, prompt: Text("Domain or window title"))
                         .onSubmit(addWebsite)
                     Button("Add", action: addWebsite).disabled(website.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
@@ -61,13 +61,16 @@ struct DictationStylesView: View {
             } header: {
                 Text("Apps and Websites")
             } footer: {
-                Text("Website rules apply in browsers and take priority over the browser’s own rule.")
+                Text("Website rules take priority over app rules. Domain matching uses the address when the browser exposes it. Window title rules also work.")
             }
 
             Section {
-                ForEach(settings.appRules) { rule in
+                ForEach(settings.appRules.filter { rule in
+                    rule.kind == .website
+                        || NSWorkspace.shared.urlForApplication(withBundleIdentifier: rule.match) != nil
+                }) { rule in
                     LabeledContent {
-                        stylePicker("Style for \(rule.label)", selection: ruleStyle(rule.id)).labelsHidden().fixedSize()
+                        stylePicker("Style for \(rule.label)", selection: ruleStyle(rule.id)).labelsHidden().frame(maxWidth: 190, alignment: .trailing)
                         Button {
                             removeRule(rule.id)
                         } label: {

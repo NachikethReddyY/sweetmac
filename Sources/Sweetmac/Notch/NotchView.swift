@@ -127,8 +127,7 @@ struct NotchView: View {
       .background {
         NotchGlass(
           shape: shape, open: open || banner != nil, top: controller.metrics.height,
-          glassy: banner == nil && controller.arrangement.glass,
-          glassClosed: banner == nil && controller.arrangement.glassClosed)
+          glassy: banner == nil && controller.arrangement.glass)
       }
       .contentShape(shape)
       .onTapGesture { if banner == nil { controller.setExpanded(true) } else { controller.openPage() } }
@@ -216,7 +215,6 @@ private struct NotchGlass: View {
   /// How far down the camera housing reaches.
   let top: CGFloat
   let glassy: Bool
-  let glassClosed: Bool
   @Environment(\.accessibilityReduceTransparency) private var opaque
 
   var body: some View {
@@ -229,17 +227,17 @@ private struct NotchGlass: View {
           LinearGradient(
             stops: [
               .init(color: .black, location: 0), .init(color: .black, location: edge),
-              .init(color: .black.opacity(0.94), location: min(edge + 0.3, 1)),
-              .init(color: .black.opacity(0.84), location: 1),
+              .init(color: .black.opacity(0.78), location: min(edge + 0.3, 1)),
+              .init(color: .black.opacity(0.66), location: 1),
             ], startPoint: .top, endPoint: .bottom)
-        ).opacity(open || !glassClosed ? 1 : 0)
+        )
         shape.fill(.black).opacity(lit ? 0 : 1)
       }
     }
   }
 
   /// Whether anything shows through.
-  private var lit: Bool { !opaque && (open ? glassy : glassClosed) }
+  private var lit: Bool { !opaque && open && glassy }
 
   @ViewBuilder private var glass: some View {
     if #available(macOS 26, *) {
@@ -285,7 +283,7 @@ struct NotchSettings: View {
 
   @MainActor init() { controller = .shared }
 
-  private enum Part: String, CaseIterable { case layout = "Layout", widgets = "Widgets", behavior = "Behavior" }
+  private enum Part: String, CaseIterable { case layout = "Layout", widgets = "Widgets", behavior = "Behavior", plugins = "Plugins" }
   @AppStorage("notchSettingsPart") private var part = Part.layout.rawValue
 
   var body: some View {
@@ -297,6 +295,7 @@ struct NotchSettings: View {
       case .layout: NotchLayoutEditor()
       case .widgets: NotchWidgets()
       case .behavior: behavior
+      case .plugins: StudioView(inIslandSettings: true)
       }
     }
   }
