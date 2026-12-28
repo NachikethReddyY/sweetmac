@@ -102,6 +102,7 @@ struct RemindersPage: View {
   private enum Tab: String, CaseIterable { case timers = "Timers", history = "History", settings = "Settings" }
   @ObservedObject var controller: RemindersController
   @ObservedObject private var store: ReminderStore
+  @ObservedObject private var utilities = UtilityStore.shared
   @State private var tab = Tab.timers
   @State private var search = ""
   @State private var clearing = false
@@ -132,7 +133,9 @@ struct RemindersPage: View {
 
   private var timers: some View {
     Form {
-      Section("New Reminder") { ReminderComposer(controller: controller) }
+      Section("New Reminder") {
+        ReminderComposer(controller: controller).disabled(!utilities.isEnabled(.reminders))
+      }
       Section {
         if store.active.isEmpty { Text("No timers running").foregroundStyle(.secondary) }
         ForEach(store.active) { ActiveRow(reminder: $0, controller: controller) }
@@ -221,7 +224,7 @@ private struct ReminderSettings: View {
       Section {
         Toggle(
           "Sync with Apple Reminders",
-          isOn: Binding(get: { controller.sync }, set: { controller.setSync($0) }))
+          isOn: Binding(get: { controller.wantsSync }, set: { controller.setSync($0) }))
         if let problem = controller.syncProblem {
           Text(problem).foregroundStyle(.red)
           Link("Open Reminders Privacy Settings", destination: URL(
@@ -233,6 +236,10 @@ private struct ReminderSettings: View {
         Text("New timers are added to your default Reminders list. With iCloud Reminders on, your other devices alert you too.")
       }
     }.formStyle(.grouped)
+      .onAppear { controller.refreshSyncAccess() }
+      .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+        controller.refreshSyncAccess()
+      }
   }
 }
 

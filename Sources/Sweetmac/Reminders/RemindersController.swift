@@ -30,6 +30,8 @@ import SwiftUI
     }
   }
   @Published private(set) var sync: Bool
+  @Published private(set) var wantsSync: Bool
+  private var syncRequest: Task<Void, Never>?
   @Published private(set) var syncProblem: String?
   @Published private(set) var shortcut: NoteShortcut
   @Published private(set) var shortcutProblem: String?
@@ -56,7 +58,9 @@ import SwiftUI
     snoozeMinutes = defaults.object(forKey: "reminderSnooze") as? Int ?? 5
     feedback = defaults.object(forKey: "reminderFeedback") as? Bool ?? true
     showWidget = defaults.bool(forKey: "reminderWidget")
-    sync = defaults.bool(forKey: "reminderSync")
+    let preference = defaults.bool(forKey: "reminderSync")
+    wantsSync = preference
+    sync = preference && AppleReminders.allowed
     shortcut =
       defaults.data(forKey: "reminderShortcut").flatMap {
         try? JSONDecoder().decode(NoteShortcut.self, from: $0)
@@ -149,20 +153,30 @@ import SwiftUI
   }
 
   func setSync(_ on: Bool) {
+    syncRequest?.cancel()
+    syncRequest = nil
+    wantsSync = on
+    defaults.set(on, forKey: "reminderSync")
     syncProblem = nil
-    guard on else {
-      sync = false
-      defaults.set(false, forKey: "reminderSync")
+    guard on else { sync = false; return }
+    if AppleReminders.allowed {
+      refreshSyncAccess()
       return
     }
-    Task {
-      let allowed = await AppleReminders.shared.requestAccess()
-      sync = allowed
-      defaults.set(allowed, forKey: "reminderSync")
-      if !allowed {
-        syncProblem = "Allow Sweetmac in System Settings → Privacy & Security → Reminders."
-      }
+    syncRequest = Task {
+      _ = await AppleReminders.shared.requestAccess()
+      guard !Task.isCancelled else { return }
+      syncRequest = nil
+      refreshSyncAccess()
     }
+  }
+
+  func refreshSyncAccess() {
+    guard syncRequest == nil else { return }
+    sync = wantsSync && AppleReminders.allowed
+    syncProblem = wantsSync && !sync
+      ? "Allow Sweetmac in System Settings → Privacy & Security → Reminders."
+      : nil
   }
 
   // MARK: Feedback

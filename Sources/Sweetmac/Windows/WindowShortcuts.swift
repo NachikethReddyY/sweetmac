@@ -28,7 +28,7 @@ struct CustomSize: Codable, Identifiable, Equatable {
 enum WindowCommand: Hashable {
   case place(WindowAction)
   case leftTwoThirds, rightTwoThirds, maximizeHeight, larger, smaller, restore, nextDisplay, previousDisplay
-  case custom(UUID)
+  case custom(UUID), workspace(UUID)
 
   static let builtIn: [WindowCommand] =
     [WindowAction.left, .right, .top, .bottom, .topLeft, .topRight, .bottomLeft, .bottomRight, .leftThird, .centerThird,
@@ -40,6 +40,7 @@ enum WindowCommand: Hashable {
     switch self {
     case .place(let action): action.rawValue
     case .custom(let id): "custom." + id.uuidString
+    case .workspace(let id): "workspace." + id.uuidString
     default: String(describing: self)
     }
   }
@@ -56,6 +57,7 @@ enum WindowCommand: Hashable {
     case .nextDisplay: "Next Display"
     case .previousDisplay: "Previous Display"
     case .custom: "Custom Size"
+    case .workspace: "Window Layout"
     }
   }
 
@@ -90,7 +92,7 @@ enum WindowCommand: Hashable {
     case .restore: return keys(kVK_Delete, "⌫")
     case .nextDisplay: return keys(kVK_RightArrow, "→", cmdKey, "⌘")
     case .previousDisplay: return keys(kVK_LeftArrow, "←", cmdKey, "⌘")
-    case .custom: return nil
+    case .custom, .workspace: return nil
     }
   }
 }
@@ -112,6 +114,13 @@ enum WindowCommand: Hashable {
       register()
     }
   }
+  @Published var workspaces: [WindowWorkspace] {
+    didSet {
+      UserDefaults.standard.set(try? JSONEncoder().encode(workspaces), forKey: "windowWorkspaces")
+      if oldValue.map(\.id) != workspaces.map(\.id) { register() }
+    }
+  }
+
   /// Those another app or feature is holding.
   @Published private(set) var taken: Set<String> = []
 
@@ -128,9 +137,20 @@ enum WindowCommand: Hashable {
     }
     changed = load("windowKeys", [:])
     custom = load("windowCustom", [])
+    workspaces = load("windowWorkspaces", [])
   }
 
-  var all: [WindowCommand] { WindowCommand.builtIn + custom.map { .custom($0.id) } }
+  var all: [WindowCommand] { WindowCommand.builtIn + custom.map { .custom($0.id) } + workspaces.map { .workspace($0.id) } }
+
+  func title(for command: WindowCommand) -> String {
+    if case .custom(let id) = command, let size = custom.first(where: { $0.id == id }) {
+      return size.name
+    }
+    if case .workspace(let id) = command, let workspace = workspaces.first(where: { $0.id == id }) {
+      return "Restore " + workspace.name
+    }
+    return command.title
+  }
 
   func shortcut(_ command: WindowCommand) -> NoteShortcut? {
     let found = changed[command.id] ?? command.standard
@@ -210,6 +230,83 @@ enum WindowCommand: Hashable {
       }
     }
     if failed != taken { taken = failed }
+  }
+
+  /// Uses Accessibility window IDs to match WindowServer's on-screen list.
+  func saveWorkspace(named name: String) async -> String? {
+    guard AXIsProcessTrusted() else {
+      WindowController.shared.requestAccess()
+      return "Allow Accessibility access, then try again."
+    }
+    guard let screen = NSApp.keyWindow?.screen ?? NSScreen.underPointer,
+      let primary = NSScreen.screens.first else { return "No display available." }
+
+    let bounds = WindowController.flipped(screen.visibleFrame, mainHeight: primary.frame.height)
+    let apps = regularApps()
+    let visible = Self.visibleWindowIDs()
+    let entries = await Task.detached(priority: .userInitiated) {
+      let windows = Switcher.find(in: apps.map(\.processIdentifier))
+      return zip(apps, windows).flatMap { app, found -> [WindowWorkspace.Entry] in
+        guard let bundle = app.bundleIdentifier else { return [] }
+        return found.compactMap { window in
+          let frame = window.frame
+          guard visible.contains(window.id), !window.minimized,
+            bounds.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return nil }
+          return .init(bundle: bundle, title: window.title,
+            frame: CGRect(x: (frame.minX - bounds.minX) / bounds.width,
+              y: (frame.minY - bounds.minY) / bounds.height,
+              width: frame.width / bounds.width, height: frame.height / bounds.height))
+        }
+      }
+    }.value
+    guard !entries.isEmpty else { return "No visible app windows to save on this display." }
+    workspaces.append(.init(name: name, entries: entries))
+    return nil
+  }
+
+  func restore(_ workspace: WindowWorkspace) {
+    guard AXIsProcessTrusted() else { return WindowController.shared.requestAccess() }
+    guard let screen = NSScreen.underPointer, let primary = NSScreen.screens.first else { return }
+    let bounds = WindowController.flipped(screen.visibleFrame, mainHeight: primary.frame.height)
+    let screens = NSScreen.screens.map { WindowController.flipped($0.frame, mainHeight: primary.frame.height) }
+    let apps = regularApps().filter { app in workspace.entries.contains { $0.bundle == app.bundleIdentifier } }
+    let visible = Self.visibleWindowIDs()
+    WindowMover.queue.async {
+      let windows = Switcher.find(in: apps.map(\.processIdentifier))
+      let jobs = zip(apps, windows).compactMap { app, found -> WindowMover.Job? in
+        let entries = workspace.entries.filter { $0.bundle == app.bundleIdentifier }
+        var unused = found.filter { visible.contains($0.id) && !$0.minimized }
+        var job = WindowMover.Job(app: app)
+        for entry in entries {
+          let exact = unused.indices.filter { unused[$0].title == entry.title }
+          guard let index = exact.count == 1 ? exact.first : entries.count == 1 && unused.count == 1 ? unused.indices.first : nil
+          else { continue }
+          let window = unused.remove(at: index)
+          let width = min(bounds.width, entry.frame.width * bounds.width)
+          let height = min(bounds.height, entry.frame.height * bounds.height)
+          let x = min(bounds.maxX - width, max(bounds.minX, bounds.minX + entry.frame.minX * bounds.width))
+          let y = min(bounds.maxY - height, max(bounds.minY, bounds.minY + entry.frame.minY * bounds.height))
+          job.moves.append(.init(id: window.id, element: window.window,
+            to: CGRect(x: x, y: y, width: width, height: height).integral, away: false))
+        }
+        return job.moves.isEmpty ? nil : job
+      }
+      _ = WindowMover.run(jobs, screens: screens)
+    }
+  }
+
+  private func regularApps() -> [NSRunningApplication] {
+    NSWorkspace.shared.runningApplications.filter {
+      $0.activationPolicy == .regular && !$0.isHidden && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
+    }
+  }
+
+  private static func visibleWindowIDs() -> Set<CGWindowID> {
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as? [[String: Any]] ?? []
+    return Set(windows.compactMap { window in
+      guard window[kCGWindowLayer as String] as? Int == 0 else { return nil }
+      return window[kCGWindowNumber as String] as? CGWindowID
+    })
   }
 
   func handle(_ id: UInt32) {

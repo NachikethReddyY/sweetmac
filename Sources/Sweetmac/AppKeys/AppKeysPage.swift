@@ -1,7 +1,10 @@
 import SwiftUI
 
 struct AppLauncherSettings: View {
-  @State private var ring = false
+  @State private var ring: Bool
+  @ObservedObject private var utilities = UtilityStore.shared
+
+  init(ring: Bool = false) { _ring = State(initialValue: ring) }
 
   var body: some View {
     VStack(spacing: 8) {
@@ -9,6 +12,10 @@ struct AppLauncherSettings: View {
         Text("Keyboard").tag(false)
         Text("App Ring").tag(true)
       }.pickerStyle(.segmented).labelsHidden().fixedSize()
+      HStack {
+        Spacer()
+        UtilityFeatureToggle(tool: ring ? .appring : .appkeys, store: utilities)
+      }.padding(.horizontal, 28)
       if ring { AppRingPage() } else { AppKeysPage() }
     }
   }

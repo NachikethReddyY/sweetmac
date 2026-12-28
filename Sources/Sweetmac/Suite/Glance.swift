@@ -242,6 +242,14 @@ struct GlanceSettings: View {
           "Use Touch ID or your Mac password to reveal history. Camera frames stay on this Mac and are discarded. Glance can’t identify you or unlock macOS. This protects the view only. Saved files and the system clipboard remain accessible."
         )
       }
+      Section {
+        Link("Open Touch ID & Password Settings",
+          destination: URL(string: "x-apple.systempreferences:com.apple.Touch-ID-Settings.extension")!)
+      } header: {
+        Text("Mac Unlock")
+      } footer: {
+        Text("Set up Touch ID or Apple Watch Auto Unlock in macOS.")
+      }
     }.formStyle(.grouped)
   }
 }

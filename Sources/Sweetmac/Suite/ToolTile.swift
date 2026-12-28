@@ -276,9 +276,9 @@ struct FeaturedBanner: View {
         Text(state == .available ? "NEW FOR YOUR MAC" : "FEATURED")
           .font(.system(size: 11, weight: .semibold)).tracking(0.6)
           .foregroundStyle(tool.gradient[1])
-        Text(tool.rawValue).font(.system(size: 26, weight: .bold)).padding(.top, 6)
+        Text(tool.settingsTitle).font(.system(size: 26, weight: .bold)).padding(.top, 6)
           .accessibilityAddTraits(.isHeader)
-        Text(tool.tagline).font(.title3).foregroundStyle(.secondary)
+        Text(tool.settingsMembers.count > 1 ? tool.settingsSummary : tool.tagline).font(.title3).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
         HStack(spacing: 10) {
           Button(action.title, action: perform).primaryAction()
@@ -342,7 +342,7 @@ struct UtilityLockup: View {
         HStack(alignment: .top) {
           Button(action: open) {
             VStack(alignment: .leading, spacing: 2) {
-              Text(tool.rawValue).font(.headline)
+              Text(tool.settingsTitle).font(.headline)
               HStack(spacing: 4) {
                 if state != .available {
                   Image(systemName: state == .enabled ? "checkmark.circle.fill" : "pause.circle")
@@ -359,9 +359,9 @@ struct UtilityLockup: View {
             Text(actionTitle).fontWeight(.semibold).frame(minWidth: 38)
           }
             .primaryAction().controlSize(.small)
-            .accessibilityLabel("\(actionTitle) \(tool.rawValue)")
+            .accessibilityLabel("\(actionTitle) \(tool.settingsTitle)")
         }
-        Text(tool.summary).font(.callout).foregroundStyle(.secondary)
+        Text(tool.settingsSummary).font(.callout).foregroundStyle(.secondary)
           .lineLimit(2, reservesSpace: true).fixedSize(horizontal: false, vertical: true)
           .onTapGesture(perform: open).accessibilityHidden(true)
       }

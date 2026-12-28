@@ -141,6 +141,16 @@ enum NotchFlash: Equatable {
   private var changes: Set<AnyCancellable> = []
   private var screens: NSObjectProtocol?
   private var scrolls: Any?
+  private var pointerMonitor: Any?
+  private var localPointerMonitor: Any?
+  private var activeDisplay: CGDirectDisplayID?
+  @Published var followsDisplays: Bool {
+    didSet {
+      defaults.set(followsDisplays, forKey: "notchFollowsDisplays")
+      if !followsDisplays { activeDisplay = nil }
+      scheduleLayout()
+    }
+  }
   private var panel: Panel?
   private var expiry: DispatchWorkItem?
   /// An agent that finished during quiet time.
@@ -152,6 +162,7 @@ enum NotchFlash: Equatable {
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
+    followsDisplays = defaults.object(forKey: "notchFollowsDisplays") as? Bool ?? true
     shelf = NotchShelf(defaults: defaults)
     showVolume = defaults.object(forKey: "notchVolume") as? Bool ?? true
     replaceVolume = defaults.object(forKey: "notchReplaceVolume") as? Bool ?? true
@@ -196,6 +207,11 @@ enum NotchFlash: Equatable {
       screens = nil
       if let scrolls { NSEvent.removeMonitor(scrolls) }
       scrolls = nil
+      if let pointerMonitor { NSEvent.removeMonitor(pointerMonitor) }
+      if let localPointerMonitor { NSEvent.removeMonitor(localPointerMonitor) }
+      pointerMonitor = nil
+      localPointerMonitor = nil
+      activeDisplay = nil
       expiry?.cancel()
       openLevelExpiry?.cancel()
       openLevel = nil
@@ -248,7 +264,7 @@ enum NotchFlash: Equatable {
     media.$track.removeDuplicates().sink { [weak self] _ in self?.scheduleLayout() }.store(in: &changes)
     screens = NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-    ) { [weak self] _ in MainActor.assumeIsolated { self?.layout() } }
+    ) { [weak self] _ in MainActor.assumeIsolated { self?.observeDisplayPointer(); self?.layout() } }
     // Two fingers across the open notch skip tracks.
     agents.finished = { [weak self] session in
       if QuietTime.now { self?.held = session } else { self?.present(.agent(session)) }
@@ -274,6 +290,7 @@ enum NotchFlash: Equatable {
       return event
     }
     makePanel()
+    if NSScreen.screens.count > 1 { observeDisplayPointer() }
     drags.zone = { [weak self] in self?.dragZone ?? .zero }
     drags.changed = { [weak self] _ in self?.redrop() }
     updateDrags()
@@ -343,6 +360,10 @@ enum NotchFlash: Equatable {
   /// Opens on a page something was just sent to, and closes again if nobody comes to look.
   func reveal(_ page: NotchTab) {
     guard enabled else { return }
+    if followsDisplays, let screen = NSScreen.underPointer, activeDisplay != screen.displayID {
+      activeDisplay = screen.displayID
+      layout()
+    }
     show(page)
     setExpanded(true)
     hover?.cancel()
@@ -376,6 +397,10 @@ enum NotchFlash: Equatable {
     switch LevelRules.place(notch: metrics.physical, open: open) {
     case .island:
       hud?.hide(immediately: true)
+      if followsDisplays && !expanded && screen != self.screen {
+        activeDisplay = screen.displayID
+        layout()
+      }
       present(.level(level))
     case .openIsland:
       hud?.hide(immediately: true)
@@ -821,11 +846,44 @@ enum NotchFlash: Equatable {
   /// Nothing to show and no notch to sit behind.
   private var hidden: Bool {
     let layout = island
-    return !metrics.physical && layout.face == .bare && layout.bead == nil && layout.pendant == nil
+    return !metrics.physical && !(followsDisplays && activeDisplay != nil) && layout.face == .bare && layout.bead == nil && layout.pendant == nil
   }
 
   private var screen: NSScreen? {
-    NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first
+    NSScreen.screens.first { $0.displayID == activeDisplay }
+      ?? NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first
+  }
+
+  private func observeDisplayPointer() {
+    guard NSScreen.screens.count > 1 else {
+      if let pointerMonitor { NSEvent.removeMonitor(pointerMonitor) }
+      if let localPointerMonitor { NSEvent.removeMonitor(localPointerMonitor) }
+      pointerMonitor = nil
+      localPointerMonitor = nil
+      activeDisplay = nil
+      return
+    }
+    guard pointerMonitor == nil, localPointerMonitor == nil else { return }
+    pointerMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+      MainActor.assumeIsolated { self?.followDisplayPointer() }
+    }
+    localPointerMonitor = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
+      MainActor.assumeIsolated { self?.followDisplayPointer() }
+      return event
+    }
+  }
+
+  private func followDisplayPointer() {
+    guard followsDisplays, !expanded, card == nil, !dropping, let next = NSScreen.underPointer,
+      next.displayID != screen?.displayID else { return }
+    let mouse = NSEvent.mouseLocation
+    let metrics = NotchMetrics.of(next)
+    let trigger = CGRect(x: next.frame.midX - metrics.width / 2, y: next.frame.maxY - metrics.height,
+      width: metrics.width, height: metrics.height)
+    guard trigger.insetBy(dx: 0, dy: -2).contains(mouse) else { return }
+    activeDisplay = next.displayID
+    layout()
+    hovering(true)
   }
 
   private func makePanel() {

@@ -108,6 +108,7 @@ struct FocusPage: View {
   private enum Tab: String, CaseIterable { case timer = "Timer", reminders = "Reminders", progress = "Progress", blocking = "Blocking", settings = "Settings" }
   @ObservedObject var controller: FocusController
   @State private var tab: Tab
+  @ObservedObject private var utilities = UtilityStore.shared
 
   @MainActor init(reminders: Bool = false) { self.init(controller: .shared, reminders: reminders) }
 
@@ -121,13 +122,18 @@ struct FocusPage: View {
       Picker("View", selection: $tab) {
         ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
       }.pickerStyle(.segmented).labelsHidden().fixedSize().padding(.bottom, 4)
-      if controller.store.saveFailed {
+      let tool: SuitePage = tab == .reminders ? .reminders : .focus
+      HStack {
+        Spacer()
+        UtilityFeatureToggle(tool: tool, store: utilities)
+      }.padding(.horizontal, 28).padding(.vertical, 4)
+      if tab != .reminders && controller.store.saveFailed {
         Label("Focus history couldn’t be read or saved in ~/.sweet/focus.", systemImage: "exclamationmark.triangle.fill")
           .font(.callout).foregroundStyle(.orange)
       }
       switch tab {
       case .timer:
-        ScrollView { FocusTimerView(controller: controller).padding(.top, 24).frame(maxWidth: .infinity) }
+        ScrollView { FocusTimerView(controller: controller).disabled(!utilities.isEnabled(.focus)).padding(.top, 24).frame(maxWidth: .infinity) }
       case .reminders: RemindersPage()
       case .progress: FocusProgress(store: controller.store)
       case .blocking: FocusBlocking(controller: controller)

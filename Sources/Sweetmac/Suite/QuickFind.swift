@@ -1,10 +1,11 @@
+import Combine
 import Dictation
 import SwiftUI
 
 /// One thing Highlight turned up, whichever utility it lives in.
 struct FindResult: Identifiable {
   enum Section: String { case selection = "Selected Text", answer = "Answer", apps = "Apps", actions = "Actions", clipboard = "Clipboard", notes = "Notes",
-    captures = "Captures", dictations = "Dictations", files = "Files", todo = "Timers and To-dos", create = "Create" }
+    captures = "Captures", dictations = "Dictations", files = "Files", extensions = "Raycast Commands", todo = "Timers and To-dos", create = "Create" }
 
   let id: String
   let section: Section
@@ -56,7 +57,14 @@ enum FindQuery {
 }
 
 @MainActor final class FindModel: ObservableObject {
-  @Published var query = "" { didSet { if query != oldValue { search() } } }
+  @Published var query = "" {
+    didSet {
+      guard query != oldValue else { return }
+      if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { expanded = true }
+      search()
+    }
+  }
+  @Published var expanded = false
   @Published private(set) var results: [FindResult] = []
   @Published var selected: String?
   private weak var app: AppDelegate?
@@ -70,6 +78,7 @@ enum FindQuery {
     self.app = app
     self.results = results
     selected = results.first?.id
+    expanded = !results.isEmpty
   }
 
   func open() {
@@ -79,6 +88,8 @@ enum FindQuery {
       if self?.query.isEmpty == false { self?.search() }
     }
     query = ""
+    expanded = UserDefaults.standard.bool(forKey: "highlightOpenExpanded")
+    if store.isEnabled(.dockshelf) || store.isEnabled(.notch) { DockMedia.shared.refresh() }
     if store.isEnabled(.screenshot) {
       CaptureArchive.shared.reload()
       CaptureArchive.shared.index()
@@ -111,7 +122,7 @@ enum FindQuery {
       try? await Task.sleep(for: .milliseconds(60))
       guard !Task.isCancelled else { return }
       let first = answer(text) + apps(text) + actions(text) + clips(text) + notes(text) + captures(text)
-      let last = files(text) + todos(text) + create(text)
+      let last = HighlightRaycastCommand.results(text) + files(text) + todos(text) + create(text)
       show(first + last)
       guard text.count > 1 else { return }
       let spoken = await dictations(text)
@@ -189,7 +200,7 @@ enum FindQuery {
 
   /// Files anywhere in the home folder, once that is turned on. Those on a shelf are listed already.
   private func documents(_ text: String, beside shown: [FindResult]) async -> [FindResult] {
-    guard UserDefaults.standard.bool(forKey: FileSearch.key) else { return [] }
+    guard UserDefaults.standard.object(forKey: FileSearch.key) as? Bool ?? true else { return [] }
     let found = await Task.detached { FileSearch.find(text, limit: 8) }.value
     let listed = Set(shown.map(\.id))
     return found.filter { !listed.contains("file." + $0.path) }.prefix(6).map { url in
@@ -206,7 +217,7 @@ enum FindQuery {
     return all.filter { text.isEmpty || FindQuery.matches(text, $0.title, $0.tool.rawValue) }
       .prefix(text.isEmpty ? 30 : 5)
       .map {
-        .init(id: "action." + $0.title, section: .actions, title: $0.title, detail: $0.shortcut, symbol: $0.symbol,
+        .init(id: "action." + $0.key, section: .actions, title: $0.title, detail: $0.shortcut, symbol: $0.symbol,
           tool: $0.tool, run: $0.run)
       }
   }
@@ -349,11 +360,13 @@ enum FindQuery {
 /// Searches every utility from anywhere. Like the menu bar panel it never activates Sweetmac, so
 /// what is chosen can go straight back into the app in front.
 @MainActor final class QuickFind {
-  static let size = CGSize(width: 620, height: 430)
+  static let size = CGSize(width: 650, height: 416)
+  static let compactHeight: CGFloat = 64
   private let model: FindModel
   private var panel: Panel?
   private var keys: Any?
   private var resigned: NSObjectProtocol?
+  private var expansion: AnyCancellable?
 
   init(app: AppDelegate) { model = FindModel(app: app) }
 
@@ -364,10 +377,15 @@ enum FindQuery {
     model.open()
     let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
     guard let frame = screen?.visibleFrame else { return }
+    let width = min(Self.size.width, frame.width - 32)
+    let expandedHeight = min(Self.size.height, frame.height - 40)
+    let top = min(frame.maxY - 20, frame.midY + expandedHeight / 2 + frame.height * 0.08)
+    func panelFrame(expanded: Bool) -> CGRect {
+      let height = expanded ? expandedHeight : Self.compactHeight
+      return CGRect(x: frame.midX - width / 2, y: top - height, width: width, height: height)
+    }
     let panel = Panel(
-      contentRect: CGRect(
-        x: frame.midX - Self.size.width / 2, y: frame.midY - Self.size.height / 2 + frame.height * 0.08,
-        width: Self.size.width, height: Self.size.height),
+      contentRect: panelFrame(expanded: model.expanded),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel.isOpaque = false
     panel.backgroundColor = .clear
@@ -377,10 +395,18 @@ enum FindQuery {
     panel.hidesOnDeactivate = false
     panel.isReleasedWhenClosed = false
     let host = FirstClickHostingView(
-      rootView: FindView(model: model, choose: { [weak self] in self?.choose($0) }, close: { [weak self] in self?.close() }))
+      rootView: FindView(model: model, choose: { [weak self] in self?.choose($0) },
+        close: { [weak self] in self?.close() }, width: width, expandedHeight: expandedHeight,
+        ask: { [weak self] in
+          self?.close()
+          DispatchQueue.main.async { SkyHigh.shared.open() }
+        }))
     host.sizingOptions = []
     panel.contentView = host
     self.panel = panel
+    expansion = model.$expanded.removeDuplicates().dropFirst().sink { [weak panel] expanded in
+      panel?.setFrame(panelFrame(expanded: expanded), display: true)
+    }
     panel.makeKeyAndOrderFront(nil)
     keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       MainActor.assumeIsolated { self?.handle(event) == true ? nil : event }
@@ -393,6 +419,7 @@ enum FindQuery {
   func close() {
     guard let panel else { return }
     self.panel = nil
+    expansion = nil
     keys.map(NSEvent.removeMonitor)
     keys = nil
     resigned.map(NotificationCenter.default.removeObserver)
@@ -408,9 +435,14 @@ enum FindQuery {
     if (panel.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
     switch event.keyCode {
     case 53: close()
-    case 125: model.move(1)
-    case 126: model.move(-1)
-    case 36, 76: if !event.isARepeat, let result = model.current { choose(result) }
+    case 125:
+      if model.expanded { model.move(1) } else { model.expanded = true }
+    case 126:
+      if model.expanded { model.move(-1) } else { return false }
+    case 36, 76:
+      guard !event.isARepeat else { return true }
+      if !model.expanded { model.expanded = true }
+      else if let result = model.current { choose(result) }
     case 40 where event.modifierFlags.contains(.command): sendMenu()
     default: return false
     }
@@ -435,38 +467,90 @@ struct FindView: View {
   @ObservedObject var model: FindModel
   let choose: (FindResult) -> Void
   let close: () -> Void
+  var width = QuickFind.size.width
+  var expandedHeight = QuickFind.size.height
+  var ask: () -> Void = {}
   @FocusState private var typing: Bool
+  @Environment(\.accessibilityReduceTransparency) private var opaque
+  @Environment(\.accessibilityReduceMotion) private var still
+  @ObservedObject private var utilities = UtilityStore.shared
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: model.expanded ? 22 : 30, style: .continuous)
     VStack(spacing: 0) {
-      HStack(spacing: 10) {
-        Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .medium)).foregroundStyle(.secondary)
-        TextField("Search", text: $model.query, prompt: Text("Search everything in Sweetmac"))
-          .textFieldStyle(.plain).font(.system(size: 20)).focused($typing)
-      }.padding(.horizontal, 18).frame(height: 56)
-      Divider()
-      if model.results.isEmpty {
-        Text(model.query.isEmpty ? "Type to open an app or find something." : "No matches")
-          .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else {
-        list
+      searchBar
+      if model.expanded {
+        Divider().padding(.horizontal, 16)
+        if model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          HighlightWidgets(close: close)
+        }
+        if model.results.isEmpty {
+          ContentUnavailableView.search(text: model.query)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+          list
+        }
+        footer
       }
-      Divider()
-      HStack(spacing: 16) {
-        Text("↩ Open")
-        if model.current?.kind != nil { Text("⌘K Send to…") }
-        Spacer()
-        Text("esc Close")
-      }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 18).frame(height: 30)
     }
-    .frame(width: QuickFind.size.width, height: QuickFind.size.height)
-    .background(.regularMaterial, in: shape)
-    .overlay(shape.strokeBorder(.primary.opacity(0.1)))
+    .frame(width: width, height: model.expanded ? expandedHeight : QuickFind.compactHeight, alignment: .top)
+    .background {
+      if opaque {
+        shape.fill(Color(nsColor: .windowBackgroundColor))
+      } else if #available(macOS 26, *) {
+        shape.fill(.clear).glassEffect(.regular, in: shape)
+      } else {
+        shape.fill(.regularMaterial)
+      }
+    }
+    .overlay { shape.strokeBorder(.primary.opacity(0.13)).allowsHitTesting(false) }
     .clipShape(shape)
-    // The panel has the keyboard without the app being active, so draw controls as usable.
+    .animation(still ? nil : .easeOut(duration: 0.15), value: model.expanded)
     .environment(\.controlActiveState, .key)
     .onAppear { typing = true }
+  }
+
+  private var searchBar: some View {
+    HStack(spacing: 13) {
+      Image(systemName: "magnifyingglass")
+        .font(.system(size: 19, weight: .medium)).foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+      TextField("Highlight", text: $model.query, prompt: Text("Search apps, files, or commands"))
+        .textFieldStyle(.plain).font(.system(size: 21)).focused($typing)
+      if utilities.isEnabled(.skyhigh) {
+        Button(action: ask) {
+          Label("Ask Sky High", systemImage: "sparkle").labelStyle(.iconOnly)
+            .frame(width: 29, height: 29)
+        }.buttonStyle(.plain).help("Ask Sky High about the front window")
+      }
+      Button {
+        if model.expanded { model.query = "" }
+        model.expanded.toggle()
+      } label: {
+        Image(systemName: model.expanded ? "chevron.up" : "chevron.down")
+          .font(.system(size: 12, weight: .semibold))
+          .frame(width: 29, height: 29)
+          .background(.primary.opacity(0.08), in: Circle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(model.expanded ? "Collapse Highlight" : "Show widgets and suggestions")
+      .help(model.expanded ? "Collapse Highlight" : "Show widgets and suggestions (↓)")
+    }
+    .padding(.horizontal, 19)
+    .frame(height: QuickFind.compactHeight)
+  }
+
+  private var footer: some View {
+    HStack(spacing: 16) {
+      Text("Highlight").fontWeight(.semibold)
+      Spacer()
+      if model.current?.kind != nil { Text("⌘K Send to…") }
+      if model.current != nil { Text("↩ Open") }
+      Text("esc Close")
+    }
+    .font(.caption).foregroundStyle(.secondary)
+    .padding(.horizontal, 17).frame(height: 34)
+    .background(.primary.opacity(0.04))
   }
 
   private var list: some View {
@@ -527,20 +611,28 @@ struct FindView: View {
 /// Its keys, on the Settings page.
 struct FindSettings: View {
   @ObservedObject private var shortcut = GlobalShortcut.find
-  @AppStorage(FileSearch.key) private var files = false
+  @AppStorage(FileSearch.key) private var files = true
+  @AppStorage("highlightOpenExpanded") private var expanded = false
+  @AppStorage("highlightWidgetMedia") private var media = true
+  @AppStorage("highlightWidgetCalendar") private var calendar = true
+  @AppStorage("highlightWidgetFocus") private var focus = true
   @AppStorage(WebSearch.key) private var web = WebSearch.google
 
   var body: some View {
     Section {
       LabeledContent("Search everything") { KeyRecorder(label: shortcut.key.label, register: shortcut.register) }
       if let problem = shortcut.problem { Text(problem).foregroundStyle(.red) }
+      Toggle("Open with widgets and suggestions", isOn: $expanded)
+      Toggle("Now Playing widget", isOn: $media)
+      Toggle("Calendar widget", isOn: $calendar)
+      Toggle("Focus & Reminders widget", isOn: $focus)
       Toggle(isOn: $files) {
         Text("Find files on this Mac")
         Text("By name, in your home folder, using Spotlight’s index. Some folders need Full Disk Access.")
       }
       Picker("Search the web with", selection: $web) { ForEach(WebSearch.allCases) { Text($0.rawValue).tag($0) } }
     } header: {
-      Text("Quick Find")
+      Text("Highlight")
     } footer: {
       Text("Opens apps and finds copies, notes, captures, dictations, shelved files and actions. It also does sums, starts timers (“tea 5 min”) and sends what it finds to another utility with ⌘K. Select text in an app first to act on it.")
     }

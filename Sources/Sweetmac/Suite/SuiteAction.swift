@@ -182,6 +182,16 @@ import Dictation
         if awake.rules.nudge && !AXIsProcessTrusted() { Permission.accessibility.request {} }
       }
     }
+    if store.isEnabled(.windows) {
+      let shortcuts = WindowShortcuts.shared
+      list += shortcuts.all.map { command in
+        let title = shortcuts.title(for: command)
+        return .init(title: title, symbol: "macwindow", tool: .windows,
+          shortcut: shortcuts.shortcut(command)?.label ?? "", stableKey: "window." + command.id) {
+          WindowController.shared.perform(command)
+        }
+      }
+    }
     list += SuitePage.allCases.filter { $0 != .library && (!SuitePage.tools.contains($0) || store.isInstalled($0)) }.map { page in
       .init(title: "Open \(page.rawValue)", symbol: page.symbol, tool: page) {
         NotificationCenter.default.post(name: .openPage, object: page)

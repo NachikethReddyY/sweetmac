@@ -99,6 +99,30 @@ final class TogetherTests: XCTestCase {
     XCTAssertEqual(ConverterModel.home(for: home.appending(path: "Desktop/a.png")).lastPathComponent, "Desktop")
   }
 
+  func testCombinedUtilitiesHaveOneSettingsEntryEach() {
+    XCTAssertEqual(SuitePage.reminders.settingsPage, .focus)
+    XCTAssertEqual(SuitePage.appring.settingsPage, .appkeys)
+    XCTAssertEqual(SuitePage.focus.settingsMembers, [.focus, .reminders])
+    XCTAssertEqual(SuitePage.appkeys.settingsMembers, [.appkeys, .appring])
+    XCTAssertFalse(SuitePage.settingsTools.contains(.reminders))
+    XCTAssertFalse(SuitePage.settingsTools.contains(.appring))
+  }
+
+  func testRaycastLinksRequireAnExtensionCommand() {
+    XCTAssertNotNil(HighlightRaycastCommand.url("raycast://extensions/raycast/calendar/my-schedule"))
+    XCTAssertNil(HighlightRaycastCommand.url("raycast://extensions/raycast/calendar"))
+    XCTAssertNil(HighlightRaycastCommand.url("https://extensions/raycast/calendar/my-schedule"))
+    XCTAssertNil(HighlightRaycastCommand.url("raycast://script-commands/calendar/my-schedule"))
+  }
+
+  @MainActor func testHighlightExpandsAsSoonAsAQueryIsTyped() {
+    let model = FindModel(app: nil)
+    XCTAssertFalse(model.expanded)
+    model.query = "Finder"
+    XCTAssertTrue(model.expanded)
+    model.close()
+  }
+
   /// `TOGETHER_SHOTS=folder swift test --filter testDrawQuickFind`
   @MainActor func testDrawQuickFind() throws {
     guard let folder = ProcessInfo.processInfo.environment["TOGETHER_SHOTS"] else {
@@ -138,6 +162,9 @@ final class TogetherTests: XCTestCase {
         FindView(model: model, choose: { _ in }, close: {}).background(Color(nsColor: .windowBackgroundColor)),
         QuickFind.size, "find-\(look == .aqua ? "light" : "dark")", look)
     }
+    try draw(
+      FindView(model: FindModel(app: nil), choose: { _ in }, close: {}),
+      CGSize(width: QuickFind.size.width, height: QuickFind.compactHeight), "find-compact", .darkAqua)
     try draw(Form { FindSettings() }.formStyle(.grouped), CGSize(width: 640, height: 190), "find-settings", .aqua)
   }
 }

@@ -313,6 +313,7 @@ struct NotchSettings: View {
         Toggle("Claude Code and Codex", isOn: $controller.showAgents)
         Toggle("Charging and low battery", isOn: $controller.showPower)
         Toggle("Volume and brightness changes", isOn: $controller.showVolume)
+        Toggle("Follow the pointer across displays", isOn: $controller.followsDisplays)
         CalendarToggle(place: .notch)
       } header: {
         Text("What shows")

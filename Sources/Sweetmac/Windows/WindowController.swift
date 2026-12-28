@@ -338,12 +338,17 @@ enum WindowGrab: String, CaseIterable, Identifiable {
       let size = CGSize(width: min(window.width, other.width), height: min(window.height, other.height))
       return CGRect(x: other.midX - size.width / 2, y: other.midY - size.height / 2, width: size.width, height: size.height)
         .integral
-    case .restore: return nil
+    case .restore, .workspace: return nil
     }
   }
 
   func perform(_ command: WindowCommand) {
     guard AXIsProcessTrusted() else { return requestAccess() }
+    if case .workspace(let id) = command {
+      let shortcuts = WindowShortcuts.shared
+      if let workspace = shortcuts.workspaces.first(where: { $0.id == id }) { shortcuts.restore(workspace) }
+      return
+    }
     guard let window = Self.frontWindow(), let now = Self.frame(of: window),
       let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: now.midX, y: now.midY)) }) ?? NSScreen.main
     else { return }

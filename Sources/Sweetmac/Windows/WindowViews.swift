@@ -107,6 +107,7 @@ struct WindowSettings: View {
       } footer: {
         Text("Move the pointer toward an edge or corner, then let go. Click while holding to maximize or center.")
       }
+      WindowWorkspaceSettings(shortcuts: shortcuts)
       SwitcherSettings()
       Section {
         Toggle("Drag a window to an edge or corner", isOn: $controller.dragToSnap)

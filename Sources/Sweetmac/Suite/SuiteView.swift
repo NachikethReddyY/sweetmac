@@ -33,6 +33,40 @@ enum SuitePage: String, CaseIterable, Identifiable {
   case general = "Settings"
   var id: Self { self }
   static var tools: [Self] { allCases.filter { ![.library, .permissions, .general].contains($0) && ($0 != .battery || BatteryReading.hasBattery) } }
+  var settingsPage: Self {
+    switch self {
+    case .reminders: .focus
+    case .appring: .appkeys
+    default: self
+    }
+  }
+
+  var settingsMembers: [Self] {
+    switch settingsPage {
+    case .focus: [.focus, .reminders]
+    case .appkeys: [.appkeys, .appring]
+    default: [self]
+    }
+  }
+
+  static var settingsTools: [Self] { tools.filter { $0.settingsPage == $0 } }
+
+  var settingsTitle: String {
+    switch settingsPage {
+    case .focus: "Focus & Reminders"
+    case .appkeys: "App Launcher"
+    default: rawValue
+    }
+  }
+
+  var settingsSummary: String {
+    switch settingsPage {
+    case .focus: "Run focus sessions and keep track of timed reminders."
+    case .appkeys: "Launch apps and switch windows with keys or a ring around the pointer."
+    default: summary
+    }
+  }
+
   var symbol: String {
     switch self {
     case .library: return "square.grid.2x2.fill"
@@ -172,7 +206,16 @@ struct SuiteView: View {
   @ObservedObject var store: UtilityStore = .shared
   @State private var removing: SuitePage?
 
-  private var installed: [SuitePage] { SuitePage.tools.filter { store.isInstalled($0) } }
+  private var installed: [SuitePage] { SuitePage.settingsTools.filter { settingsState($0) != .available } }
+
+  private func settingsState(_ page: SuitePage) -> InstallationState {
+    if page.settingsMembers.contains(where: store.isEnabled) { return .enabled }
+    return page.settingsMembers.contains(where: store.isInstalled) ? .disabled : .available
+  }
+
+  private func installSettings(_ page: SuitePage) {
+    page.settingsMembers.forEach(store.install)
+  }
 
   var body: some View {
     GeometryReader { bounds in
@@ -248,7 +291,7 @@ struct SuiteView: View {
   private var sidebar: some View {
     List(
       selection: Binding<SuitePage?>(
-        get: { navigation.page }, set: { if let page = $0 { navigate(page) } })
+        get: { navigation.page.settingsPage }, set: { if let page = $0 { navigate(page) } })
     ) {
       sidebarLabel(.library).tag(SuitePage.library)
       if !installed.isEmpty {
@@ -280,10 +323,10 @@ struct SuiteView: View {
   }
 
   private func sidebarLabel(_ page: SuitePage) -> some View {
-    let off = SuitePage.tools.contains(page) && !store.isEnabled(page)
+    let off = SuitePage.tools.contains(page) && settingsState(page) != .enabled
     return HStack(spacing: 6) {
       Label {
-        Text(page.rawValue).foregroundStyle(off ? .secondary : .primary)
+        Text(page.settingsTitle).foregroundStyle(off ? .secondary : .primary)
       } icon: {
         UtilityIcon(tool: page, size: 20, dimmed: off)
       }
@@ -297,14 +340,14 @@ struct SuiteView: View {
     let pages = [SuitePage.library] + installed
     return ZStack {
       ForEach(Array(pages.prefix(9).enumerated()), id: \.element) { index, page in
-        Button(page.rawValue) { navigate(page) }
+        Button(page.settingsTitle) { navigate(page) }
           .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
       }
     }.opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
   }
 
   @ViewBuilder private func sidebarStatus(_ tool: SuitePage) -> some View {
-    if !store.isEnabled(tool) {
+    if settingsState(tool) != .enabled {
       Text("Off").font(.caption).foregroundStyle(.tertiary).help("\(tool.rawValue) is turned off")
     } else if tool == .converter && converter.busy {
       ProgressView().controlSize(.mini).accessibilityLabel("Converting")
@@ -319,22 +362,40 @@ struct SuiteView: View {
   // MARK: Management
 
   @ViewBuilder private func options(_ tool: SuitePage) -> some View {
-    if navigation.page != tool {
-      Button("Open \(tool.rawValue)") { navigate(tool) }
+    if navigation.page.settingsPage != tool {
+      Button("Open \(tool.settingsTitle)") { navigate(tool) }
     }
-    if tool == .clipboard && store.isEnabled(tool) {
-      Button("Show Clipboard History") {
-        NotificationCenter.default.post(name: .openClipboard, object: nil)
+    if tool.settingsMembers.count > 1 {
+      ForEach(tool.settingsMembers) { member in
+        if store.isInstalled(member) {
+          Menu(member.rawValue) {
+            Button(store.isEnabled(member) ? "Turn Off" : "Turn On") {
+              store.setEnabled(!store.isEnabled(member), for: member)
+            }
+            Button("Uninstall…", role: .destructive) { removing = member }
+          }
+        }
       }
+    } else {
+      if tool == .clipboard && store.isEnabled(tool) {
+        Button("Show Clipboard History") {
+          NotificationCenter.default.post(name: .openClipboard, object: nil)
+        }
+      }
+      Divider()
+      Button(store.isEnabled(tool) ? "Turn Off" : "Turn On") {
+        store.setEnabled(!store.isEnabled(tool), for: tool)
+      }.disabled(locked(tool))
+      Button("Uninstall…", role: .destructive) { removing = tool }.disabled(locked(tool))
     }
-    Divider()
-    Button(store.isEnabled(tool) ? "Turn Off" : "Turn On") {
-      store.setEnabled(!store.isEnabled(tool), for: tool)
-    }.disabled(locked(tool))
-    Button("Uninstall…", role: .destructive) { removing = tool }.disabled(locked(tool))
   }
 
   private func perform(_ tool: SuitePage) {
+    if tool.settingsMembers.count > 1 {
+      if settingsState(tool) == .available { installSettings(tool) }
+      navigate(tool)
+      return
+    }
     switch store.state(for: tool) {
     case .available:
       store.install(tool)
@@ -354,48 +415,53 @@ struct SuiteView: View {
   // MARK: Utility page
 
   private func detail(_ tool: SuitePage) -> some View {
-    let state = store.state(for: tool)
+    let page = tool.settingsPage
+    let state = settingsState(page)
     return VStack(spacing: 0) {
-      header(tool, state: state)
+      header(page, state: state)
         .padding(.horizontal, 28).padding(.top, 18).padding(.bottom, 14)
         .frame(maxWidth: 880)
       GeometryReader { space in
         Group {
-          switch state {
-          case .available: productPage(tool)
-          case .disabled: turnedOff(tool)
-          case .enabled:
-            switch tool {
-            case .clipboard:
-              ClipboardPage(history: history, preferences: $navigation.showPreferences)
-            case .screenshot: ScreenshotPage()
-            case .notes: NotesSettings(book: Notebook.shared, controller: NotesController.shared)
-            case .converter: ConverterView(model: converter)
-            case .glance: GlanceSettings()
-            case .hyperkey: HyperView()
-            case .reminders: FocusPage(reminders: true)
-            case .focus: FocusPage()
-            case .backdrop: BackdropPage()
-            case .float: FloatSettings()
-            case .orbit: OrbitSettings()
-            case .appring: AppRingPage()
-            case .video: VideoPage()
-            case .windows: WindowSettings()
-            case .appkeys: AppLauncherSettings()
-            case .notch: NotchSettings()
-            case .studio: StudioView()
-            case .switches: SwitchesView()
-            case .battery: BatteryPage()
-            case .calendar: CalendarPage()
-            case .cleaning: CleaningPage()
-            case .dictation:
-              Dictation.shared.page(
-                isOn: { store.isEnabled(.dictation) }, setOn: { store.setEnabled($0, for: .dictation) })
-            case .skyhigh: SkyHighPage()
-            case .autocomplete: AutocompletePage()
-            case .care: CareView(model: care)
-            case .dockshelf: DockShelfSettings()
-            default: EmptyView()
+          if page == .focus {
+            FocusPage(reminders: tool == .reminders || (!store.isInstalled(.focus) && store.isInstalled(.reminders)))
+              .id(tool)
+          } else if page == .appkeys {
+            AppLauncherSettings(ring: tool == .appring || (!store.isInstalled(.appkeys) && store.isInstalled(.appring)))
+              .id(tool)
+          } else {
+            switch state {
+            case .available: productPage(tool)
+            case .disabled: turnedOff(tool)
+            case .enabled:
+              switch tool {
+              case .clipboard:
+                ClipboardPage(history: history, preferences: $navigation.showPreferences)
+              case .screenshot: ScreenshotPage()
+              case .notes: NotesSettings(book: Notebook.shared, controller: NotesController.shared)
+              case .converter: ConverterView(model: converter)
+              case .glance: GlanceSettings()
+              case .hyperkey: HyperView()
+              case .backdrop: BackdropPage()
+              case .float: FloatSettings()
+              case .orbit: OrbitSettings()
+              case .video: VideoPage()
+              case .windows: WindowSettings()
+              case .notch: NotchSettings()
+              case .studio: StudioView()
+              case .switches: SwitchesView()
+              case .battery: BatteryPage()
+              case .calendar: CalendarPage()
+              case .cleaning: CleaningPage()
+              case .dictation:
+                Dictation.shared.page(
+                  isOn: { store.isEnabled(.dictation) }, setOn: { store.setEnabled($0, for: .dictation) })
+              case .skyhigh: SkyHighPage()
+              case .autocomplete: AutocompletePage()
+              case .care: CareView(model: care)
+              case .dockshelf: DockShelfSettings()
+              default: EmptyView()
+              }
             }
           }
         }.frame(width: min(space.size.width, 880), height: space.size.height, alignment: .top)
@@ -410,8 +476,8 @@ struct SuiteView: View {
     HStack(alignment: .center, spacing: 14) {
       UtilityIcon(tool: tool, size: 52, dimmed: state == .disabled)
       VStack(alignment: .leading, spacing: 2) {
-        Text(tool.rawValue).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-        Text(state == .available ? tool.summary : storageNote(tool))
+        Text(tool.settingsTitle).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+        Text(tool.settingsMembers.count > 1 ? tool.settingsSummary : state == .available ? tool.summary : storageNote(tool))
           .font(.callout).foregroundStyle(.secondary).lineLimit(2)
           .fixedSize(horizontal: false, vertical: true)
       }
@@ -419,8 +485,8 @@ struct SuiteView: View {
       Spacer(minLength: 12)
       HStack(spacing: 10) {
         if state == .available {
-          Button("Get") { store.install(tool) }.primaryAction().controlSize(.large)
-        } else {
+          Button("Get") { installSettings(tool) }.primaryAction().controlSize(.large)
+        } else if tool.settingsMembers.count == 1 {
           if tool == .notes && state == .enabled {
             Button("Open Notes") { perform(tool) }.primaryAction().controlSize(.large)
               .help("Opens with your Notes shortcut too")
@@ -571,15 +637,15 @@ struct SuiteView: View {
 
   /// Feature what's new to this Mac first; otherwise the everyday utility.
   private var featured: SuitePage {
-    SuitePage.tools.first { !store.isInstalled($0) }
-      ?? SuitePage.tools.first { store.isEnabled($0) } ?? .clipboard
+    SuitePage.settingsTools.first { settingsState($0) == .available }
+      ?? SuitePage.settingsTools.first { settingsState($0) == .enabled } ?? .clipboard
   }
 
   private var library: some View {
     let query = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-    let results = SuitePage.tools.filter {
+    let results = SuitePage.settingsTools.filter {
       query.isEmpty
-        || [$0.rawValue, $0.summary, $0.category, $0.tagline].joined(separator: " ")
+        || ([$0.settingsTitle, $0.settingsSummary, $0.category, $0.tagline] + $0.settingsMembers.map(\.rawValue)).joined(separator: " ")
           .localizedCaseInsensitiveContains(query)
     }
     return ScrollView {
@@ -596,7 +662,7 @@ struct SuiteView: View {
 
         if query.isEmpty {
           FeaturedBanner(
-            tool: featured, state: store.state(for: featured),
+            tool: featured, state: settingsState(featured),
             scanning: featured == .care && care.busy, details: { navigate(featured) },
             perform: { perform(featured) })
         }
@@ -616,18 +682,16 @@ struct SuiteView: View {
               alignment: .leading, spacing: 16
             ) {
               ForEach(results) { tool in
-                UtilityLockup(tool: tool, state: store.state(for: tool)) {
+                UtilityLockup(tool: tool, state: settingsState(tool)) {
                   navigate(tool)
                 } perform: {
-                  switch store.state(for: tool) {
-                  case .available:
-                    store.install(tool)
+                  if tool.settingsMembers.count == 1, settingsState(tool) == .enabled {
                     navigate(tool)
-                  case .disabled: store.setEnabled(true, for: tool)
-                  case .enabled: navigate(tool)
+                  } else {
+                    perform(tool)
                   }
                 }
-                .contextMenu { if store.isInstalled(tool) { options(tool) } }
+                .contextMenu { if settingsState(tool) != .available { options(tool) } }
               }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: results)
@@ -669,6 +733,7 @@ struct SuiteView: View {
           Text("Privacy")
         }
         FindSettings()
+        HighlightRaycastSettings()
         AppShortcutSettings()
         FinderToolSettings()
         Section("Menu Bar") {
@@ -714,5 +779,20 @@ private struct SearchFocus: ViewModifier {
     } else {
       content
     }
+  }
+}
+
+struct UtilityFeatureToggle: View {
+  let tool: SuitePage
+  @ObservedObject var store: UtilityStore
+
+  var body: some View {
+    Toggle(tool.rawValue, isOn: Binding(
+      get: { store.isEnabled(tool) },
+      set: { on in
+        if on && !store.isInstalled(tool) { store.install(tool) }
+        else { store.setEnabled(on, for: tool) }
+      }))
+      .toggleStyle(.switch)
   }
 }
